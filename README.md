@@ -21,9 +21,9 @@ Built by a dad in Tasmania for his kids — and their future. **Zero npm depende
 
 ![Streamer Chaos Stage built live in Minecraft](docs/media/in-game-chaos-stage.png)
 
-| Floor Is Lava Arena + Live AI Squad Bot | Streamer Chaos Stage & Build-Off Pit |
+| Floor Is Lava Arena + Live AI Squad Bot | Family Flat Builder Pack (Free 40×40 Plots & Walkways) |
 | :---: | :---: |
-| ![Floor Is Lava Arena with live AI Squad bot](docs/media/in-game-floor-is-lava-squad.png) | ![Streamer Chaos Stage reverse angle and entrance arch](docs/media/in-game-stage-entrance.png) |
+| ![Floor Is Lava Arena with live AI Squad bot](docs/media/in-game-floor-is-lava-squad.png) | ![Family Flat Builder Pack fenced 40x40 plots and walkways](docs/media/in-game-family-flat-plots.png) |
 
 > **Normal OS warning on first double-click:** Because this is a free, unsigned open-source script, **Windows SmartScreen** may say *"Windows protected your PC"* (click **More info → Run anyway**) and **macOS** may ask you to **right-click `Start-SimpleAIBridge.command` → Open** the first time. You can inspect every line of the launcher first, or click **🤖 Ask Your Own AI If This Is Safe** inside the dashboard.
 
