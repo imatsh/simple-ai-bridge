@@ -2411,7 +2411,7 @@ describe('v0.8: Peace-of-Mind Pack', () => {
     const s = (await t.get('/api/safety-status')).body;
     assert.equal(s.ok, true); assert.equal(s.badge, '🛡️ Local Only · Nothing Installed'); assert.equal(s.installedToStartup, false); assert.equal(s.systemFolders, false);
     assert.equal(s.outsideWebsites, 0); assert.equal(s.safeZero, true); assert.equal(s.lanRemote, false); assert.match(s.listening, /this computer only/);
-    if (process.getuid?.() !== 0) { assert.equal(s.adminRights, false); assert.match(s.lines[0], /No admin rights/); }
+    if (process.getuid?.() !== 0 && !(process.platform === 'win32' && process.env.CI)) { assert.equal(s.adminRights, false); assert.match(s.lines[0], /No admin rights/); }
     assert.ok(s.lines.some((l) => /0 outside websites/.test(l))); assert.match(s.deleteNote, /delete this one folder/);
     const m = await t.tool('safety_status'); assert.equal(m.data.outsideWebsites, 0);
     const pr = (await t.get('/api/safety-prompt')).body.prompt; assert.match(pr, /llms\.txt/); assert.equal(pr, SAFETY_PROMPT);
