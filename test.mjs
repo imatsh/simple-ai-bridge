@@ -1270,8 +1270,8 @@ describe('v0.5: zero personal info in the app and docs', () => {
   test('the scanner really catches personal details (self-check), and Tasmania stays allowed', () => {
     const bad = ['mail me: a.b' + '@' + 'example.org', 'AIza' + 'x'.repeat(35), 'sk-' + 'a'.repeat(30), 'https://discord.com/api/webhooks/' + '1'.repeat(18) + '/' + 'a'.repeat(60), 'my place: -12.3456' + ', 45.6789'];
     for (const s of bad) assert.ok(RULES.some(([, re]) => re.test(s)), s);
-    for (const s of ['Built by a dad in Tasmania for his kids — and their future.', 'Ready to build', 'starter', 'Welcome', 'Version 0.8.5', 'x: 12, z: -40']) assert.ok(!RULES.some(([, re]) => re.test(s)), s);
-    assert.match(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'), /Built by a dad in Tasmania for his kids — and their future\./);
+    for (const s of ['Built by a dad in Tasmania for his kids.', 'Ready to build', 'starter', 'Welcome', 'Version 0.8.5', 'x: 12, z: -40']) assert.ok(!RULES.some(([, re]) => re.test(s)), s);
+    assert.match(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'), /Built by a dad in Tasmania for his kids\./);
   });
   test('public copy follows the trial playbook: no trust-system / lockout talk in README, FAQ or the UI', () => {
     for (const f of ['README.md', 'FAQ.md', 'public/index.html']) assert.ok(!/honou?r system|no hard[ ]lock|never[ ]locks? you out|nothing is (ever )?locked|lockouts?, ever/i.test(fs.readFileSync(path.join(ROOT, f), 'utf8')), f);
@@ -2548,7 +2548,7 @@ describe('v0.8: version, docs, audit headers and calm launchers', () => {
     for (const w of ['Two lanes', 'Home & Mates', 'Streamer Pro', 'Phone / Tablet Remote', 'Add-On Packs']) assert.ok(r.includes(w), 'README: ' + w);
     assert.ok(!h.includes('It only shows in **Streamer Live** mode'));
     for (const doc of [s, f, h, r, rd('llms.txt'), rd('public/index.html'), rd('public/remote.html')]) assert.ok(!/no hard[ ]lockout|honou?r system/i.test(doc));
-    assert.ok(r.includes('Built by a dad in Tasmania for his kids — and their future.'));
+    assert.ok(r.includes('Built by a dad in Tasmania for his kids.'));
   });
   test('every new v0.8 file starts with a plain-English audit header (telemetry, npm packages)', () => {
     for (const f of ['src/lanes.mjs', 'src/addon-packs.mjs', 'src/lan-remote.mjs', 'src/peace-of-mind.mjs', 'scripts/build-release.mjs', 'server.mjs']) {

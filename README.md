@@ -4,7 +4,7 @@
 
 ### Give Your Minecraft World an AI Buddy — Free & Kid-Safe
 
-**Built by a dad in Tasmania for his kids — and their future.** Imagine playing Minecraft solo or with family and having an AI buddy right there to **insta-build forts, houses, towns, and starter worlds**, run built-in mini-games (**Floor Is Lava**, **Capture the Wool**, **Treasure Hunt**), or team up and battle alongside you — with **one-click Undo** if anything gets messy.
+**Built by a dad in Tasmania for his kids.** Imagine playing Minecraft solo or with family and having an AI buddy right there to **insta-build forts, houses, towns, and starter worlds**, run built-in mini-games (**Floor Is Lava**, **Capture the Wool**, **Treasure Hunt**), or team up and battle alongside you — with **one-click Undo** if anything gets messy.
 
 - **Free at home (or big-brain AI if you want):** Runs 100% free on your own computer using local AI (Ollama) and instant button triggers — or plug in Gemini, Claude, ChatGPT, or Grok whenever you want bigger builds.
 - **Play together across devices:** Works on PC (Java), plus Xbox, Switch, iPad, and phones when connected via Geyser.
