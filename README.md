@@ -1,4 +1,6 @@
 # Simple AI Bridge
+
+[![Tests](https://github.com/imatsh/simple-ai-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/imatsh/simple-ai-bridge/actions/workflows/ci.yml)
 ### Connect Any AI to Minecraft (Java, plus Xbox / Switch / iPad through Geyser)
 
 Turn **any AI** (Claude Desktop or Cursor via MCP, or Claude, ChatGPT, Gemini, Grok via API key, or a free local Ollama — web-only chat pages cannot talk directly to localhost without MCP or an API key) into a live Minecraft co-host, world-builder, battle buddy and stream chaos engine, **or run it with no AI at all**: a lot of the fun is free local commands.
