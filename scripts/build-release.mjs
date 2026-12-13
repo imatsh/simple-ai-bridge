@@ -72,7 +72,7 @@ export const RELEASE_FILES = new Set([
   'public/index.html', 'public/overlay-scoreboard.html', 'public/overlay-subtitles.html', 'public/overlay.html', 'public/remote.html',
   'relay/cloudflare-worker.mjs', 'relay/wrangler.toml',
   'scripts/build-release.mjs',
-  'companion/README.md', 'companion/package.json', 'companion/squad.cjs', 'docs/AI-PARKOUR-SKILL.md', 'docs/media/01-first-run-safe-mode.png', 'docs/media/02-peace-of-mind-safety.png', 'docs/media/03-verify-files-warning-check.png', 'docs/media/04-spend-cap-and-undo.png', 'docs/media/05-local-ai-lessons.png', 'docs/media/safety-and-warnings.gif',
+  'companion/README.md', 'companion/package.json', 'companion/squad.cjs', 'docs/AI-PARKOUR-SKILL.md', 'docs/media/01-first-run-safe-mode.png', 'docs/media/02-peace-of-mind-safety.png', 'docs/media/03-verify-files-warning-check.png', 'docs/media/04-spend-cap-and-undo.png', 'docs/media/05-local-ai-lessons.png', 'docs/media/safety-and-warnings.gif', 'docs/media/in-game-chaos-stage.png', 'docs/media/in-game-floor-is-lava-squad.png', 'docs/media/in-game-family-flat-plots.png',
   'src/addon-packs.mjs', 'src/capture-the-wool.mjs', 'src/referees.mjs', 'src/local-learning.mjs', 'src/ai-client.mjs', 'src/arenas.mjs', 'src/blocks.mjs', 'src/blueprints.mjs', 'src/npcs.mjs', 'src/signs.mjs', 'src/support-info.mjs', 'src/budget.mjs', 'src/cameraman.mjs', 'src/collab-smp.mjs',
   'src/compat.mjs', 'src/config-file.mjs', 'src/config.mjs', 'src/discord.mjs', 'src/features.mjs', 'src/judge.mjs',
   'src/lan-remote.mjs', 'src/lanes.mjs', 'src/license.mjs', 'src/net-guard.mjs', 'src/obs.mjs', 'src/peace-of-mind.mjs',
