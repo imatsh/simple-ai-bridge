@@ -415,7 +415,7 @@
       <div class="row"><b id="licEdition"></b><span class="pill ok" id="licPill">Trial</span></div>
       <div class="muted" id="licText" style="margin:6px 0"></div>
       <div class="banner" id="licBanner" hidden><div id="licBannerText"></div><div class="row" style="margin-top:8px;justify-content:flex-start"><button class="sm" id="licChip">Chip In</button><button class="sm ghost" id="licContinue">Continue / All good for now</button></div></div>
-      <div class="muted" style="margin:6px 0">30-day free trial, then A$5/month or A$80 lifetime.</div>
+      <div class="muted" style="margin:6px 0">30-day free trial, then A$5/month (manual top-up — never auto-charges your card if you have the spare change) or A$80 lifetime with permanent private Discord room access &amp; early access to new worlds/creations before other players.</div>
       <button class="sm" id="keyBtn">🔑 Get a free "Starting Out" key</button>
       <div class="row" id="licEnter" style="margin-top:8px;gap:6px"><input id="licKeyIn" class="secret-input" placeholder="Paste your Streamer Pro key" aria-label="Streamer Pro licence key" autocomplete="off" style="flex:1"><button class="sm" id="licActivate">Activate</button></div>
       <div class="muted" id="licKey" style="margin-top:6px"></div>
@@ -674,7 +674,1301 @@ function render(s) {
   const l = s.license;
   $('#licEdition').textContent = { 'pro-trial': 'Streamer Pro trial (' + l.trialDaysLeft + ' days left)', 'pro-trial-ended': 'Streamer Pro trial ended', 'pro-starting-out': 'Starting Out key', pro: 'Streamer Pro' }[l.edition] || l.edition;
   $('#licPill').textContent = { 'pro-trial': 'Trial', 'pro-trial-ended': 'Trial ended', 'pro-starting-out': 'Starting Out', pro: 'Pro' }[l.edition] || ''; $('#licPill').className = 'pill ' + (l.edition === 'pro-trial-ended' ? 'warn' : 'ok');
-  $('#licText').textContent = 'Home & Mates: free forever, up to ' + l.freeEdition.maxBots + ' bots. Streamer Pro: 30-day free trial, then A$' + l.streamerPro.priceMonthlyAud + '/month or A$' + l.streamerPro.priceLifetimeAud + ' lifetime.';
+  $('#licText').textContent = 'Home & Mates: free forever, up to ' + l.freeEdition.maxBots + ' bots. Streamer Pro: 30-day free trial, then A$' + l.streamerPro.priceMonthlyAud + '/month or A$' + l.streamerPro.priceLifetimeAud + ' lifetime. Manual top-up — never auto-charges your card; lifetime includes permanent private Discord room access & early access to new worlds/creations.';
+  $('#licBanner').hidden = !l.banner || window.licDismissed === true; $('#licBannerText').textContent = l.banner || '';
+  $('#keyBtn').hidden = l.hasKey; $('#licEnter').hidden = l.edition === 'pro'; $('#licKey').textContent = l.key ? 'Your key: ' + l.key + ' (full key saved in data/license.json)' : '';
+  (window.renderHooks || []).forEach((fn) => { try { fn(s); } catch (e) { console.warn(e); } });
+  $('#feed').innerHTML = s.recent.slice().reverse().map((a) => '<li><time>' + new Date(a.ts).toLocaleTimeString() + '</time>' + esc(a.msg || a.type) + '</li>').join('') || '<li class="muted">Press a Try It button...</li>';
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  setMode('family', false);
+  const es = new EventSource('/api/events');
+  es.addEventListener('state', (e) => render(JSON.parse(e.data)));
+  es.addEventListener('activity', (e) => { const a = JSON.parse(e.data); (window.activityHooks || []).forEach((fn) => fn(a)); });
+  es.onerror = () => { $('#conn').textContent = '🔴 Reconnecting...'; };
+});
+</script>
+<script>
+// Stage 2 + 3 panels
+window.renderHooks = window.renderHooks || []; window.activityHooks = window.activityHooks || [];
+const tool = (name, body) => api('/api/tools/' + name, body || {});
+const fileB64 = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(file); });
+const note = (id, t, err) => { const el = $(id); el.textContent = t; el.style.color = err ? 'var(--bad)' : ''; };
+const safe = (id, fn) => async (...a) => { try { await fn(...a); } catch (e) { note(id, '✖ ' + e.message, true); } };
+
+CARDS.push(
+  { m: 'stream', icon: '🗳️', title: 'Chat builds it', desc: 'Viewers suggest a build and vote. The winner gets built, with undo ready.', f: [{ k: 'act', sel: [['propose', 'Suggest a giant duck'], ['propose2', 'Suggest a watchtower'], ['vote', 'Vote for idea #1'], ['build', 'Build the winner']] }],
+    run: (v) => v.act === 'build' ? tool('chat_builds_it', { action: 'build' }) : v.act === 'vote' ? tool('chat_builds_it', { action: 'vote', id: 1, by: 'Viewer' + Math.floor(Math.random() * 999) }) : tool('chat_builds_it', { action: 'propose', preset: v.act === 'propose' ? 'giant_duck' : 'watchtower', by: 'Viewer' + Math.floor(Math.random() * 999) }) },
+  { m: 'stream family', icon: '🗝️', title: 'Dungeon Master', desc: 'Hides a riddle chest, or sends a wave (bouncy slimes when PG is on).', f: [{ k: 'action', sel: [['riddle', 'Hide a riddle chest'], ['wave', 'Send a wave'], ['pace', 'What should happen next?']] }], run: (v) => tool('dungeon_master', v) },
+  { m: 'stream family', icon: '🏚️', title: 'Between-episodes mystery', desc: 'Leaves a little ruin with a clue out in the world, so next time starts with a hook.', run: () => tool('mystery', { action: 'drop', kind: 'ruin' }) },
+  { m: 'stream', icon: '⚔️', title: 'Bot squad battle', desc: 'Puts your bots into teams with a shared mission and scoreboard.', f: [{ k: 'mode', sel: [['3v3_fort_wars', '3v3 Fort Wars'], ['1v5_hunters', '1v5 Hunters'], ['2v2_build_race', '2v2 Build Race']] }], run: (v) => tool('squads', { action: 'create', mode: v.mode, bots: ['BuddyBot', 'HelperBot', 'Helper_1', 'Helper_2'] }).then((r) => ({ message: (r.softNotice ? r.softNotice + ' ' : '') + 'Mission: ' + r.mission, ms: 0, aiCalls: 0 })) },
+  { m: 'budget', icon: '🤖', title: 'Ask the AI for real', desc: 'Sends a real prompt through the cheap-or-smart router. No key yet? You get an offline reply.', f: [{ k: 'prompt', ph: 'Ask your buddy...', val: 'What should we build next?' }], run: (v) => api('/api/route', { task: 'chat', prompt: v.prompt }).then((r) => ({ message: (r.reply || r.error || r.reason) + ' (' + (r.provider || 'none') + ')', ms: 0, aiCalls: r.allowed ? 1 : 0 })) },
+  { m: 'family budget', icon: '🎒', title: 'Peek at a hotbar', desc: "See what's in someone's hands right now.", f: [{ k: 'player', ph: 'Player name', val: '' }], run: (v) => tool('hotbar_peek', v).then((r) => ({ message: (r.slots || r.hotbar).map((i) => (i.slot + 1) + ': ' + (i.empty || !i.id ? 'empty' : i.count + ' ' + i.id.replace(/_/g, ' '))).join(' · '), ms: 0, aiCalls: 0 })) },
+  { m: 'family budget stream', icon: '📍', title: 'Remember this spot', desc: 'Saves the spot where you are standing (base, bunker, loot spot) so the AI can find it again.', f: [{ k: 'name', ph: 'Name', val: 'Our base' }, { k: 'kind', sel: [['base', 'Base'], ['bunker', 'Bunker'], ['loot', 'Loot spot'], ['waypoint', 'Waypoint']] }], run: (v) => tool('landmark', { action: 'save', ...v }).then((r) => ({ message: 'Saved ' + r.landmark.name + ' at ' + [r.landmark.x, r.landmark.y, r.landmark.z].join(', ') + (r.from ? ' (where ' + r.from + ' is standing)' : ''), ms: 0, aiCalls: 0 })) },
+);
+const _fmt = fmt;
+
+// Starter worlds
+let packsLoaded = false;
+async function loadWorldPacks() {
+  const r = await api('/api/world-packs'); const box = $('#worldPacks'); box.innerHTML = '';
+  const icons = { family_flat: '🏡', fort_battle: '🏰', streamer_stage: '🎤', mega_collab: '🤝' };
+  for (const p of r.packs.filter((x) => !window.LANE_WORLDS || window.LANE_WORLDS.includes(x.id))) {
+    const el = document.createElement('div'); el.className = 'card';
+    el.innerHTML = '<h3>' + (icons[p.id] || '🧱') + ' ' + esc(p.name) + '</h3><p>' + esc(p.description) + '</p><div class="muted">' + esc(p.size) + ' blocks · undo-ready</div>';
+    const b = document.createElement('button'); b.className = 'try'; b.textContent = 'Build it next to me'; const res = document.createElement('div'); res.className = 'res';
+    b.onclick = async () => { b.disabled = true; res.className = 'res'; res.textContent = 'Building... (big one, give it a moment)'; try { const x = await api('/api/world-packs', { pack: p.id }); res.textContent = '✔ Built with ' + x.commands + ' commands (' + x.blocks.toLocaleString() + ' blocks). Undo puts it all back.'; } catch (e) { res.className = 'res err'; res.textContent = '✖ ' + e.message; } b.disabled = false; };
+    el.append(b, res);
+    if (p.id === 'streamer_stage') { const fw = document.createElement('button'); fw.className = 'sm ghost'; fw.textContent = '🎆 Light the firework perimeter'; fw.onclick = () => api('/api/world-packs/fireworks', {}).then(() => (res.textContent = '✔ Fireworks!')).catch((e) => (res.textContent = '✖ ' + e.message)); el.append(fw); }
+    box.append(el);
+  }
+}
+
+// Control deck
+const SIMS = [
+  ['Twitch: !fireworks', 'twitch', { tags: { 'display-name': 'CoolViewer42' }, command: 'PRIVMSG', trailing: '!fireworks' }],
+  ['Twitch: 300 bits', 'twitch', { tags: { 'display-name': 'Mike', bits: '300' }, command: 'PRIVMSG', trailing: 'Cheer300 go!' }],
+  ['YouTube: $5 Super Chat', 'youtube', { snippet: { type: 'superChatEvent', superChatDetails: { amountMicros: 5000000, currency: 'USD', userComment: 'spawn something!' } }, authorDetails: { displayName: 'Jess' } }],
+  ['TikTok: 25 likes', 'tiktok', { event: 'like', data: { uniqueId: 'blocky_fan', likeCount: 25 } }],
+  ['TikTok: gift', 'tiktok', { event: 'gift', data: { uniqueId: 'big_fan', giftName: 'Galaxy', diamondCount: 1000, repeatCount: 1 } }],
+  ['Streamlabs: $20 tip', 'streamlabs', { type: 'donation', message: [{ name: 'Uncle Dave', amount: 20, currency: 'USD', message: 'chaos time' }] }],
+  ['StreamElements: new sub', 'streamelements', { type: 'subscriber', data: { username: 'Kayla', tier: '1000' } }],
+  ['Chat: !build duck', 'twitch', { tags: { 'display-name': 'Viewer' + Math.floor(Math.random() * 99) }, command: 'PRIVMSG', trailing: '!build duck' }],
+];
+for (const [label, platform, payload] of SIMS) {
+  const b = document.createElement('button'); b.className = 'sm ghost'; b.textContent = label;
+  b.onclick = safe('#deckInfo', async () => { const p = JSON.parse(JSON.stringify(payload)); if (p.tags) p.tags['display-name'] = p.tags['display-name'].replace(/\d+$/, '') + (platform === 'twitch' ? Math.floor(Math.random() * 999) : ''); const r = await api('/api/stream/' + platform, p); const it = r.items[0] || {}; note('#deckInfo', label + ' → ' + (it.status || 'ignored') + (it.action ? ' (' + it.action.kind + (it.action.trigger ? ': ' + it.action.trigger : '') + ')' : '')); });
+  $('#simBtns').append(b);
+}
+let paused = false;
+$('#panicBtn').onclick = safe('#deckInfo', () => api(paused ? '/api/deck/resume' : '/api/deck/pause', {}));
+$('#deckCancel').onclick = safe('#deckInfo', async () => { const r = await api('/api/deck/cancel', {}); note('#deckInfo', 'Dropped ' + r.cancelled + ' held action(s).'); });
+$('#deckStop').onclick = safe('#deckInfo', async () => { const r = await api('/api/deck/stop', {}); note('#deckInfo', 'Emergency stop: paused and dropped ' + r.cancelled + '.'); });
+$('#twitchBtn').onclick = safe('#deckInfo', async () => { const r = await tool('twitch_connect', { action: 'connect', channel: $('#twitchCh').value }); note('#deckInfo', 'Listening to #' + r.channel + ' (read-only)...'); });
+
+// Voices + packs
+$('#personaSel').onchange = safe('#packInfo', () => tool('persona', { action: 'set', persona: $('#personaSel').value }));
+$('#sayBtn').onclick = safe('#packInfo', () => tool('persona', { action: 'speak', text: $('#sayText').value || 'Hello builders!' }));
+$('#personaStop').onclick = safe('#packInfo', async () => { const st = await api('/api/packs'); if (st.activePersona) await api('/api/packs/run', { id: st.activePersona, action: 'stop' }); await tool('persona', { action: 'set', persona: 'builder_buddy' }); note('#packInfo', '✔ Persona stopped: back to the normal buddy.'); loadChallengePacks().catch(() => {}); });
+$('#speakToggle').checked = lsGet('speak') === '1';
+$('#speakToggle').onchange = () => window.setVoice($('#speakToggle').checked, true);
+window.activityHooks.push((a) => {
+  if (a.type !== 'speech' || lsGet('speak') !== '1') return;
+  window.sabSpeak(a.text, { rate: a.voice?.rate || 1, pitch: a.voice?.pitch || 1 });
+});
+$('#packStart').onclick = safe('#packInfo', async () => { const r = await tool('challenge_pack', { action: 'start', id: $('#packSel').value }); note('#packInfo', '▶ ' + r.name + ': ' + (r.rules || []).join(' ')); });
+$('#packExport').onclick = safe('#packInfo', async () => {
+  const r = await tool('challenge_pack', { action: 'export', id: $('#packSel').value });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.json], { type: 'application/json' })); a.download = r.id + '.json'; a.click(); note('#packInfo', 'Saved ' + r.id + '.json. Share it with a friend!');
+});
+async function loadChallengePacks() {
+  const [p, v] = await Promise.all([tool('challenge_pack', { action: 'list' }), api('/api/personas')]);
+  $('#packSel').innerHTML = p.packs.map((x) => '<option value="' + esc(x.id) + '">' + esc(x.name) + (x.builtin ? '' : ' (imported)') + '</option>').join('');
+  $('#personaSel').innerHTML = v.personas.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === v.current ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
+}
+
+// Sabotage
+$('#sabTrig').innerHTML = TRIG_OPTS.filter(([id]) => id !== 'skin_reset').map(([v, l]) => '<option value="' + v + '">' + l + '</option>').join('');
+$('#sabCreate').onclick = safe('#sabInfo', async () => { const r = await tool('sabotage', { action: 'create', relay_url: $('#sabRelay').value || undefined }); $('#sabInfo').innerHTML = 'Room ' + sec(r.code) + ' is open. Read the code out to the other streamer.'; });
+$('#sabJoin').onclick = safe('#sabInfo', async () => { const r = await tool('sabotage', { action: 'join', code: $('#sabCode').value.trim(), relay_url: $('#sabRelay').value || undefined }); $('#sabInfo').innerHTML = 'Joined room ' + sec(r.code) + '. Say hi!'; });
+$('#sabSend').onclick = safe('#sabInfo', async () => { const r = await tool('sabotage', { action: 'send', trigger: $('#sabTrig').value, by: 'You' }); note('#sabInfo', 'Sent ' + r.trigger + ' across!'); });
+
+// Cameraman + thumbnails
+$('#camGo').onclick = safe('#camInfo', async () => { const r = await tool('cameraman_orbit', { target: $('#camTarget').value || undefined, durationSec: 12 }); note('#camInfo', 'Orbiting ' + r.target.label + ' (' + r.keyframes + ' keyframes). Path saved for ReplayMod/Flashback.'); });
+$('#camStop').onclick = safe('#camInfo', () => tool('cameraman_orbit', { stop: true }));
+$('#thumbSnap').onclick = safe('#camInfo', async () => { await tool('thumbnail', { action: 'snap', label: $('#thumbLabel').value }); note('#camInfo', 'Snapped!'); });
+$('#markBtn').onclick = safe('#camInfo', async () => { const r = await api('/api/obs/marker', { label: $('#thumbLabel').value }); note('#camInfo', 'Marked ' + r.timecode + '. ' + r.note); });
+
+// Judge
+let judgeImg = null;
+$('#jFile').onchange = async (e) => { const f = e.target.files[0]; judgeImg = f ? await fileB64(f) : null; $('#jFileName').textContent = f ? '📷 ' + f.name : ''; };
+$('#jRound').onclick = safe('#jInfo', async () => { await tool('build_judge', { action: 'start_round', theme: $('#jTheme').value }); note('#jInfo', 'New round: ' + $('#jTheme').value); });
+$('#jScore').onclick = safe('#jInfo', async () => { const r = await api('/api/judge', { builder: $('#jBuilder').value, theme: $('#jTheme').value, image_base64: judgeImg || undefined }); note('#jInfo', r.entry.builder + ': ' + r.entry.total + '/30. "' + r.entry.roast + '"' + (r.note ? ' (' + r.note + ')' : '')); });
+$('#jCrown').onclick = safe('#jInfo', async () => { const r = await tool('build_judge', { action: 'crown' }); note('#jInfo', '🏆 ' + r.winner.builder + ' wins!'); });
+
+window.renderHooks.push((s) => {
+  const x = s.s23; if (!x) return;
+  if (!packsLoaded) { packsLoaded = true; loadWorldPacks().catch(() => {}); loadChallengePacks().catch(() => {}); }
+  paused = x.deck.paused;
+  const pb = $('#panicBtn'); pb.textContent = paused ? '▶ RESUME (' + x.deck.held + ' held)' : '⏸ PAUSE EVERYTHING'; pb.classList.toggle('paused', paused);
+  $('#deckQueue').innerHTML = x.deck.queue.slice(0, 6).map((q) => '<li><span>' + esc(q.user) + ' <span class="muted">' + esc(q.platform) + ' ' + esc(q.type) + '</span></span><span class="pill ' + (q.status === 'done' ? 'ok' : q.status === 'queued' ? 'warn' : q.status === 'cancelled' ? 'bad' : '') + '">' + esc(q.action) + ' · ' + esc(q.status) + '</span></li>').join('') || '<li class="muted">Nothing incoming yet</li>';
+  const sb = x.sabotage; $('#sabInfo').textContent = sb.inRoom ? (sb.role === 'host' ? 'Hosting' : 'Joined') + ' room ' + sb.code + ' · ' + (sb.members.length || 1) + ' in room · sent ' + sb.stats.sent + ', received ' + sb.stats.received : $('#sabInfo').textContent;
+  $('#thumbs').innerHTML = (x.thumbnails || []).map((t) => '<a href="' + esc(t.url) + '" target="_blank" title="' + esc(t.label) + '"><img src="' + esc(t.url) + '" alt="' + esc(t.label) + '"></a>').join('');
+  $('#jBoard').innerHTML = x.judge.leaderboard.map((e) => '<li><b>' + esc(e.builder) + '</b> ' + e.total + '/30 <span class="muted">(' + e.creativity + '/' + e.detail + '/' + e.theme + ')</span></li>').join('') || '<li class="muted">No entries yet. Theme: ' + esc(x.judge.theme) + '</li>';
+});
+</script>
+<script>
+// Safe $0 status pill, first-60-seconds banner, connection helper, viral moment and "What Would Tonight Cost?"
+const money = (n) => '$' + Number(n || 0).toFixed(2);
+function paintStatus(st) {
+  if (!st || !st.pill) return;
+  const el = $('#aiPill'); el.textContent = st.pill.label; el.className = 'sp ' + (st.pill.tone || 'safe'); el.title = st.pill.hint || '';
+  $('#heroSpend').textContent = money(st.spend.usd);
+  $('#demoHero').hidden = !st.demo || lsGet('heroHidden') === '1';
+}
+window.renderHooks.push((s) => paintStatus(s.status));
+api('/api/status').then(paintStatus).catch(() => {});
+
+function flash(el) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2500); }
+function heroBtn(id, fn) {
+  $(id).onclick = async () => {
+    const b = $(id), out = $('#heroRes'); b.disabled = true; out.className = 'muted'; out.textContent = '...';
+    try { out.textContent = '✔ ' + await fn(); } catch (e) { out.className = 'muted err'; out.textContent = '✖ ' + e.message; }
+    b.disabled = false;
+  };
+}
+heroBtn('#heroFlat', async () => { await api('/api/world-packs', { pack: 'family_flat' }); return 'Family Flat built next to you. Undo is one click away. Cost: $0.00'; });
+heroBtn('#heroFire', async () => fmt(await trig('fireworks')) + ' Cost: $0.00');
+heroBtn('#heroPoll', async () => { const live = S && S.connection && S.connection.mode === 'rcon'; if (live && !confirm('This is connected to a REAL Minecraft server. The winning chaos event will really happen there. Continue?')) return 'Cancelled.'; const r = await api('/api/demo/chaos-poll', live ? { confirmLive: true } : {}); return 'Chaos Poll: ' + r.winner.label + ' won with ' + r.winner.votes + ' of ' + r.totalVotes + ' votes. AI calls: ' + r.aiCalls + ', cost ' + r.spend.display; });
+$('#heroConnect').onclick = () => { const d = $('#connPanel'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+$('#heroHide').onclick = () => { lsSet('heroHidden', '1'); $('#demoHero').hidden = true; };
+
+// AI brain (Ollama is opt-in and local-only)
+const ollCall = (action) => api('/api/ai/ollama', { action });
+$('#ollDetect').onclick = async () => { note('#ollInfo', 'Looking...'); try { const r = await ollCall('detect'); note('#ollInfo', r.found ? '✔ Found Ollama at ' + r.baseUrl + (r.models.length ? ' with ' + r.models.slice(0, 4).join(', ') : ' (no models downloaded yet)') : '✖ ' + (r.error || 'Ollama not found.')); paintStatus({ pill: r.pill, spend: { usd: S ? S.budget.spendUsd : 0 }, demo: S ? S.status.demo : true }); } catch (e) { note('#ollInfo', '✖ ' + e.message, true); } };
+$('#ollUse').onclick = async () => { try { const r = await ollCall('enable'); note('#ollInfo', '✔ Using Ollama' + (r.model ? ' (' + r.model + ')' : '') + '. Replies cost $0.'); } catch (e) { note('#ollInfo', '✖ ' + e.message, true); } };
+$('#ollOff').onclick = async () => { try { await ollCall('disable'); note('#ollInfo', 'Back to Safe $0 Mode (or your key, if you set one).'); } catch (e) { note('#ollInfo', '✖ ' + e.message, true); } };
+window.renderHooks.push((s) => { const k = s.status && s.status.envKeysIgnored; $('#envInfo').textContent = k && k.length ? 'Ignoring ' + k.join(', ') + ' found on this PC (Safe $0 Mode). To use it, set ai.allowEnvKeyFallback to true in config.json.' : ''; });
+
+// Connection helper
+function snippet() {
+  const host = $('#cHost').value.trim() || '127.0.0.1', port = Number($('#cPort').value) || 25575;
+  $('#cSnip').innerHTML = esc(JSON.stringify({ demoMode: false, rcon: { host: '__HOST__', port, password: 'YOUR_RCON_PASSWORD' } }, null, 2)).replace('__HOST__', sec(host));
+}
+['#cHost', '#cPort'].forEach((id) => $(id).addEventListener('input', snippet)); snippet();
+$('#cTest').onclick = async () => {
+  const b = $('#cTest'); b.disabled = true; note('#cRes', 'Testing...');
+  try { const r = await api('/api/connection/test', { host: $('#cHost').value, port: Number($('#cPort').value), password: $('#cPass').value }); note('#cRes', (r.reachable ? '✔ ' : '✖ ') + r.message, !r.reachable); }
+  catch (e) { note('#cRes', '✖ ' + e.message, true); }
+  b.disabled = false;
+};
+
+// 30-second viral moment
+function markStep(n) { const li = document.querySelector('#viralSteps li[data-n="' + n + '"]'); if (li) li.classList.add('done'); if (n === 5) { flash($('#heroSpend')); flash($('#meterPanel')); } }
+window.activityHooks.push((a) => { if (a.type === 'demo' && a.step) markStep(a.step); });
+$('#viralBtn').onclick = async () => {
+  const body = { paceMs: 700 };
+  if (S && S.connection && S.connection.mode === 'rcon') {
+    if (!confirm('This is connected to a REAL Minecraft server. The viral moment will spawn a creeper and fireworks there. Continue?')) return;
+    body.confirmLive = true;
+  }
+  document.querySelectorAll('#viralSteps li').forEach((li) => li.classList.remove('done'));
+  const b = $('#viralBtn'); b.disabled = true; note('#viralRes', 'Rolling...');
+  try { const r = await api('/api/demo/viral-moment', body); r.steps.forEach((s) => s.ok && markStep(s.n)); note('#viralRes', '✔ Done in ' + (r.totalMs / 1000).toFixed(1) + 's. AI calls: ' + r.aiCalls + '. Spend: ' + r.spend.display); }
+  catch (e) { note('#viralRes', '✖ ' + e.message, true); }
+  b.disabled = false;
+};
+
+// ---------------------------------------------------------------- v0.5: Secrets Hidden, Check My Server, Discord, credits, End Session
+let secretsOn = lsGet('secretsHidden') !== '0'; // default ON
+function applySecrets() {
+  const on = secretsOn; // v0.8: Secrets Hidden works in every tab and both lanes (safety is never gated)
+  document.body.classList.toggle('secrets-on', on);
+  $('#secrets').classList.toggle('on', secretsOn); $('#secretsState').textContent = secretsOn ? 'ON' : 'OFF';
+  document.querySelectorAll('.secret-input').forEach((i) => { if (!i.dataset.peeked) i.type = on ? 'password' : (i.dataset.type || 'text'); });
+  document.querySelectorAll('.peek-in').forEach((b) => { const i = document.getElementById(b.dataset.for); b.textContent = i && i.dataset.peeked ? 'Hide' : 'Peek'; });
+}
+window.applySecrets = applySecrets;
+$('#secrets').onclick = (e) => { e.preventDefault(); secretsOn = !secretsOn; lsSet('secretsHidden', secretsOn ? '1' : '0'); api('/api/secrets', { hidden: secretsOn }).catch(() => {}); document.querySelectorAll('.secret.peeked').forEach((x) => x.classList.remove('peeked')); document.querySelectorAll('.secret-input').forEach((i) => delete i.dataset.peeked); applySecrets(); };
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.peek'); if (b) { const s = b.closest('.secret'); s.classList.toggle('peeked'); b.textContent = s.classList.contains('peeked') ? 'Hide' : 'Peek'; return; }
+  const p = e.target.closest && e.target.closest('.peek-in'); if (p) { const i = document.getElementById(p.dataset.for); if (!i) return; if (i.dataset.peeked) { delete i.dataset.peeked; } else { i.dataset.peeked = '1'; i.type = i.dataset.type || 'text'; } applySecrets(); }
+});
+const _setMode = setMode; setMode = (m, push) => { _setMode(m, push); applySecrets(); };
+applySecrets();
+window.renderHooks.push((s) => {
+  const sb = s.s23 && s.s23.sabotage; if (sb && sb.inRoom) $('#sabInfo').innerHTML = (sb.role === 'host' ? 'Hosting' : 'Joined') + ' room ' + sec(sb.code) + ' · ' + (sb.members.length || 1) + ' in room · sent ' + sb.stats.sent + ', received ' + sb.stats.received;
+});
+
+// Where is the world? + Check My Server
+const whereNow = () => ($('#whereOnline').checked ? 'online' : 'pc');
+function paintWhere() { const on = whereNow() === 'online'; $('#stepsPc').hidden = on; $('#stepsOnline').hidden = !on; $('#doctorWrap').hidden = on; if (on && $('#cHost').value === '127.0.0.1') $('#cHost').value = ''; if (!on && !$('#cHost').value) $('#cHost').value = '127.0.0.1'; snippet(); }
+$('#wherePc').onchange = paintWhere; $('#whereOnline').onchange = paintWhere;
+let doctorExpanded = false;
+window.renderHooks.push((s) => { const live = s.connection && s.connection.mode === 'rcon'; $('#doctorOk').hidden = !live || doctorExpanded; $('#doctorBox').hidden = live && !doctorExpanded; });
+$('#doctorOk').onclick = (e) => { e.preventDefault(); doctorExpanded = true; $('#doctorOk').hidden = true; $('#doctorBox').hidden = false; };
+$('#dCheck').onclick = async () => {
+  const b = $('#dCheck'); b.disabled = true; note('#dRes', 'Having a look...'); $('#dFix').hidden = true;
+  try {
+    const r = await api('/api/server-doctor/check', { folder: $('#dFolder').value, where: whereNow(), host: $('#cHost').value || undefined, port: Number($('#cPort').value) || undefined, password: $('#cPass').value || undefined });
+    const extra = (r.problems || []).filter((p) => !['rcon-off', 'weak-password'].includes(p.code)).map((p) => p.message).join(' ');
+    note('#dRes', (r.allGood ? '✔ ' : '') + r.headline + (extra ? ' ' + extra : '') + (r.plugins && r.plugins.geyser ? ' (GeyserMC found' + (r.plugins.floodgate ? ' with Floodgate' : '') + ': Xbox / Switch / iPad players can join.)' : ''), !r.allGood && !r.canFix && r.found === false);
+    $('#dFix').hidden = !r.canFix;
+  } catch (e) { note('#dRes', '✖ ' + e.message, true); }
+  b.disabled = false;
+};
+$('#dFix').onclick = async () => {
+  const b = $('#dFix'); b.disabled = true;
+  try { const r = await api('/api/server-doctor/fix', { folder: $('#dFolder').value }); note('#dRes', '✔ ' + r.message + (r.next ? ' ' + r.next : '')); $('#dFix').hidden = true; if (r.rcon) { $('#cPort').value = r.rcon.port; $('#cPass').value = r.rcon.password; snippet(); } }
+  catch (e) { note('#dRes', '✖ ' + e.message, true); }
+  b.disabled = false;
+};
+
+// Discord
+window.renderHooks.push((s) => {
+  const d = s.s23 && s.s23.discord; if (!d) return;
+  $('#dcInfo').innerHTML = d.webhook ? '✔ Webhook saved ' + sec(d.webhookMasked) + ' · posted ' + d.stats.posted + (d.lastError ? ' · ' + esc(d.lastError) : '') : 'No webhook yet (Server Settings → Integrations → Webhooks → Copy Webhook URL).';
+  if (!window.dcInit) { window.dcInit = true; $('#dcRecaps').checked = d.autoPost.recaps; $('#dcJudge').checked = d.autoPost.judge; $('#dcThumbs').checked = d.autoPost.thumbnails; }
+  const bt = d.bot; $('#dcBotInfo').innerHTML = 'Bot: ' + esc(bt.state) + (bt.user ? ' as ' + esc(bt.user) : '') + (bt.tokenSet ? ' · token ' + sec(bt.tokenMasked) : ' · no token set') + ' · channels: ' + bt.allowedChannels + ' · supporter role: ' + (bt.paidRoleSet ? 'set' : 'not set') + (bt.lastError ? '<br>' + esc(bt.lastError) : '');
+});
+$('#dcSave').onclick = async () => { try { const r = await api('/api/discord/webhook', { url: $('#dcHook').value.trim() }); $('#dcHook').value = ''; note('#dcInfo', r.webhook ? '✔ Saved. Press Test to say hi in the channel.' : 'Webhook removed.'); } catch (e) { note('#dcInfo', '✖ ' + e.message, true); } };
+$('#dcTest').onclick = async () => { try { await api('/api/discord/test', {}); note('#dcInfo', '✔ Sent a hello to your Discord channel.'); } catch (e) { note('#dcInfo', '✖ ' + e.message, true); } };
+['#dcRecaps', '#dcJudge', '#dcThumbs'].forEach((id) => ($(id).onchange = () => api('/api/discord/autopost', { recaps: $('#dcRecaps').checked, judge: $('#dcJudge').checked, thumbnails: $('#dcThumbs').checked }).catch(() => {})));
+$('#dcBotOn').onclick = async () => { try { await api('/api/discord/bot', { action: 'connect' }); note('#dcBotInfo', 'Connecting...'); } catch (e) { note('#dcBotInfo', '✖ ' + e.message, true); } };
+$('#dcBotOff').onclick = async () => { try { await api('/api/discord/bot', { action: 'disconnect' }); } catch (e) { note('#dcBotInfo', '✖ ' + e.message, true); } };
+
+// Challenge pack credits (export modal + credit line)
+let packCache = [];
+function creditHtml(p) { if (!p || (!p.createdBy && !p.channelUrl)) return ''; return '<span class="credit">Pack by ' + esc(p.createdBy || 'a creator') + (p.channelUrl ? ' · <a href="' + esc(p.channelUrl) + '" target="_blank" rel="noopener noreferrer">channel</a>' : '') + '</span>'; }
+const _loadChallengePacks = loadChallengePacks; loadChallengePacks = async () => { await _loadChallengePacks(); try { packCache = (await tool('challenge_pack', { action: 'list' })).packs; $('#packSel').querySelectorAll('option').forEach((o) => { const p = packCache.find((x) => x.id === o.value); if (p && p.createdBy) o.textContent += ' · by ' + p.createdBy; }); } catch {} };
+$('#packSel').addEventListener('change', () => { const p = packCache.find((x) => x.id === $('#packSel').value); $('#packInfo').innerHTML = creditHtml(p); });
+$('#packExport').onclick = () => { $('#expInfo').textContent = ''; if ($('#exportDlg').showModal) $('#exportDlg').showModal(); else $('#exportDlg').setAttribute('open', ''); };
+$('#expCancel').onclick = () => $('#exportDlg').close();
+$('#expGo').onclick = async () => {
+  try {
+    const r = await tool('challenge_pack', { action: 'export', id: $('#packSel').value, createdBy: $('#expBy').value.trim() || undefined, channelUrl: $('#expUrl').value.trim() || undefined });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.json], { type: 'application/json' })); a.download = r.id + '.json'; a.click();
+    $('#exportDlg').close(); note('#packInfo', 'Saved ' + r.id + '.json. Share it with a friend!');
+  } catch (e) { note('#expInfo', '✖ ' + e.message, true); }
+};
+$('#packImport').onchange = safe('#packInfo', async (e) => { const f = e.target.files[0]; if (!f) return; const r = await tool('challenge_pack', { action: 'import', json: await f.text() }); $('#packInfo').innerHTML = 'Imported "' + esc(r.pack.name) + '"' + (r.pack.createdBy || r.pack.channelUrl ? ' · ' + creditHtml(r.pack) : ''); e.target.value = ''; loadChallengePacks(); });
+
+// Streamer Pro reminder + End Session gratitude nudge
+let chipUrl = null;
+function chipIn() { if (chipUrl) window.open(chipUrl, '_blank', 'noopener'); else { $('#licPanel').scrollIntoView({ behavior: 'smooth', block: 'center' }); flash($('#licPanel')); } }
+$('#licChip').onclick = chipIn;
+$('#licContinue').onclick = () => { window.licDismissed = true; $('#licBanner').hidden = true; };
+$('#endBtn').onclick = async () => {
+  const b = $('#endBtn'); b.disabled = true;
+  try {
+    const r = await api('/api/session/end', {}); chipUrl = r.chipInUrl || null;
+    if (r.showNudge) { $('#nudgeMsg').textContent = r.message; if ($('#nudgeDlg').showModal) $('#nudgeDlg').showModal(); else $('#nudgeDlg').setAttribute('open', ''); }
+    else { b.textContent = 'Session ended ✓'; setTimeout(() => (b.textContent = 'End Session'), 2500); }
+  } catch (e) { alert(e.message); }
+  b.disabled = false;
+};
+$('#chipIn').onclick = () => { $('#nudgeDlg').close(); chipIn(); };
+$('#nudgeOk').onclick = () => $('#nudgeDlg').close();
+
+// Mega Collab SMP + Discord Auto-Whitelist
+const TEAM_DOT = { red: '🔴', blue: '🔵', green: '🟢', gold: '🟡', purple: '🟣', aqua: '🩵', orange: '🟠', white: '⚪' };
+let collabKey = '', shieldInit = false;
+function fillSelect(sel, items) { const el = $(sel), cur = el.value; el.innerHTML = items.map(([v, l]) => '<option value="' + esc(v) + '">' + esc(l) + '</option>').join(''); if (items.some(([v]) => v === cur)) el.value = cur; }
+window.renderHooks.push((s) => {
+  const c = s.s23 && s.s23.collab; if (!c) return;
+  const joined = c.passes.filter((p) => p.redeemed);
+  $('#collabPill').textContent = joined.length + ' / ' + c.maxGuests + ' streamers';
+  $('#collabList').innerHTML = c.passes.length ? '<table class="mini"><tr><th>Streamer</th><th>Team</th><th>Minecraft</th><th>Pass</th><th></th></tr>' + c.passes.map((p) => '<tr><td>' + esc(p.streamer || p.label) + (p.redeemed ? '' : ' <span class="muted">(waiting)</span>') + '</td><td>' + (p.team ? TEAM_DOT[p.team] + ' ' + esc(p.teamLabel) : '') + '</td><td>' + (p.mcName ? sec(p.mcName) : '') + '</td><td>' + sec(p.code) + '</td><td><button class="sm ghost" data-collab-rm="' + esc(p.code) + '">Remove</button></td></tr>').join('') + '</table>' : '<span class="muted">No guests yet. Make a Guest Pass and send the code to a friend.</span>';
+  const key = JSON.stringify([c.actions.length, c.teams.map((t) => t.members.join(',')), joined.map((p) => p.code)]);
+  if (key !== collabKey) {
+    collabKey = key;
+    fillSelect('#cfAction', c.actions.map((a) => [a.id, a.emoji + ' ' + a.label + ' (' + a.kind + ')']));
+    fillSelect('#cfTarget', c.teams.map((t) => ['team:' + t.id, TEAM_DOT[t.id] + ' Team ' + t.label + (t.members.length ? ' (' + t.members.length + ')' : '')]).concat(joined.map((p) => ['code:' + p.code, '🎮 ' + (p.streamer || p.label)])));
+    if (!$('#cjTeam').options.length) fillSelect('#cjTeam', c.teams.map((t) => [t.id, TEAM_DOT[t.id] + ' ' + t.label]));
+  }
+  const sh = c.shield; if (!shieldInit) { shieldInit = true; $('#lsMobs').value = sh.maxMobs; $('#lsBooms').value = sh.maxExplosions; $('#lsWindow').value = Math.round(sh.windowMs / 1000); }
+  $('#lsInfo').textContent = 'Right now: ' + sh.used.mobs + ' / ' + sh.maxMobs + ' mobs, ' + sh.used.explosions + ' / ' + sh.maxExplosions + ' explosions in the last ' + Math.round(sh.windowMs / 1000) + 's · swapped for fireworks so far: ' + sh.stats.downgraded;
+  const w = s.s23.whitelist;
+  if (w) $('#wlTable').innerHTML = w.members.length ? '<table class="mini"><tr><th>Member</th><th>Minecraft</th><th>Edition</th><th></th></tr>' + w.members.map((m) => '<tr><td>' + sec(m.discordName) + '</td><td>' + sec(m.name) + '</td><td>' + (m.edition === 'bedrock' ? 'Bedrock' : 'Java') + '</td><td><button class="sm ghost" data-wl-rm="' + esc(m.name) + '">Remove</button></td></tr>').join('') + '</table><div class="muted">' + w.count + ' of ' + w.max + ' spots used</div>' : '<span class="muted">Nobody on the auto-whitelist yet.</span>';
+});
+$('#cpNew').onclick = safe('#collabInfo', async () => { const r = await api('/api/collab/pass', { label: $('#cpLabel').value.trim() || undefined }); $('#cpLabel').value = ''; $('#collabInfo').innerHTML = '✔ Guest Pass ' + sec(r.code) + ' is ready (free). Send it to your guest privately.'; });
+$('#cjGo').onclick = safe('#collabInfo', async () => { const r = await api('/api/collab/redeem', { code: $('#cjCode').value.trim(), streamer: $('#cjStreamer').value.trim(), mcName: $('#cjMc').value.trim(), team: $('#cjTeam').value, channel: $('#cjChannel').value.trim() || undefined }); note('#collabInfo', '✔ Welcome to the collab, ' + r.guest.streamer + '! ' + r.tip); });
+$('#cfGo').onclick = safe('#collabInfo', async () => { const [kind, val] = $('#cfTarget').value.split(':'); const r = await api('/api/collab/fire', { collabAction: $('#cfAction').value, ...(kind === 'team' ? { targetTeam: val } : { targetCode: val }) }); note('#collabInfo', r.status === 'queued' ? '⏸ Paused: it will fire when you resume.' : r.result && r.result.downgraded ? '🛡️ The Lag Shield swapped it for fireworks to keep the server smooth.' : '✔ Sent!'); });
+$('#lsSave').onclick = safe('#lsInfo', async () => { await api('/api/collab/shield', { maxMobs: Number($('#lsMobs').value), maxExplosions: Number($('#lsBooms').value), windowMs: Number($('#lsWindow').value) * 1000 }); note('#lsInfo', '✔ Lag Shield saved.'); });
+$('#wlAdd').onclick = safe('#collabInfo', async () => { const r = await api('/api/whitelist/add', { name: $('#wlName').value.trim() }); $('#wlName').value = ''; note('#collabInfo', r.message); });
+document.addEventListener('click', async (e) => {
+  const rm = e.target.closest && e.target.closest('[data-collab-rm]'); if (rm) { if (confirm('Remove this streamer from the collab?')) try { await api('/api/collab/remove', { code: rm.dataset.collabRm }); } catch (er) { note('#collabInfo', '✖ ' + er.message, true); } return; }
+  const wl = e.target.closest && e.target.closest('[data-wl-rm]'); if (wl) { if (confirm('Take this name off the whitelist?')) try { const r = await api('/api/whitelist/remove', { name: wl.dataset.wlRm }); note('#collabInfo', r.message); } catch (er) { note('#collabInfo', '✖ ' + er.message, true); } }
+});
+
+// What Would Tonight Cost?
+let simPreset = 'family_night', simLast = null, simTimer = null, simLiveCap = null;
+function paintSimFrame(j, f, final) {
+  const scale = Math.max(j.plain.totalUsd, j.bridge.totalUsd, j.capUsd) * 1.03 || 1;
+  $('#simPlain').style.width = Math.min(100, (f.plainUsd / scale) * 100) + '%';
+  $('#simBridge').style.width = Math.min(100, (f.bridgeUsd / scale) * 100) + '%';
+  $('#simBridge').classList.toggle('eco', f.bridgeMode !== 'normal');
+  $('#simPlainTxt').textContent = money(f.plainUsd); $('#simBridgeTxt').textContent = money(f.bridgeUsd);
+  $('#simClock').textContent = final ? '2:00 into the session. Done.' : 'Session clock ' + f.clock;
+  const t = final ? 9999 : f.min;
+  $('#calEco').classList.toggle('on', j.bridge.ecoModeAtMin === null || j.bridge.ecoModeAtMin === undefined ? final : t >= j.bridge.ecoModeAtMin);
+  $('#calCap').classList.toggle('on', !j.bridge.hardCapHit ? final : t >= j.bridge.hardCapAtMin);
+}
+function paintSim(j) {
+  simLast = j; clearInterval(simTimer);
+  const pct = (v) => Math.min(100, (v / (Math.max(j.plain.totalUsd, j.bridge.totalUsd, j.capUsd) * 1.03 || 1)) * 100) + '%';
+  $('#simCapMarkP').style.left = pct(j.capUsd); $('#simCapMarkB').style.left = pct(j.capUsd);
+  $('#calEco').textContent = j.bridge.ecoModeAtClock ? '⚡ 80% Eco-Mode at ' + j.bridge.ecoModeAtClock + ': replies get shorter instead of cutting out.' : '⚡ 80% Eco-Mode never needed tonight: you stay under 80% of your cap.';
+  $('#calCap').textContent = j.bridge.hardCapHit ? '🛡️ 100% Hard Cap at ' + j.bridge.hardCapAtClock + ': Safe $0 Mode takes over, ' + j.bridge.triggersContinued + ' more instant triggers still fire and the game never crashes.' : '🛡️ The hard cap was never reached. If it were, Safe $0 Mode would take over and triggers would keep going.';
+  $('#simSummary').textContent = j.summary + ' (Plain ' + money(j.plain.totalUsd) + ' vs Bridge ' + money(j.bridge.totalUsd) + ', ' + j.savedPct + '% saved.)';
+  const L = (n, x) => n + ': ' + money(x.totalUsd) + ', ' + (x.calls !== undefined ? x.calls : x.aiCalls) + ' AI calls, ' + x.tokensIn.toLocaleString() + ' tokens in, ' + x.tokensOut.toLocaleString() + ' tokens out';
+  $('#simRaw').textContent = [L('Plain AI Mode', j.plain), L('Simple AI Bridge', j.bridge), 'Zero-Credit triggers run free: ' + j.bridge.zeroCreditCalls, 'Safe $0 replies: ' + j.bridge.safeZeroReplies, 'Prices: ' + j.provider + ' (estimates)', j.note].join(String.fromCharCode(10));
+  $('#calEco').classList.remove('on'); $('#calCap').classList.remove('on');
+  const frames = j.timeline; let i = 0;
+  simTimer = setInterval(() => { if (i >= frames.length) { clearInterval(simTimer); paintSimFrame(j, { plainUsd: j.plain.totalUsd, bridgeUsd: j.bridge.totalUsd, bridgeMode: 'normal' }, true); return; } paintSimFrame(j, frames[i++], false); }, 90);
+}
+async function runSim() {
+  try { paintSim(await api('/api/demo/spend-sim', { preset: simPreset, capUsd: Number($('#simCap').value), provider: $('#simProv').value })); note('#simApplyRes', ''); }
+  catch (e) { note('#simSummary', '✖ ' + e.message, true); }
+}
+(async () => {
+  try {
+    const m = await api('/api/demo/spend-sim');
+    $('#simPresets').innerHTML = m.presets.map((p) => '<button class="tab' + (p.id === simPreset ? ' active' : '') + '" data-p="' + esc(p.id) + '">' + esc(p.short) + '</button>').join('');
+    $('#simCap').innerHTML = m.caps.map((c) => '<option value="' + c + '"' + (c === m.currentCapUsd ? ' selected' : '') + '>' + money(c) + '</option>').join('');
+    simLiveCap = Number(m.currentCapUsd) || 0;
+    if (!m.caps.includes(m.currentCapUsd)) {
+      // A custom cap (e.g. $3) gets its own entry so the list always shows the real live cap, never a silent $1.
+      const o = document.createElement('option'); o.value = String(m.currentCapUsd); o.textContent = money(m.currentCapUsd) + ' (current)';
+      $('#simCap').appendChild(o);
+    }
+    $('#simCap').value = String(m.currentCapUsd);
+    if ($('#simCap').selectedIndex < 0) $('#simCap').selectedIndex = 0;
+    $('#simPresets').querySelectorAll('button').forEach((b) => (b.onclick = () => { simPreset = b.dataset.p; $('#simPresets').querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b)); runSim(); }));
+    runSim();
+  } catch (e) { note('#simSummary', '✖ ' + e.message, true); }
+})();
+$('#simCap').onchange = runSim; $('#simProv').onchange = runSim; $('#simRun').onclick = runSim;
+$('#simApply').onclick = async () => {
+  const pick = Number($('#simCap').value);
+  let live = simLiveCap; try { live = Number((await api('/api/demo/spend-sim')).currentCapUsd) || 0; } catch { /* use the last known cap */ }
+  const warn = live === 0 && pick > 0 ? ' Your cap is $0.00 right now (Safe $0 Mode: no paid AI calls), so this would allow paid AI calls up to ' + money(pick) + ' a day.' : '';
+  if (!confirm('Change your REAL daily AI spend cap from ' + money(live) + ' to ' + money(pick) + '?' + warn + ' Continue?')) { note('#simApplyRes', 'Cancelled. Your live cap is still ' + money(live) + '.'); return; }
+  try { const r = await withPin((pin) => api('/api/demo/spend-sim/apply', { capUsd: pick, confirm: true, ...(pin ? { pin } : {}) })); simLiveCap = Number(r.capUsd) || 0; note('#simApplyRes', '✔ Live cap is now ' + money(r.capUsd) + (r.capUsd > 0 ? '. Eco-Mode starts at 80% of it.' : ' (Safe $0 Mode: no paid AI calls).')); }
+  catch (e) { note('#simApplyRes', '✖ ' + e.message, true); }
+};
+
+// ---------------------------------------------------------------- v0.7: first launch, vibes, Go-Live Check, OBS, Stream Deck, Dry-Run, AI prompt
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch { /* fall back below */ }
+  const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch { ok = false; } ta.remove(); return ok;
+}
+let VIBE_LIST = [];
+async function useVibe(id, where) { const r = await api('/api/presets/apply', { id }); note(where, '✔ ' + r.name + ' is set. Safe $0 is on and your saved keys are untouched.'); setMode(r.uiMode, true); loadPreflight(); }
+async function loadVibes() {
+  const r = await api('/api/presets'); VIBE_LIST = r.vibes;
+  $('#obVibes').innerHTML = r.vibes.map((v) => '<button class="vibe" data-vibe="' + esc(v.id) + '"><b>' + esc(v.emoji + ' ' + v.name) + '</b>' + esc(v.blurb) + '</button>').join('');
+  $('#vibeSel').innerHTML = r.vibes.map((v) => '<option value="' + esc(v.id) + '"' + (v.id === r.current ? ' selected' : '') + '>' + esc(v.emoji + ' ' + v.name) + '</option>').join('');
+}
+$('#obVibes').onclick = safe('#obRes', async (e) => { const b = e.target.closest('[data-vibe]'); if (!b) return; await useVibe(b.dataset.vibe, '#obRes'); $('#onboard').hidden = true; });
+$('#obSkip').onclick = safe('#obRes', async () => { await api('/api/onboarding/complete', { via: 'skip' }); $('#onboard').hidden = true; });
+$('#obDry').onclick = safe('#obRes', async () => { await api('/api/dryrun', { on: true }); note('#obRes', '🧪 Dry-Run Preview is on: try the triggers, overlays and starter worlds. Nothing touches a server.'); });
+$('#obConnect').onclick = () => { $('#connPanel').open = true; $('#connPanel').scrollIntoView({ behavior: 'smooth' }); };
+$('#vibeGo').onclick = safe('#plRes', () => useVibe($('#vibeSel').value, '#plRes'));
+async function loadPreflight() {
+  const r = await api('/api/preflight');
+  $('#plHead').textContent = r.headline;
+  $('#plList').innerHTML = r.items.map((i) => '<div class="pf ' + i.status + '"><span class="st">' + (i.ok ? '🟢' : '🟠') + '</span><span class="lt"><b>' + esc(i.label) + '</b><br><span class="muted">' + esc(i.detail) + '</span></span>' +
+    (i.fix ? '<button class="sm warn" data-fix="' + esc(i.id) + '">Fix: ' + esc(i.fix) + '</button>' : '') + '</div>').join('');
+}
+$('#plList').onclick = safe('#plRes', async (e) => { const b = e.target.closest('[data-fix]'); if (!b) return; const r = await api('/api/preflight/fix', { id: b.dataset.fix }); note('#plRes', '✔ Fixed. ' + (r.note || r.headline)); loadPreflight(); });
+$('#plRefresh').onclick = safe('#plRes', loadPreflight);
+async function loadObs() {
+  const r = await api('/api/overlays');
+  $('#obsList').innerHTML = r.overlays.map((o) => '<div class="copyrow"><span class="lt"><b>' + esc(o.name) + '</b> · ' + o.width + '×' + o.height + '<br><code>' + esc(o.url) + '</code></span><button class="sm ghost" data-copy="' + esc(o.url) + '">Copy URL</button></div>').join('');
+}
+$('#obsTest').onclick = safe('#obsRes', async () => { await api('/api/overlay/test', {}); note('#obsRes', '✔ Sent a test alert, a caption and a scoreboard flash to your overlays.'); });
+let SD = null;
+const SD_LABEL = { pause: '⏸ Pause', resume: '▶ Resume', 'toggle-pause': '⏯ Pause / resume', undo: '↩ Undo last build', 'toggle-secrets': '🙈 Hide / show secrets', 'test-alert': '🎉 Test alert' };
+async function loadDeck() {
+  SD = await api('/api/streamdeck');
+  const row = (l, u) => '<div class="copyrow"><span class="lt"><b>' + esc(l) + '</b><br>' + sec(u) + '</span><button class="sm ghost" data-copy="' + esc(u) + '">Copy</button></div>';
+  $('#sdList').innerHTML = SD.links.controls.map((c) => row(SD_LABEL[c.action] || c.action, c.url)).join('') +
+    '<details><summary class="muted">Triggers and starter worlds</summary>' + SD.links.triggers.concat(SD.links.worlds).map((c) => row(c.action, c.url)).join('') + '</details>';
+  $('#sdCheat').innerHTML = SD.actions.map((a) => '<div><code>/api/streamdeck/' + esc(a.id) + '?token=…</code> · ' + esc(a.label) + '</div>').join('') + '<div>GET or POST both work. You can also send the token in an <code>x-streamdeck-token</code> header.</div>';
+  applySecrets();
+}
+const sdUrl = (a) => SD && (SD.links.controls.find((c) => c.action === a) || {}).url;
+document.addEventListener('click', async (e) => {
+  const c = e.target.closest && e.target.closest('[data-copy]'); if (c) { const ok = await copyText(c.dataset.copy); c.textContent = ok ? '✔ Copied' : 'Copy failed'; setTimeout(() => (c.textContent = c.dataset.copy.includes('/streamdeck/') ? 'Copy' : 'Copy URL'), 1500); return; }
+  const d = e.target.closest && e.target.closest('[data-sd]'); if (d) { const u = sdUrl(d.dataset.sd); if (u && await copyText(u)) { d.textContent = '✔ Copied'; setTimeout(() => (d.textContent = d.dataset.label), 1500); } }
+});
+$('#sdRotate').onclick = safe('#sdRes', async () => { await api('/api/streamdeck/rotate', {}); await loadDeck(); note('#sdRes', '✔ New token. Copy your buttons again.'); });
+$('#aiPromptBtn').onclick = safe('#aiPromptRes', async () => { const r = await api('/api/ai-prompt'); const ok = await copyText(r.prompt); note('#aiPromptRes', ok ? '✔ Copied. Paste it into Grok, ChatGPT or Claude.' : 'Could not copy: your browser blocked it.'); });
+$('#dryBadge').onclick = safe('#obRes', () => api('/api/dryrun', { on: !(S && S.dryRun) }));
+let preflightTimer = null;
+window.renderHooks.push((s) => {
+  if (typeof s.onboardingComplete === 'boolean') $('#onboard').hidden = s.onboardingComplete;
+  if (typeof s.secretsHidden === 'boolean' && s.secretsHidden !== secretsOn) { secretsOn = s.secretsHidden; lsSet('secretsHidden', secretsOn ? '1' : '0'); applySecrets(); }
+  $('#dryBadge').classList.toggle('off', !s.dryRun); $('#dryBadge').textContent = s.dryRun ? '🧪 Dry-Run ON' : '🧪 Dry-Run off';
+  if (mode === 'stream') { clearTimeout(preflightTimer); preflightTimer = setTimeout(() => loadPreflight().catch(() => {}), 400); }
+});
+loadVibes().catch(() => {}); loadObs().catch(() => {}); loadDeck().catch(() => {});
+// ---------------------------------------------------------------- v0.8: lanes, Normal-Person Words, Add-On Packs, phone remote, Peace-of-Mind
+let LANE = 'home', LANE_INFO = null;
+const WORD_ORIG = new WeakMap();
+let HOME_WORDS = [];
+function swapWords(root) {
+  if (LANE !== 'home' || !HOME_WORDS.length) return;
+  const w = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement && /^(SCRIPT|STYLE|CODE|PRE|TEXTAREA)$/.test(n.parentElement.tagName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  const hits = []; let n; while ((n = w.nextNode())) if (HOME_WORDS.some(([a]) => n.nodeValue.includes(a))) hits.push(n);
+  for (const t of hits) { if (!WORD_ORIG.has(t)) WORD_ORIG.set(t, t.nodeValue); let v = t.nodeValue; for (const [a, b] of HOME_WORDS) v = v.split(a).join(b); t.nodeValue = v; }
+}
+function unswapWords() {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) if (WORD_ORIG.has(n)) { n.nodeValue = WORD_ORIG.get(n); WORD_ORIG.delete(n); }
+}
+new MutationObserver((list) => { if (LANE !== 'home') return; for (const m of list) for (const node of m.addedNodes) if (node.nodeType === 1 || node.nodeType === 3) swapWords(node.nodeType === 1 ? node : node.parentElement || document.body); }).observe(document.body, { childList: true, subtree: true });
+function applyLane(info) {
+  LANE_INFO = info; LANE = info.lane; window.__LANE = LANE; window.LANE_WORLDS = info.worlds;
+  HOME_WORDS = Object.entries(info.words || {}).sort((a, b) => b[0].length - a[0].length);
+  document.querySelectorAll('#laneSwitch [data-lane], #obLanes [data-lane]').forEach((b) => b.classList.toggle('active', b.dataset.lane === LANE));
+  document.querySelectorAll('[data-lane-only]').forEach((e) => (e.hidden = e.dataset.laneOnly !== LANE));
+  if (LANE === 'home' && mode === 'stream') setMode(info.uiMode && info.uiMode !== 'stream' ? info.uiMode : 'family', false);
+  if (LANE === 'home') swapWords(); else unswapWords();
+  // v0.8.1 polish: the Home & Mates lane says plain "Secrets Hidden" with no streaming / OBS wording.
+  const secHome = LANE === 'home', secEl = $('#secrets');
+  $('#secretsLabel').textContent = secHome ? 'Secrets Hidden' : 'Secrets Hidden (Safe for OBS)';
+  $('#secretsHint').textContent = secHome ? 'Hides your server address, passwords, API keys and room codes from anyone looking at this screen.' : "Hides your server address, passwords, API keys, and room codes so chat can't peek if you drag this onto stream.";
+  secEl.title = secHome ? 'Secrets Hidden' : 'Secrets Hidden (Safe for OBS)';
+  loadWorldPacks().catch(() => {});
+}
+async function pickLane(lane, where) {
+  const r = await api('/api/lane', { lane });
+  applyLane(r); setMode(r.uiMode, false);
+  if (where) note(where, '✔ ' + r.emoji + ' ' + r.name + (r.lane === 'home' ? ': streaming bits tucked away. Safety stays on.' : ': stream tools unlocked. Safety stays on.'));
+}
+$('#laneSwitch').onclick = safe('#obRes', (e) => { const b = e.target.closest('[data-lane]'); if (b) return pickLane(b.dataset.lane); });
+$('#obLanes').onclick = safe('#obRes', (e) => { const b = e.target.closest('[data-lane]'); if (b) return pickLane(b.dataset.lane, '#obRes'); });
+const _setModeLane = setMode; setMode = (m, push) => { if (m === 'stream' && LANE === 'home' && push) { pickLane('streamer').catch(() => {}); return; } _setModeLane(m, push); if (LANE === 'home') swapWords(); };
+window.renderHooks.push((s) => { if (s.lane && s.lane !== LANE) api('/api/lane').then(applyLane).catch(() => {}); });
+
+// Free Add-On Packs shelf
+// v0.9.1: clear start / stop messages for mini-games (who plays, what was built, what was tidied up).
+function packNote(p, res) {
+  if (res.line) return '✔ ' + p.name + ': "' + res.line + '"';
+  if (res.started) {
+    const teams = Object.entries(res.teams || {}).filter(([, n]) => n.length).map(([c, n]) => c + ': ' + n.join(', ')).join(' | ');
+    const who = res.aiBuddies ? ' (' + res.people + ' player' + (res.people === 1 ? '' : 's') + ' + ' + res.aiBuddies + ' AI buddy' + (res.aiBuddies === 1 ? '' : ' avatars') + ')' : '';
+    const a = res.arena, built = a ? (a.ok === false ? ' ⚠️ Arena: ' + (a.error || (a.errors && a.errors[0]) || 'part of it did not build') + '.' : ' ' + (a.message || '')) : '';
+    return '✔ ' + res.name + ' started' + who + (teams ? '. Teams: ' + teams : '') + '.' + built + ' Press Stop any time to end it and tidy up.';
+  }
+  if (res.stopped) {
+    const c = res.cleaned || {}, score = res.result && res.result.score ? ' Final score: Red ' + res.result.score.red + ' - Blue ' + res.result.score.blue + '.' : '';
+    const bits = [c.teams ? c.teams + ' teams' : '', c.mobs ? c.mobs + ' mobs' : '', (c.effects || []).length ? 'effects' : '', (c.scoreboards || []).length ? 'scoreboards' : ''].filter(Boolean);
+    return '✔ ' + (res.name || 'Mini-game') + ' stopped.' + score + ' Tidied up' + (bits.length ? ': ' + bits.join(', ') : '') + '.';
+  }
+  return '✔ Done.';
+}
+async function loadPacks() {
+  const r = await api('/api/packs'); const box = $('#packShelf'); box.innerHTML = '';
+  for (const p of r.packs) {
+    const el = document.createElement('div'); el.className = 'card';
+    const credit = p.creator ? 'by ' + esc(p.creator.name) + (p.creator.url ? ' · <a href="' + esc(p.creator.url) + '" target="_blank" rel="noopener noreferrer">link</a>' : '') : '';
+    const isGame = p.kind === 'minigame', on = isGame ? r.active && r.active.id === p.id : r.activePersona === p.id;
+    el.innerHTML = '<h3>' + (isGame ? '🎮 ' : '🎭 ') + esc(p.name) + '</h3><p>' + esc(p.description) + '</p><div class="by">' + credit + (p.builtin ? ' · built-in' : ' · imported') + (isGame ? ' · ' + Math.round(p.durationSec / 60) + ' min' + (p.teams ? ' · ' + p.teams + ' teams' : '') : '') + '</div>';
+    const row = document.createElement('div'); row.className = 'row';
+    const play = document.createElement('button'); play.className = 'try'; play.textContent = on ? (isGame ? '⏹ Stop' : '⏹ Stop persona') : (isGame ? '▶ Play' : '✨ Activate');
+    play.onclick = safe('#packRes', async () => { const res = await api('/api/packs/run', { id: p.id, action: on ? 'stop' : 'start' }); note('#packRes', packNote(p, res)); loadPacks(); });
+    const exp = document.createElement('button'); exp.className = 'sm ghost'; exp.textContent = '📤 Export';
+    exp.onclick = safe('#packRes', async () => { const res = await fetch('/api/packs/export/' + encodeURIComponent(p.id)); const txt = await res.text(); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = p.id + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); note('#packRes', '✔ Saved ' + p.id + '.json (creator credit kept).'); });
+    row.append(play, exp);
+    if (!isGame && on) { const ban = document.createElement('button'); ban.className = 'sm ghost'; ban.textContent = '💬 Say something'; ban.onclick = safe('#packRes', async () => { const res = await api('/api/packs/run', { id: p.id, action: 'banter' }); note('#packRes', '💬 ' + res.line); }); row.append(ban); }
+    if (!p.builtin) { const del = document.createElement('button'); del.className = 'sm ghost'; del.textContent = '🗑 Remove'; del.onclick = safe('#packRes', async () => { const res = await fetch('/api/packs/' + encodeURIComponent(p.id), { method: 'DELETE' }); const j = await res.json(); if (!j.ok) throw new Error(j.error); note('#packRes', '✔ Removed.'); loadPacks(); }); row.append(del); }
+    el.append(row); box.append(el);
+  }
+  if (r.problems.length) note('#packRes', '⚠️ Skipped ' + r.problems.length + ' pack file(s): ' + r.problems.map((x) => x.file + ' (' + x.error + ')').join('; '), true);
+}
+$('#packFile').onchange = safe('#packRes', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 32768) throw new Error('That file is bigger than 32 KB, so it is not a pack.'); const r = await api('/api/packs/import', { json: await f.text() }); note('#packRes', '✔ Imported "' + r.name + '" by ' + r.creator.name + '. It was checked first: packs can only use safe, built-in actions.'); loadPacks(); });
+$('#packSkip').onclick = safe('#packRes', async () => { const r = await api('/api/packs/run', { action: 'finish' }); note('#packRes', r.stopped ? '✔ Finished and tidied up.' : 'No mini-game is running.'); loadPacks(); });
+window.activityHooks = window.activityHooks || []; window.activityHooks.push((a) => { if (a.type === 'addon') loadPacks().catch(() => {}); });
+
+// Phone / Tablet Remote
+async function loadRemote() {
+  const r = await api('/api/lan-remote');
+  $('#remoteToggle').textContent = r.enabled ? 'Switch off' : 'Switch on';
+  $('#remoteInfo').innerHTML = r.enabled
+    ? '<div>On your phone (same Wi-Fi), open:</div>' + (r.urls.length ? r.urls.map((u) => '<div><code>' + sec(u) + '</code></div>').join('') : '<div class="muted">No home Wi-Fi address found on this computer.</div>') + '<div style="margin-top:6px">PIN: <span class="pinbox">' + sec(r.pin) + '</span></div>' + (r.restartNeeded ? '<div class="muted" style="color:var(--warn)">Restart Simple AI Bridge so phones can reach it.</div>' : '')
+    : '<div class="muted">Off. Simple AI Bridge only answers this computer. (Try the remote here first: <code>' + esc(r.localUrl) + '</code>)</div>' + (r.restartNeeded ? '<div class="muted" style="color:var(--warn)">Restart Simple AI Bridge to finish switching it off.</div>' : '');
+  applySecrets();
+}
+$('#remoteToggle').onclick = safe('#remoteRes', async () => { const cur = $('#remoteToggle').textContent === 'Switch off'; const r = await api('/api/lan-remote/enable', { on: !cur }); note('#remoteRes', r.enabled ? '✔ Switched on. Restart Simple AI Bridge, then open the address on your phone.' : '✔ Switched off. Restart to go back to this-computer-only.'); loadRemote(); });
+$('#remotePin').onclick = safe('#remoteRes', async () => { await api('/api/lan-remote/rotate-pin', {}); note('#remoteRes', '✔ New PIN. Any phone that was signed in needs the new one.'); loadRemote(); });
+
+// Peace-of-Mind Safety Card
+async function loadSafety() {
+  const r = await api('/api/safety-status');
+  $('#safeLines').innerHTML = r.lines.map((l) => '<li>' + esc(l) + '</li>').join('');
+  $('#safeDelete').textContent = r.deleteNote;
+  $('#safeBadge').textContent = '🛡️ Local Only · Nothing Installed' + (r.outsideWebsites ? ' · ' + r.outsideWebsites + ' outside site' + (r.outsideWebsites === 1 ? '' : 's') : ' · 0 outside sites');
+}
+$('#safeBadge').onclick = () => { $('#safetyPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); loadSafety().catch(() => {}); };
+$('#safeVerify').onclick = safe('#safeRes', async () => { note('#safeRes', 'Checking every file…'); const r = await api('/api/safety-verify'); note('#safeRes', r.message, !r.allGood); });
+$('#safeDebug').onclick = safe('#safeRes', async () => { const r = await api('/api/debug-report'); const ok = await copyText(r.report); note('#safeRes', ok ? '✔ Copied. Keys, passwords, tokens, IP addresses and your user name were removed, so it is safe to paste into a bug report.' : 'Could not copy: your browser blocked it.'); });
+$('#safeAsk').onclick = safe('#safeRes', async () => { const r = await api('/api/safety-prompt'); const ok = await copyText(r.prompt); note('#safeRes', ok ? '✔ Copied a ready-made question. Paste it into Grok, ChatGPT or Claude along with the project link or the llms.txt file.' : 'Could not copy: your browser blocked it.'); });
+async function stopAll() {
+  if (!confirm('Turn Simple AI Bridge off completely? Your Minecraft world keeps running. Double-click the launcher to start it again.')) return;
+  try { await api('/api/shutdown', {}); } catch { /* it may already be off */ }
+  document.body.innerHTML = '<div style="max-width:560px;margin:15vh auto;padding:24px;text-align:center;font:18px/1.5 system-ui,sans-serif"><h1>⏹️ Simple AI Bridge is off</h1><p>Nothing is running in the background, and the launcher window closes by itself. You can close this tab.</p><p style="opacity:.7">To use it again, double-click the launcher.</p></div>';
+}
+$('#stopBtn').onclick = stopAll; $('#stopBtn2').onclick = stopAll;
+window.renderHooks.push(() => { clearTimeout(window.safeTimer); window.safeTimer = setTimeout(() => loadSafety().catch(() => {}), 800); });
+api('/api/lane').then(applyLane).catch(() => {}); loadPacks().catch(() => {}); loadRemote().catch(() => {}); loadSafety().catch(() => {});
+
+// World Notebook (v0.8.1): plain notes any connected AI can read
+async function loadNotes() {
+  const r = await api('/api/notes');
+  $('#noteList').innerHTML = r.notes.length ? r.notes.slice().reverse().map((n) => '<li><span><b>' + esc(n.subject) + ':</b> ' + esc(n.text) + ' <span class="muted">(' + esc(n.by) + ')</span></span><button class="sm ghost" data-note-rm="' + esc(n.id) + '">Forget</button></li>').join('') : '<li class="muted">No notes yet. Example: "Sam" + "loves redstone".</li>';
+  $('#noteRes').textContent = r.count + ' of ' + r.max + ' notes';
+}
+$('#noteAdd').onclick = safe('#noteRes', async () => { const r = await api('/api/notes', { subject: $('#noteSubj').value, text: $('#noteText').value, by: 'You' }); $('#noteText').value = ''; await loadNotes(); note('#noteRes', '✔ ' + (r.updated ? 'Updated' : 'Saved') + ' (' + r.count + ' of ' + r.max + ')'); });
+$('#noteList').onclick = safe('#noteRes', async (e) => { const b = e.target.closest('[data-note-rm]'); if (!b) return; await api('/api/notes/forget', { id: b.dataset.noteRm }); await loadNotes(); });
+$('#noteClear').onclick = safe('#noteRes', async () => { if (!confirm('Forget every note in the World Notebook?')) return; await api('/api/notes/clear', { confirm: true }); await loadNotes(); });
+$('#noteBrief').onclick = safe('#noteRes', async () => { const r = await api('/api/world-brief'); const ok = await copyText(r.text); note('#noteRes', ok ? '✔ Copied the World Brief (' + r.estTokens + ' tokens). Paste it into any AI to catch it up.' : 'Could not copy: your browser blocked it.'); });
+window.activityHooks.push((a) => { if (a.type === 'notes') loadNotes().catch(() => {});
+
+// $0 Local Learning (v0.9.2): shared one-line lessons for every connected AI, with backups and a clear-before-delete warning
+async function loadLessons() {
+  const r = await api('/api/lessons'), tp = $('#lessonTopic').value;
+  const items = r.lessons.filter((l) => !tp || l.topic === tp);
+  $('#lessonList').innerHTML = items.length ? items.map((l) => '<li><span>' + (l.outcome === 'failed' ? '❌ ' : '✅ ') + '<b>' + esc(l.topic) + ':</b> ' + esc(l.text) + ' <span class="muted">(' + esc(l.learnedBy || 'squad') + (l.times > 1 ? ', x' + l.times : '') + ')</span></span></li>').join('') : '<li class="muted">No lessons yet. AI companions save them with the remember_lesson tool.</li>';
+  $('#lessonRes').textContent = r.total + ' of ' + r.max + ' lessons (shared with every connected AI, $0)';
+}
+$('#lessonRefresh').onclick = safe('#lessonRes', loadLessons);
+$('#lessonTopic').onchange = () => loadLessons().catch(() => {});
+$('#lessonImport').onclick = () => $('#lessonFile').click();
+$('#lessonFile').onchange = safe('#lessonRes', async () => {
+  const f = $('#lessonFile').files[0]; $('#lessonFile').value = ''; if (!f) return;
+  if (f.size > 64 * 1024) throw new Error('That file is bigger than 64 KB.');
+  const r = await api('/api/lessons/import', { json: await f.text() }); await loadLessons();
+  note('#lessonRes', '✔ Imported ' + r.added + ' new, merged ' + r.merged + (r.skipped ? ', skipped ' + r.skipped + ' that could not be used' : '') + ' (' + r.count + ' of ' + r.max + ')');
+});
+$('#lessonClear').onclick = safe('#lessonRes', async () => {
+  if (!confirm('⚠️ Clear ALL lessons?\n\nThis wipes everything your AI companions have learned (for every connected AI) and cannot be undone.\n\nTip: press Cancel, then click "Download (.json)" first to save a free backup you can import later.')) return;
+  const r = await fetch('/api/lessons', { method: 'DELETE' }); const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) throw new Error(j.error || 'Could not clear the lessons.');
+  await loadLessons(); note('#lessonRes', '✔ Cleared ' + j.cleared + ' lessons.');
+});
+window.activityHooks.push((a) => { if (a.type === 'lessons') loadLessons().catch(() => {}); });
+loadLessons().catch(() => {}); });
+loadNotes().catch(() => {});
+
+// Connect My AI (v0.8.1): ready-made MCP settings for Claude Desktop and Cursor
+let CONNECT_AI = null;
+async function loadConnectAi() { CONNECT_AI = await api('/api/connect-ai'); $('#caSteps').innerHTML = CONNECT_AI.steps.map((x) => '<li>' + esc(x) + '</li>').join(''); $('#caRes').textContent = CONNECT_AI.toolCount + ' tools · ' + CONNECT_AI.mcpUrl; }
+$('#caClaude').onclick = safe('#caRes', async () => { if (!CONNECT_AI) await loadConnectAi(); const ok = await copyText(JSON.stringify(CONNECT_AI.claudeDesktop, null, 2)); note('#caRes', ok ? '✔ Copied. Paste it into Claude Desktop → Settings → Developer → Edit Config, then restart Claude Desktop.' : 'Could not copy: your browser blocked it.'); });
+$('#caCursor').onclick = safe('#caRes', async () => { if (!CONNECT_AI) await loadConnectAi(); const ok = await copyText(JSON.stringify(CONNECT_AI.cursor, null, 2)); note('#caRes', ok ? '✔ Copied. Paste it into Cursor → Settings → MCP (or .cursor/mcp.json).' : 'Could not copy: your browser blocked it.'); });
+loadConnectAi().catch(() => {});
+
+// ---------------- v0.9.0 UI: free offline voice, lived-in NPCs, chat gate, named undo, rescue, support info ----------------
+(() => {
+  // Free browser voice ($0). ALWAYS an on-device voice (localService === true): cloud voices can be blocked by ad-blockers
+  // like AdGuard and don't work offline. Voices load late in some browsers, so we listen for voiceschanged and re-fetch on click.
+  let VOICES = [];
+  const loadVoices = () => { try { VOICES = 'speechSynthesis' in window ? speechSynthesis.getVoices() : []; } catch { VOICES = []; } return VOICES; };
+  if ('speechSynthesis' in window) { loadVoices(); try { speechSynthesis.addEventListener('voiceschanged', loadVoices); } catch { speechSynthesis.onvoiceschanged = loadVoices; } }
+  const localVoice = () => { const local = loadVoices().filter((v) => v.localService === true); return local.find((v) => /^en/i.test(v.lang) && v.default) || local.find((v) => /^en/i.test(v.lang)) || local[0] || null; };
+  window.sabSpeak = (text, o = {}) => {
+    if (!('speechSynthesis' in window)) return { ok: false, why: 'This browser has no speech.' };
+    const v = localVoice(); if (!v) return { ok: false, why: 'No offline voice found on this computer (cloud voices are never used).' };
+    speechSynthesis.cancel(); // never pile up or overlap lines
+    const u = new SpeechSynthesisUtterance(String(text).slice(0, 300)); u.voice = v; u.lang = v.lang; u.rate = o.rate || 1; u.pitch = o.pitch || 1; speechSynthesis.speak(u);
+    return { ok: true, voice: v.name };
+  };
+  const paintVoice = () => { const on = lsGet('speak') === '1'; $('#voiceBtn').textContent = on ? '🔊 Voice ON' : '🔈 Voice OFF'; $('#voiceBtn').classList.toggle('on', on); if ($('#speakToggle')) $('#speakToggle').checked = on; };
+  window.setVoice = (on, say) => { lsSet('speak', on ? '1' : '0'); paintVoice(); if (on && say) window.sabSpeak('Voice is on.'); if (!on && 'speechSynthesis' in window) speechSynthesis.cancel(); };
+  $('#voiceBtn').onclick = () => window.setVoice(lsGet('speak') !== '1', true);
+  paintVoice();
+  document.querySelectorAll('.testVoice').forEach((b) => (b.onclick = () => { const r = window.sabSpeak('Voice check! Simple AI Bridge can talk, for free, right on this computer.'); b.textContent = r.ok ? '🔊 Heard it? (' + r.voice + ')' : '🔇 ' + r.why; }));
+  // Ollama helpers (nothing is downloaded for you)
+  document.querySelectorAll('.copyPull').forEach((b) => (b.onclick = async () => { const ok = await copyText('ollama pull llama3.2:3b'); b.textContent = ok ? 'Copied ✔' : 'Copy failed'; }));
+  document.querySelectorAll('.recheckOll').forEach((b) => (b.onclick = async () => { const out = b.closest('.aicard').querySelector('.ollRecheckRes'); out.textContent = 'Looking...'; try { const r = await api('/api/ai/ollama', { action: 'detect' }); out.textContent = r.found ? '✔ Ollama found' + (r.models && r.models.length ? ': ' + r.models.slice(0, 3).join(', ') : ' (no models yet: run the pull command)') : '✖ Not found yet. Start Ollama, then Re-check.'; } catch (e) { out.textContent = '✖ ' + e.message; } }));
+  // World tools
+  const wt = (msg, bad) => note('#wtRes', msg, bad);
+  $('#rescueBtn').onclick = async () => { try { wt('✔ ' + (await api('/api/rescue', {})).message); } catch (e) { wt('✖ ' + e.message, true); } };
+  $('#sunnyBtn').onclick = async () => { try { wt('✔ ' + (await api('/api/sunny', {})).message); } catch (e) { wt('✖ ' + e.message, true); } };
+  $('#supportBtn').onclick = async () => { try { const r = await api('/api/support-info'); const ok = await copyText(r.text); wt(ok ? '✔ Copied (keys, passwords, tokens and local IPs removed). Paste it wherever you ask for help.' : r.text); } catch (e) { wt('✖ ' + e.message, true); } };
+  $('#verCheck').onclick = async () => { try { const r = await api('/api/version-check', {}); $('#verRes').textContent = r.version ? 'Minecraft ' + r.version + ' (signs use ' + (r.signFormat === 'json' ? '1.20 JSON' : '1.21.5+ text') + ')' : 'Version not reported: using the 1.21.5+ sign format.'; } catch (e) { $('#verRes').textContent = '✖ ' + e.message; } };
+  // NPCs
+  const nr = (msg, bad) => note('#npcRes', msg, bad);
+  const showPeaceful = (r) => { $('#peacefulRow').hidden = !(r && r.hint); if (r && r.hint) $('#peacefulTxt').textContent = r.hint; };
+  $('#npcLife').onclick = async () => { try { const r = await api('/api/npcs', { action: 'bring_to_life' }); nr('✔ ' + r.message); } catch (e) { nr('✖ ' + e.message, true); } };
+  $('#npcClear').onclick = async () => { try { await api('/api/npcs', { action: 'clear' }); nr('✔ Cleared every SAB NPC. Your own pets and villagers are untouched.'); } catch (e) { nr('✖ ' + e.message, true); } };
+  $('#npcLiving').onchange = async () => { try { const r = await api('/api/npcs', { action: 'living_world', on: $('#npcLiving').checked }); nr(r.livingWorld ? '✔ Living World on: a gentle moment every few minutes.' : 'Living World off.'); } catch (e) { nr('✖ ' + e.message, true); } };
+  $('#chaosGo').onclick = async () => { try { const r = await api('/api/npcs', { action: 'chaos', squad: $('#chaosSquad').value, pin: $('#chaosPin').value }); showPeaceful(r); nr('⚔️ ' + r.message); } catch (e) { nr('✖ ' + e.message, true); } };
+  $('#pinSet').onclick = async () => { try { const r = await api('/api/parent-pin', { pin: $('#pinNew').value, oldPin: $('#pinOld').value }); $('#pinNew').value = ''; $('#pinOld').value = ''; nr(r.parentPin ? '✔ Parent PIN set.' : 'Parent PIN removed.'); } catch (e) { nr('✖ ' + e.message, true); } };
+  $('#easyBtn').onclick = async () => { try { const r = await api('/api/difficulty', { level: 'easy' }); $('#peacefulRow').hidden = true; nr('✔ ' + r.message); } catch (e) { nr('✖ ' + e.message, true); } };
+  // Host picker
+  $('#hostSel').onchange = async () => { try { await api('/api/host', { name: $('#hostSel').value }); } catch (e) { alert(e.message); } };
+  // Creator Control Deck: the one No-Surprise Gate
+  $('#chatGate').onchange = async () => { try { await api('/api/deck/chat-triggers', { enabled: $('#chatGate').checked }); } catch (e) { $('#chatGate').checked = !$('#chatGate').checked; note('#deckInfo', '✖ ' + e.message, true); } };
+  $('#twitchOff').onclick = safe('#deckInfo', async () => { await tool('twitch_connect', { action: 'disconnect' }); note('#deckInfo', 'Twitch chat disconnected.'); });
+  $('#deckStop').onclick = safe('#deckInfo', async () => { const r = await api('/api/deck/stop', {}); note('#deckInfo', '🛑 Emergency stop: paused, dropped ' + r.cancelled + ' held' + (r.disconnected && r.disconnected.length ? ', disconnected ' + r.disconnected.join(' and ') : '') + '.'); });
+  // Streamer Pro "Try It" demos get a real in-game payoff
+  const wowAfter = (id, kind) => { const b = document.getElementById(id); if (!b) return; b.addEventListener('click', () => setTimeout(() => api('/api/wow', { kind }).catch(() => {}), 400)); };
+  [['camGo', 'cameraman'], ['jScore', 'judge'], ['jCrown', 'judge']].forEach(([id, k]) => wowAfter(id, k));
+  let connWasLive = null, userOpened = false;
+  $('#connSummary').addEventListener('click', () => { userOpened = !$('#connPanel').open; });
+  window.renderHooks.push((s) => {
+    // Named Undo
+    $('#undoBtn').textContent = s.undoLabel ? '↩ ' + s.undoLabel : '↩ Undo last build';
+    $('#rescueBtn').title = s.lastBuild ? 'Teleport back to ' + s.lastBuild : 'Pop back onto safe ground';
+    // Collapse the connection card once the game link is on (click the title to edit)
+    const live = s.connection && s.connection.mode === 'rcon';
+    if (live !== connWasLive) { connWasLive = live; $('#connSummary').textContent = live ? '🟢 Minecraft Game Link on — click to edit settings' : '🔌 Connect to My Real Minecraft World'; if (live && !userOpened) $('#connPanel').open = false; renderCards(); }
+    // NPCs
+    const n = s.npcs || {}; $('#npcPill').textContent = (n.count || 0) + ' NPC' + (n.count === 1 ? '' : 's'); $('#npcLiving').checked = !!n.livingWorld; $('#chaosBox').hidden = !!s.pgSafe;
+    // Host picker (2+ real players)
+    const real = (s.players && s.players.real) || [];
+    $('#hostPick').hidden = !(s.players && s.players.picker);
+    if (!$('#hostPick').hidden) { const sel = $('#hostSel'), want = real.join('|') + '#' + s.players.host; if (sel.dataset.k !== want) { sel.dataset.k = want; sel.innerHTML = ''; for (const r of real) sel.add(new Option(r, r, false, r === s.players.host)); } }
+    // Chat gate
+    $('#chatGate').checked = !!s.allowChatTriggers;
+  });
+  window.activityHooks.push((a) => { if (a.type === 'deck' && a.hint) $('#gateHint').textContent = a.msg; });
+})();
+</script>
+</body>
+</html>
+ + l.streamerPro.priceMonthlyAud + '/month (manual top-up — never auto-charges) or A;
+  $('#licBanner').hidden = !l.banner || window.licDismissed === true; $('#licBannerText').textContent = l.banner || '';
+  $('#keyBtn').hidden = l.hasKey; $('#licEnter').hidden = l.edition === 'pro'; $('#licKey').textContent = l.key ? 'Your key: ' + l.key + ' (full key saved in data/license.json)' : '';
+  (window.renderHooks || []).forEach((fn) => { try { fn(s); } catch (e) { console.warn(e); } });
+  $('#feed').innerHTML = s.recent.slice().reverse().map((a) => '<li><time>' + new Date(a.ts).toLocaleTimeString() + '</time>' + esc(a.msg || a.type) + '</li>').join('') || '<li class="muted">Press a Try It button...</li>';
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  setMode('family', false);
+  const es = new EventSource('/api/events');
+  es.addEventListener('state', (e) => render(JSON.parse(e.data)));
+  es.addEventListener('activity', (e) => { const a = JSON.parse(e.data); (window.activityHooks || []).forEach((fn) => fn(a)); });
+  es.onerror = () => { $('#conn').textContent = '🔴 Reconnecting...'; };
+});
+</script>
+<script>
+// Stage 2 + 3 panels
+window.renderHooks = window.renderHooks || []; window.activityHooks = window.activityHooks || [];
+const tool = (name, body) => api('/api/tools/' + name, body || {});
+const fileB64 = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(file); });
+const note = (id, t, err) => { const el = $(id); el.textContent = t; el.style.color = err ? 'var(--bad)' : ''; };
+const safe = (id, fn) => async (...a) => { try { await fn(...a); } catch (e) { note(id, '✖ ' + e.message, true); } };
+
+CARDS.push(
+  { m: 'stream', icon: '🗳️', title: 'Chat builds it', desc: 'Viewers suggest a build and vote. The winner gets built, with undo ready.', f: [{ k: 'act', sel: [['propose', 'Suggest a giant duck'], ['propose2', 'Suggest a watchtower'], ['vote', 'Vote for idea #1'], ['build', 'Build the winner']] }],
+    run: (v) => v.act === 'build' ? tool('chat_builds_it', { action: 'build' }) : v.act === 'vote' ? tool('chat_builds_it', { action: 'vote', id: 1, by: 'Viewer' + Math.floor(Math.random() * 999) }) : tool('chat_builds_it', { action: 'propose', preset: v.act === 'propose' ? 'giant_duck' : 'watchtower', by: 'Viewer' + Math.floor(Math.random() * 999) }) },
+  { m: 'stream family', icon: '🗝️', title: 'Dungeon Master', desc: 'Hides a riddle chest, or sends a wave (bouncy slimes when PG is on).', f: [{ k: 'action', sel: [['riddle', 'Hide a riddle chest'], ['wave', 'Send a wave'], ['pace', 'What should happen next?']] }], run: (v) => tool('dungeon_master', v) },
+  { m: 'stream family', icon: '🏚️', title: 'Between-episodes mystery', desc: 'Leaves a little ruin with a clue out in the world, so next time starts with a hook.', run: () => tool('mystery', { action: 'drop', kind: 'ruin' }) },
+  { m: 'stream', icon: '⚔️', title: 'Bot squad battle', desc: 'Puts your bots into teams with a shared mission and scoreboard.', f: [{ k: 'mode', sel: [['3v3_fort_wars', '3v3 Fort Wars'], ['1v5_hunters', '1v5 Hunters'], ['2v2_build_race', '2v2 Build Race']] }], run: (v) => tool('squads', { action: 'create', mode: v.mode, bots: ['BuddyBot', 'HelperBot', 'Helper_1', 'Helper_2'] }).then((r) => ({ message: (r.softNotice ? r.softNotice + ' ' : '') + 'Mission: ' + r.mission, ms: 0, aiCalls: 0 })) },
+  { m: 'budget', icon: '🤖', title: 'Ask the AI for real', desc: 'Sends a real prompt through the cheap-or-smart router. No key yet? You get an offline reply.', f: [{ k: 'prompt', ph: 'Ask your buddy...', val: 'What should we build next?' }], run: (v) => api('/api/route', { task: 'chat', prompt: v.prompt }).then((r) => ({ message: (r.reply || r.error || r.reason) + ' (' + (r.provider || 'none') + ')', ms: 0, aiCalls: r.allowed ? 1 : 0 })) },
+  { m: 'family budget', icon: '🎒', title: 'Peek at a hotbar', desc: "See what's in someone's hands right now.", f: [{ k: 'player', ph: 'Player name', val: '' }], run: (v) => tool('hotbar_peek', v).then((r) => ({ message: (r.slots || r.hotbar).map((i) => (i.slot + 1) + ': ' + (i.empty || !i.id ? 'empty' : i.count + ' ' + i.id.replace(/_/g, ' '))).join(' · '), ms: 0, aiCalls: 0 })) },
+  { m: 'family budget stream', icon: '📍', title: 'Remember this spot', desc: 'Saves the spot where you are standing (base, bunker, loot spot) so the AI can find it again.', f: [{ k: 'name', ph: 'Name', val: 'Our base' }, { k: 'kind', sel: [['base', 'Base'], ['bunker', 'Bunker'], ['loot', 'Loot spot'], ['waypoint', 'Waypoint']] }], run: (v) => tool('landmark', { action: 'save', ...v }).then((r) => ({ message: 'Saved ' + r.landmark.name + ' at ' + [r.landmark.x, r.landmark.y, r.landmark.z].join(', ') + (r.from ? ' (where ' + r.from + ' is standing)' : ''), ms: 0, aiCalls: 0 })) },
+);
+const _fmt = fmt;
+
+// Starter worlds
+let packsLoaded = false;
+async function loadWorldPacks() {
+  const r = await api('/api/world-packs'); const box = $('#worldPacks'); box.innerHTML = '';
+  const icons = { family_flat: '🏡', fort_battle: '🏰', streamer_stage: '🎤', mega_collab: '🤝' };
+  for (const p of r.packs.filter((x) => !window.LANE_WORLDS || window.LANE_WORLDS.includes(x.id))) {
+    const el = document.createElement('div'); el.className = 'card';
+    el.innerHTML = '<h3>' + (icons[p.id] || '🧱') + ' ' + esc(p.name) + '</h3><p>' + esc(p.description) + '</p><div class="muted">' + esc(p.size) + ' blocks · undo-ready</div>';
+    const b = document.createElement('button'); b.className = 'try'; b.textContent = 'Build it next to me'; const res = document.createElement('div'); res.className = 'res';
+    b.onclick = async () => { b.disabled = true; res.className = 'res'; res.textContent = 'Building... (big one, give it a moment)'; try { const x = await api('/api/world-packs', { pack: p.id }); res.textContent = '✔ Built with ' + x.commands + ' commands (' + x.blocks.toLocaleString() + ' blocks). Undo puts it all back.'; } catch (e) { res.className = 'res err'; res.textContent = '✖ ' + e.message; } b.disabled = false; };
+    el.append(b, res);
+    if (p.id === 'streamer_stage') { const fw = document.createElement('button'); fw.className = 'sm ghost'; fw.textContent = '🎆 Light the firework perimeter'; fw.onclick = () => api('/api/world-packs/fireworks', {}).then(() => (res.textContent = '✔ Fireworks!')).catch((e) => (res.textContent = '✖ ' + e.message)); el.append(fw); }
+    box.append(el);
+  }
+}
+
+// Control deck
+const SIMS = [
+  ['Twitch: !fireworks', 'twitch', { tags: { 'display-name': 'CoolViewer42' }, command: 'PRIVMSG', trailing: '!fireworks' }],
+  ['Twitch: 300 bits', 'twitch', { tags: { 'display-name': 'Mike', bits: '300' }, command: 'PRIVMSG', trailing: 'Cheer300 go!' }],
+  ['YouTube: $5 Super Chat', 'youtube', { snippet: { type: 'superChatEvent', superChatDetails: { amountMicros: 5000000, currency: 'USD', userComment: 'spawn something!' } }, authorDetails: { displayName: 'Jess' } }],
+  ['TikTok: 25 likes', 'tiktok', { event: 'like', data: { uniqueId: 'blocky_fan', likeCount: 25 } }],
+  ['TikTok: gift', 'tiktok', { event: 'gift', data: { uniqueId: 'big_fan', giftName: 'Galaxy', diamondCount: 1000, repeatCount: 1 } }],
+  ['Streamlabs: $20 tip', 'streamlabs', { type: 'donation', message: [{ name: 'Uncle Dave', amount: 20, currency: 'USD', message: 'chaos time' }] }],
+  ['StreamElements: new sub', 'streamelements', { type: 'subscriber', data: { username: 'Kayla', tier: '1000' } }],
+  ['Chat: !build duck', 'twitch', { tags: { 'display-name': 'Viewer' + Math.floor(Math.random() * 99) }, command: 'PRIVMSG', trailing: '!build duck' }],
+];
+for (const [label, platform, payload] of SIMS) {
+  const b = document.createElement('button'); b.className = 'sm ghost'; b.textContent = label;
+  b.onclick = safe('#deckInfo', async () => { const p = JSON.parse(JSON.stringify(payload)); if (p.tags) p.tags['display-name'] = p.tags['display-name'].replace(/\d+$/, '') + (platform === 'twitch' ? Math.floor(Math.random() * 999) : ''); const r = await api('/api/stream/' + platform, p); const it = r.items[0] || {}; note('#deckInfo', label + ' → ' + (it.status || 'ignored') + (it.action ? ' (' + it.action.kind + (it.action.trigger ? ': ' + it.action.trigger : '') + ')' : '')); });
+  $('#simBtns').append(b);
+}
+let paused = false;
+$('#panicBtn').onclick = safe('#deckInfo', () => api(paused ? '/api/deck/resume' : '/api/deck/pause', {}));
+$('#deckCancel').onclick = safe('#deckInfo', async () => { const r = await api('/api/deck/cancel', {}); note('#deckInfo', 'Dropped ' + r.cancelled + ' held action(s).'); });
+$('#deckStop').onclick = safe('#deckInfo', async () => { const r = await api('/api/deck/stop', {}); note('#deckInfo', 'Emergency stop: paused and dropped ' + r.cancelled + '.'); });
+$('#twitchBtn').onclick = safe('#deckInfo', async () => { const r = await tool('twitch_connect', { action: 'connect', channel: $('#twitchCh').value }); note('#deckInfo', 'Listening to #' + r.channel + ' (read-only)...'); });
+
+// Voices + packs
+$('#personaSel').onchange = safe('#packInfo', () => tool('persona', { action: 'set', persona: $('#personaSel').value }));
+$('#sayBtn').onclick = safe('#packInfo', () => tool('persona', { action: 'speak', text: $('#sayText').value || 'Hello builders!' }));
+$('#personaStop').onclick = safe('#packInfo', async () => { const st = await api('/api/packs'); if (st.activePersona) await api('/api/packs/run', { id: st.activePersona, action: 'stop' }); await tool('persona', { action: 'set', persona: 'builder_buddy' }); note('#packInfo', '✔ Persona stopped: back to the normal buddy.'); loadChallengePacks().catch(() => {}); });
+$('#speakToggle').checked = lsGet('speak') === '1';
+$('#speakToggle').onchange = () => window.setVoice($('#speakToggle').checked, true);
+window.activityHooks.push((a) => {
+  if (a.type !== 'speech' || lsGet('speak') !== '1') return;
+  window.sabSpeak(a.text, { rate: a.voice?.rate || 1, pitch: a.voice?.pitch || 1 });
+});
+$('#packStart').onclick = safe('#packInfo', async () => { const r = await tool('challenge_pack', { action: 'start', id: $('#packSel').value }); note('#packInfo', '▶ ' + r.name + ': ' + (r.rules || []).join(' ')); });
+$('#packExport').onclick = safe('#packInfo', async () => {
+  const r = await tool('challenge_pack', { action: 'export', id: $('#packSel').value });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.json], { type: 'application/json' })); a.download = r.id + '.json'; a.click(); note('#packInfo', 'Saved ' + r.id + '.json. Share it with a friend!');
+});
+async function loadChallengePacks() {
+  const [p, v] = await Promise.all([tool('challenge_pack', { action: 'list' }), api('/api/personas')]);
+  $('#packSel').innerHTML = p.packs.map((x) => '<option value="' + esc(x.id) + '">' + esc(x.name) + (x.builtin ? '' : ' (imported)') + '</option>').join('');
+  $('#personaSel').innerHTML = v.personas.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === v.current ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
+}
+
+// Sabotage
+$('#sabTrig').innerHTML = TRIG_OPTS.filter(([id]) => id !== 'skin_reset').map(([v, l]) => '<option value="' + v + '">' + l + '</option>').join('');
+$('#sabCreate').onclick = safe('#sabInfo', async () => { const r = await tool('sabotage', { action: 'create', relay_url: $('#sabRelay').value || undefined }); $('#sabInfo').innerHTML = 'Room ' + sec(r.code) + ' is open. Read the code out to the other streamer.'; });
+$('#sabJoin').onclick = safe('#sabInfo', async () => { const r = await tool('sabotage', { action: 'join', code: $('#sabCode').value.trim(), relay_url: $('#sabRelay').value || undefined }); $('#sabInfo').innerHTML = 'Joined room ' + sec(r.code) + '. Say hi!'; });
+$('#sabSend').onclick = safe('#sabInfo', async () => { const r = await tool('sabotage', { action: 'send', trigger: $('#sabTrig').value, by: 'You' }); note('#sabInfo', 'Sent ' + r.trigger + ' across!'); });
+
+// Cameraman + thumbnails
+$('#camGo').onclick = safe('#camInfo', async () => { const r = await tool('cameraman_orbit', { target: $('#camTarget').value || undefined, durationSec: 12 }); note('#camInfo', 'Orbiting ' + r.target.label + ' (' + r.keyframes + ' keyframes). Path saved for ReplayMod/Flashback.'); });
+$('#camStop').onclick = safe('#camInfo', () => tool('cameraman_orbit', { stop: true }));
+$('#thumbSnap').onclick = safe('#camInfo', async () => { await tool('thumbnail', { action: 'snap', label: $('#thumbLabel').value }); note('#camInfo', 'Snapped!'); });
+$('#markBtn').onclick = safe('#camInfo', async () => { const r = await api('/api/obs/marker', { label: $('#thumbLabel').value }); note('#camInfo', 'Marked ' + r.timecode + '. ' + r.note); });
+
+// Judge
+let judgeImg = null;
+$('#jFile').onchange = async (e) => { const f = e.target.files[0]; judgeImg = f ? await fileB64(f) : null; $('#jFileName').textContent = f ? '📷 ' + f.name : ''; };
+$('#jRound').onclick = safe('#jInfo', async () => { await tool('build_judge', { action: 'start_round', theme: $('#jTheme').value }); note('#jInfo', 'New round: ' + $('#jTheme').value); });
+$('#jScore').onclick = safe('#jInfo', async () => { const r = await api('/api/judge', { builder: $('#jBuilder').value, theme: $('#jTheme').value, image_base64: judgeImg || undefined }); note('#jInfo', r.entry.builder + ': ' + r.entry.total + '/30. "' + r.entry.roast + '"' + (r.note ? ' (' + r.note + ')' : '')); });
+$('#jCrown').onclick = safe('#jInfo', async () => { const r = await tool('build_judge', { action: 'crown' }); note('#jInfo', '🏆 ' + r.winner.builder + ' wins!'); });
+
+window.renderHooks.push((s) => {
+  const x = s.s23; if (!x) return;
+  if (!packsLoaded) { packsLoaded = true; loadWorldPacks().catch(() => {}); loadChallengePacks().catch(() => {}); }
+  paused = x.deck.paused;
+  const pb = $('#panicBtn'); pb.textContent = paused ? '▶ RESUME (' + x.deck.held + ' held)' : '⏸ PAUSE EVERYTHING'; pb.classList.toggle('paused', paused);
+  $('#deckQueue').innerHTML = x.deck.queue.slice(0, 6).map((q) => '<li><span>' + esc(q.user) + ' <span class="muted">' + esc(q.platform) + ' ' + esc(q.type) + '</span></span><span class="pill ' + (q.status === 'done' ? 'ok' : q.status === 'queued' ? 'warn' : q.status === 'cancelled' ? 'bad' : '') + '">' + esc(q.action) + ' · ' + esc(q.status) + '</span></li>').join('') || '<li class="muted">Nothing incoming yet</li>';
+  const sb = x.sabotage; $('#sabInfo').textContent = sb.inRoom ? (sb.role === 'host' ? 'Hosting' : 'Joined') + ' room ' + sb.code + ' · ' + (sb.members.length || 1) + ' in room · sent ' + sb.stats.sent + ', received ' + sb.stats.received : $('#sabInfo').textContent;
+  $('#thumbs').innerHTML = (x.thumbnails || []).map((t) => '<a href="' + esc(t.url) + '" target="_blank" title="' + esc(t.label) + '"><img src="' + esc(t.url) + '" alt="' + esc(t.label) + '"></a>').join('');
+  $('#jBoard').innerHTML = x.judge.leaderboard.map((e) => '<li><b>' + esc(e.builder) + '</b> ' + e.total + '/30 <span class="muted">(' + e.creativity + '/' + e.detail + '/' + e.theme + ')</span></li>').join('') || '<li class="muted">No entries yet. Theme: ' + esc(x.judge.theme) + '</li>';
+});
+</script>
+<script>
+// Safe $0 status pill, first-60-seconds banner, connection helper, viral moment and "What Would Tonight Cost?"
+const money = (n) => '$' + Number(n || 0).toFixed(2);
+function paintStatus(st) {
+  if (!st || !st.pill) return;
+  const el = $('#aiPill'); el.textContent = st.pill.label; el.className = 'sp ' + (st.pill.tone || 'safe'); el.title = st.pill.hint || '';
+  $('#heroSpend').textContent = money(st.spend.usd);
+  $('#demoHero').hidden = !st.demo || lsGet('heroHidden') === '1';
+}
+window.renderHooks.push((s) => paintStatus(s.status));
+api('/api/status').then(paintStatus).catch(() => {});
+
+function flash(el) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2500); }
+function heroBtn(id, fn) {
+  $(id).onclick = async () => {
+    const b = $(id), out = $('#heroRes'); b.disabled = true; out.className = 'muted'; out.textContent = '...';
+    try { out.textContent = '✔ ' + await fn(); } catch (e) { out.className = 'muted err'; out.textContent = '✖ ' + e.message; }
+    b.disabled = false;
+  };
+}
+heroBtn('#heroFlat', async () => { await api('/api/world-packs', { pack: 'family_flat' }); return 'Family Flat built next to you. Undo is one click away. Cost: $0.00'; });
+heroBtn('#heroFire', async () => fmt(await trig('fireworks')) + ' Cost: $0.00');
+heroBtn('#heroPoll', async () => { const live = S && S.connection && S.connection.mode === 'rcon'; if (live && !confirm('This is connected to a REAL Minecraft server. The winning chaos event will really happen there. Continue?')) return 'Cancelled.'; const r = await api('/api/demo/chaos-poll', live ? { confirmLive: true } : {}); return 'Chaos Poll: ' + r.winner.label + ' won with ' + r.winner.votes + ' of ' + r.totalVotes + ' votes. AI calls: ' + r.aiCalls + ', cost ' + r.spend.display; });
+$('#heroConnect').onclick = () => { const d = $('#connPanel'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+$('#heroHide').onclick = () => { lsSet('heroHidden', '1'); $('#demoHero').hidden = true; };
+
+// AI brain (Ollama is opt-in and local-only)
+const ollCall = (action) => api('/api/ai/ollama', { action });
+$('#ollDetect').onclick = async () => { note('#ollInfo', 'Looking...'); try { const r = await ollCall('detect'); note('#ollInfo', r.found ? '✔ Found Ollama at ' + r.baseUrl + (r.models.length ? ' with ' + r.models.slice(0, 4).join(', ') : ' (no models downloaded yet)') : '✖ ' + (r.error || 'Ollama not found.')); paintStatus({ pill: r.pill, spend: { usd: S ? S.budget.spendUsd : 0 }, demo: S ? S.status.demo : true }); } catch (e) { note('#ollInfo', '✖ ' + e.message, true); } };
+$('#ollUse').onclick = async () => { try { const r = await ollCall('enable'); note('#ollInfo', '✔ Using Ollama' + (r.model ? ' (' + r.model + ')' : '') + '. Replies cost $0.'); } catch (e) { note('#ollInfo', '✖ ' + e.message, true); } };
+$('#ollOff').onclick = async () => { try { await ollCall('disable'); note('#ollInfo', 'Back to Safe $0 Mode (or your key, if you set one).'); } catch (e) { note('#ollInfo', '✖ ' + e.message, true); } };
+window.renderHooks.push((s) => { const k = s.status && s.status.envKeysIgnored; $('#envInfo').textContent = k && k.length ? 'Ignoring ' + k.join(', ') + ' found on this PC (Safe $0 Mode). To use it, set ai.allowEnvKeyFallback to true in config.json.' : ''; });
+
+// Connection helper
+function snippet() {
+  const host = $('#cHost').value.trim() || '127.0.0.1', port = Number($('#cPort').value) || 25575;
+  $('#cSnip').innerHTML = esc(JSON.stringify({ demoMode: false, rcon: { host: '__HOST__', port, password: 'YOUR_RCON_PASSWORD' } }, null, 2)).replace('__HOST__', sec(host));
+}
+['#cHost', '#cPort'].forEach((id) => $(id).addEventListener('input', snippet)); snippet();
+$('#cTest').onclick = async () => {
+  const b = $('#cTest'); b.disabled = true; note('#cRes', 'Testing...');
+  try { const r = await api('/api/connection/test', { host: $('#cHost').value, port: Number($('#cPort').value), password: $('#cPass').value }); note('#cRes', (r.reachable ? '✔ ' : '✖ ') + r.message, !r.reachable); }
+  catch (e) { note('#cRes', '✖ ' + e.message, true); }
+  b.disabled = false;
+};
+
+// 30-second viral moment
+function markStep(n) { const li = document.querySelector('#viralSteps li[data-n="' + n + '"]'); if (li) li.classList.add('done'); if (n === 5) { flash($('#heroSpend')); flash($('#meterPanel')); } }
+window.activityHooks.push((a) => { if (a.type === 'demo' && a.step) markStep(a.step); });
+$('#viralBtn').onclick = async () => {
+  const body = { paceMs: 700 };
+  if (S && S.connection && S.connection.mode === 'rcon') {
+    if (!confirm('This is connected to a REAL Minecraft server. The viral moment will spawn a creeper and fireworks there. Continue?')) return;
+    body.confirmLive = true;
+  }
+  document.querySelectorAll('#viralSteps li').forEach((li) => li.classList.remove('done'));
+  const b = $('#viralBtn'); b.disabled = true; note('#viralRes', 'Rolling...');
+  try { const r = await api('/api/demo/viral-moment', body); r.steps.forEach((s) => s.ok && markStep(s.n)); note('#viralRes', '✔ Done in ' + (r.totalMs / 1000).toFixed(1) + 's. AI calls: ' + r.aiCalls + '. Spend: ' + r.spend.display); }
+  catch (e) { note('#viralRes', '✖ ' + e.message, true); }
+  b.disabled = false;
+};
+
+// ---------------------------------------------------------------- v0.5: Secrets Hidden, Check My Server, Discord, credits, End Session
+let secretsOn = lsGet('secretsHidden') !== '0'; // default ON
+function applySecrets() {
+  const on = secretsOn; // v0.8: Secrets Hidden works in every tab and both lanes (safety is never gated)
+  document.body.classList.toggle('secrets-on', on);
+  $('#secrets').classList.toggle('on', secretsOn); $('#secretsState').textContent = secretsOn ? 'ON' : 'OFF';
+  document.querySelectorAll('.secret-input').forEach((i) => { if (!i.dataset.peeked) i.type = on ? 'password' : (i.dataset.type || 'text'); });
+  document.querySelectorAll('.peek-in').forEach((b) => { const i = document.getElementById(b.dataset.for); b.textContent = i && i.dataset.peeked ? 'Hide' : 'Peek'; });
+}
+window.applySecrets = applySecrets;
+$('#secrets').onclick = (e) => { e.preventDefault(); secretsOn = !secretsOn; lsSet('secretsHidden', secretsOn ? '1' : '0'); api('/api/secrets', { hidden: secretsOn }).catch(() => {}); document.querySelectorAll('.secret.peeked').forEach((x) => x.classList.remove('peeked')); document.querySelectorAll('.secret-input').forEach((i) => delete i.dataset.peeked); applySecrets(); };
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.peek'); if (b) { const s = b.closest('.secret'); s.classList.toggle('peeked'); b.textContent = s.classList.contains('peeked') ? 'Hide' : 'Peek'; return; }
+  const p = e.target.closest && e.target.closest('.peek-in'); if (p) { const i = document.getElementById(p.dataset.for); if (!i) return; if (i.dataset.peeked) { delete i.dataset.peeked; } else { i.dataset.peeked = '1'; i.type = i.dataset.type || 'text'; } applySecrets(); }
+});
+const _setMode = setMode; setMode = (m, push) => { _setMode(m, push); applySecrets(); };
+applySecrets();
+window.renderHooks.push((s) => {
+  const sb = s.s23 && s.s23.sabotage; if (sb && sb.inRoom) $('#sabInfo').innerHTML = (sb.role === 'host' ? 'Hosting' : 'Joined') + ' room ' + sec(sb.code) + ' · ' + (sb.members.length || 1) + ' in room · sent ' + sb.stats.sent + ', received ' + sb.stats.received;
+});
+
+// Where is the world? + Check My Server
+const whereNow = () => ($('#whereOnline').checked ? 'online' : 'pc');
+function paintWhere() { const on = whereNow() === 'online'; $('#stepsPc').hidden = on; $('#stepsOnline').hidden = !on; $('#doctorWrap').hidden = on; if (on && $('#cHost').value === '127.0.0.1') $('#cHost').value = ''; if (!on && !$('#cHost').value) $('#cHost').value = '127.0.0.1'; snippet(); }
+$('#wherePc').onchange = paintWhere; $('#whereOnline').onchange = paintWhere;
+let doctorExpanded = false;
+window.renderHooks.push((s) => { const live = s.connection && s.connection.mode === 'rcon'; $('#doctorOk').hidden = !live || doctorExpanded; $('#doctorBox').hidden = live && !doctorExpanded; });
+$('#doctorOk').onclick = (e) => { e.preventDefault(); doctorExpanded = true; $('#doctorOk').hidden = true; $('#doctorBox').hidden = false; };
+$('#dCheck').onclick = async () => {
+  const b = $('#dCheck'); b.disabled = true; note('#dRes', 'Having a look...'); $('#dFix').hidden = true;
+  try {
+    const r = await api('/api/server-doctor/check', { folder: $('#dFolder').value, where: whereNow(), host: $('#cHost').value || undefined, port: Number($('#cPort').value) || undefined, password: $('#cPass').value || undefined });
+    const extra = (r.problems || []).filter((p) => !['rcon-off', 'weak-password'].includes(p.code)).map((p) => p.message).join(' ');
+    note('#dRes', (r.allGood ? '✔ ' : '') + r.headline + (extra ? ' ' + extra : '') + (r.plugins && r.plugins.geyser ? ' (GeyserMC found' + (r.plugins.floodgate ? ' with Floodgate' : '') + ': Xbox / Switch / iPad players can join.)' : ''), !r.allGood && !r.canFix && r.found === false);
+    $('#dFix').hidden = !r.canFix;
+  } catch (e) { note('#dRes', '✖ ' + e.message, true); }
+  b.disabled = false;
+};
+$('#dFix').onclick = async () => {
+  const b = $('#dFix'); b.disabled = true;
+  try { const r = await api('/api/server-doctor/fix', { folder: $('#dFolder').value }); note('#dRes', '✔ ' + r.message + (r.next ? ' ' + r.next : '')); $('#dFix').hidden = true; if (r.rcon) { $('#cPort').value = r.rcon.port; $('#cPass').value = r.rcon.password; snippet(); } }
+  catch (e) { note('#dRes', '✖ ' + e.message, true); }
+  b.disabled = false;
+};
+
+// Discord
+window.renderHooks.push((s) => {
+  const d = s.s23 && s.s23.discord; if (!d) return;
+  $('#dcInfo').innerHTML = d.webhook ? '✔ Webhook saved ' + sec(d.webhookMasked) + ' · posted ' + d.stats.posted + (d.lastError ? ' · ' + esc(d.lastError) : '') : 'No webhook yet (Server Settings → Integrations → Webhooks → Copy Webhook URL).';
+  if (!window.dcInit) { window.dcInit = true; $('#dcRecaps').checked = d.autoPost.recaps; $('#dcJudge').checked = d.autoPost.judge; $('#dcThumbs').checked = d.autoPost.thumbnails; }
+  const bt = d.bot; $('#dcBotInfo').innerHTML = 'Bot: ' + esc(bt.state) + (bt.user ? ' as ' + esc(bt.user) : '') + (bt.tokenSet ? ' · token ' + sec(bt.tokenMasked) : ' · no token set') + ' · channels: ' + bt.allowedChannels + ' · supporter role: ' + (bt.paidRoleSet ? 'set' : 'not set') + (bt.lastError ? '<br>' + esc(bt.lastError) : '');
+});
+$('#dcSave').onclick = async () => { try { const r = await api('/api/discord/webhook', { url: $('#dcHook').value.trim() }); $('#dcHook').value = ''; note('#dcInfo', r.webhook ? '✔ Saved. Press Test to say hi in the channel.' : 'Webhook removed.'); } catch (e) { note('#dcInfo', '✖ ' + e.message, true); } };
+$('#dcTest').onclick = async () => { try { await api('/api/discord/test', {}); note('#dcInfo', '✔ Sent a hello to your Discord channel.'); } catch (e) { note('#dcInfo', '✖ ' + e.message, true); } };
+['#dcRecaps', '#dcJudge', '#dcThumbs'].forEach((id) => ($(id).onchange = () => api('/api/discord/autopost', { recaps: $('#dcRecaps').checked, judge: $('#dcJudge').checked, thumbnails: $('#dcThumbs').checked }).catch(() => {})));
+$('#dcBotOn').onclick = async () => { try { await api('/api/discord/bot', { action: 'connect' }); note('#dcBotInfo', 'Connecting...'); } catch (e) { note('#dcBotInfo', '✖ ' + e.message, true); } };
+$('#dcBotOff').onclick = async () => { try { await api('/api/discord/bot', { action: 'disconnect' }); } catch (e) { note('#dcBotInfo', '✖ ' + e.message, true); } };
+
+// Challenge pack credits (export modal + credit line)
+let packCache = [];
+function creditHtml(p) { if (!p || (!p.createdBy && !p.channelUrl)) return ''; return '<span class="credit">Pack by ' + esc(p.createdBy || 'a creator') + (p.channelUrl ? ' · <a href="' + esc(p.channelUrl) + '" target="_blank" rel="noopener noreferrer">channel</a>' : '') + '</span>'; }
+const _loadChallengePacks = loadChallengePacks; loadChallengePacks = async () => { await _loadChallengePacks(); try { packCache = (await tool('challenge_pack', { action: 'list' })).packs; $('#packSel').querySelectorAll('option').forEach((o) => { const p = packCache.find((x) => x.id === o.value); if (p && p.createdBy) o.textContent += ' · by ' + p.createdBy; }); } catch {} };
+$('#packSel').addEventListener('change', () => { const p = packCache.find((x) => x.id === $('#packSel').value); $('#packInfo').innerHTML = creditHtml(p); });
+$('#packExport').onclick = () => { $('#expInfo').textContent = ''; if ($('#exportDlg').showModal) $('#exportDlg').showModal(); else $('#exportDlg').setAttribute('open', ''); };
+$('#expCancel').onclick = () => $('#exportDlg').close();
+$('#expGo').onclick = async () => {
+  try {
+    const r = await tool('challenge_pack', { action: 'export', id: $('#packSel').value, createdBy: $('#expBy').value.trim() || undefined, channelUrl: $('#expUrl').value.trim() || undefined });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.json], { type: 'application/json' })); a.download = r.id + '.json'; a.click();
+    $('#exportDlg').close(); note('#packInfo', 'Saved ' + r.id + '.json. Share it with a friend!');
+  } catch (e) { note('#expInfo', '✖ ' + e.message, true); }
+};
+$('#packImport').onchange = safe('#packInfo', async (e) => { const f = e.target.files[0]; if (!f) return; const r = await tool('challenge_pack', { action: 'import', json: await f.text() }); $('#packInfo').innerHTML = 'Imported "' + esc(r.pack.name) + '"' + (r.pack.createdBy || r.pack.channelUrl ? ' · ' + creditHtml(r.pack) : ''); e.target.value = ''; loadChallengePacks(); });
+
+// Streamer Pro reminder + End Session gratitude nudge
+let chipUrl = null;
+function chipIn() { if (chipUrl) window.open(chipUrl, '_blank', 'noopener'); else { $('#licPanel').scrollIntoView({ behavior: 'smooth', block: 'center' }); flash($('#licPanel')); } }
+$('#licChip').onclick = chipIn;
+$('#licContinue').onclick = () => { window.licDismissed = true; $('#licBanner').hidden = true; };
+$('#endBtn').onclick = async () => {
+  const b = $('#endBtn'); b.disabled = true;
+  try {
+    const r = await api('/api/session/end', {}); chipUrl = r.chipInUrl || null;
+    if (r.showNudge) { $('#nudgeMsg').textContent = r.message; if ($('#nudgeDlg').showModal) $('#nudgeDlg').showModal(); else $('#nudgeDlg').setAttribute('open', ''); }
+    else { b.textContent = 'Session ended ✓'; setTimeout(() => (b.textContent = 'End Session'), 2500); }
+  } catch (e) { alert(e.message); }
+  b.disabled = false;
+};
+$('#chipIn').onclick = () => { $('#nudgeDlg').close(); chipIn(); };
+$('#nudgeOk').onclick = () => $('#nudgeDlg').close();
+
+// Mega Collab SMP + Discord Auto-Whitelist
+const TEAM_DOT = { red: '🔴', blue: '🔵', green: '🟢', gold: '🟡', purple: '🟣', aqua: '🩵', orange: '🟠', white: '⚪' };
+let collabKey = '', shieldInit = false;
+function fillSelect(sel, items) { const el = $(sel), cur = el.value; el.innerHTML = items.map(([v, l]) => '<option value="' + esc(v) + '">' + esc(l) + '</option>').join(''); if (items.some(([v]) => v === cur)) el.value = cur; }
+window.renderHooks.push((s) => {
+  const c = s.s23 && s.s23.collab; if (!c) return;
+  const joined = c.passes.filter((p) => p.redeemed);
+  $('#collabPill').textContent = joined.length + ' / ' + c.maxGuests + ' streamers';
+  $('#collabList').innerHTML = c.passes.length ? '<table class="mini"><tr><th>Streamer</th><th>Team</th><th>Minecraft</th><th>Pass</th><th></th></tr>' + c.passes.map((p) => '<tr><td>' + esc(p.streamer || p.label) + (p.redeemed ? '' : ' <span class="muted">(waiting)</span>') + '</td><td>' + (p.team ? TEAM_DOT[p.team] + ' ' + esc(p.teamLabel) : '') + '</td><td>' + (p.mcName ? sec(p.mcName) : '') + '</td><td>' + sec(p.code) + '</td><td><button class="sm ghost" data-collab-rm="' + esc(p.code) + '">Remove</button></td></tr>').join('') + '</table>' : '<span class="muted">No guests yet. Make a Guest Pass and send the code to a friend.</span>';
+  const key = JSON.stringify([c.actions.length, c.teams.map((t) => t.members.join(',')), joined.map((p) => p.code)]);
+  if (key !== collabKey) {
+    collabKey = key;
+    fillSelect('#cfAction', c.actions.map((a) => [a.id, a.emoji + ' ' + a.label + ' (' + a.kind + ')']));
+    fillSelect('#cfTarget', c.teams.map((t) => ['team:' + t.id, TEAM_DOT[t.id] + ' Team ' + t.label + (t.members.length ? ' (' + t.members.length + ')' : '')]).concat(joined.map((p) => ['code:' + p.code, '🎮 ' + (p.streamer || p.label)])));
+    if (!$('#cjTeam').options.length) fillSelect('#cjTeam', c.teams.map((t) => [t.id, TEAM_DOT[t.id] + ' ' + t.label]));
+  }
+  const sh = c.shield; if (!shieldInit) { shieldInit = true; $('#lsMobs').value = sh.maxMobs; $('#lsBooms').value = sh.maxExplosions; $('#lsWindow').value = Math.round(sh.windowMs / 1000); }
+  $('#lsInfo').textContent = 'Right now: ' + sh.used.mobs + ' / ' + sh.maxMobs + ' mobs, ' + sh.used.explosions + ' / ' + sh.maxExplosions + ' explosions in the last ' + Math.round(sh.windowMs / 1000) + 's · swapped for fireworks so far: ' + sh.stats.downgraded;
+  const w = s.s23.whitelist;
+  if (w) $('#wlTable').innerHTML = w.members.length ? '<table class="mini"><tr><th>Member</th><th>Minecraft</th><th>Edition</th><th></th></tr>' + w.members.map((m) => '<tr><td>' + sec(m.discordName) + '</td><td>' + sec(m.name) + '</td><td>' + (m.edition === 'bedrock' ? 'Bedrock' : 'Java') + '</td><td><button class="sm ghost" data-wl-rm="' + esc(m.name) + '">Remove</button></td></tr>').join('') + '</table><div class="muted">' + w.count + ' of ' + w.max + ' spots used</div>' : '<span class="muted">Nobody on the auto-whitelist yet.</span>';
+});
+$('#cpNew').onclick = safe('#collabInfo', async () => { const r = await api('/api/collab/pass', { label: $('#cpLabel').value.trim() || undefined }); $('#cpLabel').value = ''; $('#collabInfo').innerHTML = '✔ Guest Pass ' + sec(r.code) + ' is ready (free). Send it to your guest privately.'; });
+$('#cjGo').onclick = safe('#collabInfo', async () => { const r = await api('/api/collab/redeem', { code: $('#cjCode').value.trim(), streamer: $('#cjStreamer').value.trim(), mcName: $('#cjMc').value.trim(), team: $('#cjTeam').value, channel: $('#cjChannel').value.trim() || undefined }); note('#collabInfo', '✔ Welcome to the collab, ' + r.guest.streamer + '! ' + r.tip); });
+$('#cfGo').onclick = safe('#collabInfo', async () => { const [kind, val] = $('#cfTarget').value.split(':'); const r = await api('/api/collab/fire', { collabAction: $('#cfAction').value, ...(kind === 'team' ? { targetTeam: val } : { targetCode: val }) }); note('#collabInfo', r.status === 'queued' ? '⏸ Paused: it will fire when you resume.' : r.result && r.result.downgraded ? '🛡️ The Lag Shield swapped it for fireworks to keep the server smooth.' : '✔ Sent!'); });
+$('#lsSave').onclick = safe('#lsInfo', async () => { await api('/api/collab/shield', { maxMobs: Number($('#lsMobs').value), maxExplosions: Number($('#lsBooms').value), windowMs: Number($('#lsWindow').value) * 1000 }); note('#lsInfo', '✔ Lag Shield saved.'); });
+$('#wlAdd').onclick = safe('#collabInfo', async () => { const r = await api('/api/whitelist/add', { name: $('#wlName').value.trim() }); $('#wlName').value = ''; note('#collabInfo', r.message); });
+document.addEventListener('click', async (e) => {
+  const rm = e.target.closest && e.target.closest('[data-collab-rm]'); if (rm) { if (confirm('Remove this streamer from the collab?')) try { await api('/api/collab/remove', { code: rm.dataset.collabRm }); } catch (er) { note('#collabInfo', '✖ ' + er.message, true); } return; }
+  const wl = e.target.closest && e.target.closest('[data-wl-rm]'); if (wl) { if (confirm('Take this name off the whitelist?')) try { const r = await api('/api/whitelist/remove', { name: wl.dataset.wlRm }); note('#collabInfo', r.message); } catch (er) { note('#collabInfo', '✖ ' + er.message, true); } }
+});
+
+// What Would Tonight Cost?
+let simPreset = 'family_night', simLast = null, simTimer = null, simLiveCap = null;
+function paintSimFrame(j, f, final) {
+  const scale = Math.max(j.plain.totalUsd, j.bridge.totalUsd, j.capUsd) * 1.03 || 1;
+  $('#simPlain').style.width = Math.min(100, (f.plainUsd / scale) * 100) + '%';
+  $('#simBridge').style.width = Math.min(100, (f.bridgeUsd / scale) * 100) + '%';
+  $('#simBridge').classList.toggle('eco', f.bridgeMode !== 'normal');
+  $('#simPlainTxt').textContent = money(f.plainUsd); $('#simBridgeTxt').textContent = money(f.bridgeUsd);
+  $('#simClock').textContent = final ? '2:00 into the session. Done.' : 'Session clock ' + f.clock;
+  const t = final ? 9999 : f.min;
+  $('#calEco').classList.toggle('on', j.bridge.ecoModeAtMin === null || j.bridge.ecoModeAtMin === undefined ? final : t >= j.bridge.ecoModeAtMin);
+  $('#calCap').classList.toggle('on', !j.bridge.hardCapHit ? final : t >= j.bridge.hardCapAtMin);
+}
+function paintSim(j) {
+  simLast = j; clearInterval(simTimer);
+  const pct = (v) => Math.min(100, (v / (Math.max(j.plain.totalUsd, j.bridge.totalUsd, j.capUsd) * 1.03 || 1)) * 100) + '%';
+  $('#simCapMarkP').style.left = pct(j.capUsd); $('#simCapMarkB').style.left = pct(j.capUsd);
+  $('#calEco').textContent = j.bridge.ecoModeAtClock ? '⚡ 80% Eco-Mode at ' + j.bridge.ecoModeAtClock + ': replies get shorter instead of cutting out.' : '⚡ 80% Eco-Mode never needed tonight: you stay under 80% of your cap.';
+  $('#calCap').textContent = j.bridge.hardCapHit ? '🛡️ 100% Hard Cap at ' + j.bridge.hardCapAtClock + ': Safe $0 Mode takes over, ' + j.bridge.triggersContinued + ' more instant triggers still fire and the game never crashes.' : '🛡️ The hard cap was never reached. If it were, Safe $0 Mode would take over and triggers would keep going.';
+  $('#simSummary').textContent = j.summary + ' (Plain ' + money(j.plain.totalUsd) + ' vs Bridge ' + money(j.bridge.totalUsd) + ', ' + j.savedPct + '% saved.)';
+  const L = (n, x) => n + ': ' + money(x.totalUsd) + ', ' + (x.calls !== undefined ? x.calls : x.aiCalls) + ' AI calls, ' + x.tokensIn.toLocaleString() + ' tokens in, ' + x.tokensOut.toLocaleString() + ' tokens out';
+  $('#simRaw').textContent = [L('Plain AI Mode', j.plain), L('Simple AI Bridge', j.bridge), 'Zero-Credit triggers run free: ' + j.bridge.zeroCreditCalls, 'Safe $0 replies: ' + j.bridge.safeZeroReplies, 'Prices: ' + j.provider + ' (estimates)', j.note].join(String.fromCharCode(10));
+  $('#calEco').classList.remove('on'); $('#calCap').classList.remove('on');
+  const frames = j.timeline; let i = 0;
+  simTimer = setInterval(() => { if (i >= frames.length) { clearInterval(simTimer); paintSimFrame(j, { plainUsd: j.plain.totalUsd, bridgeUsd: j.bridge.totalUsd, bridgeMode: 'normal' }, true); return; } paintSimFrame(j, frames[i++], false); }, 90);
+}
+async function runSim() {
+  try { paintSim(await api('/api/demo/spend-sim', { preset: simPreset, capUsd: Number($('#simCap').value), provider: $('#simProv').value })); note('#simApplyRes', ''); }
+  catch (e) { note('#simSummary', '✖ ' + e.message, true); }
+}
+(async () => {
+  try {
+    const m = await api('/api/demo/spend-sim');
+    $('#simPresets').innerHTML = m.presets.map((p) => '<button class="tab' + (p.id === simPreset ? ' active' : '') + '" data-p="' + esc(p.id) + '">' + esc(p.short) + '</button>').join('');
+    $('#simCap').innerHTML = m.caps.map((c) => '<option value="' + c + '"' + (c === m.currentCapUsd ? ' selected' : '') + '>' + money(c) + '</option>').join('');
+    simLiveCap = Number(m.currentCapUsd) || 0;
+    if (!m.caps.includes(m.currentCapUsd)) {
+      // A custom cap (e.g. $3) gets its own entry so the list always shows the real live cap, never a silent $1.
+      const o = document.createElement('option'); o.value = String(m.currentCapUsd); o.textContent = money(m.currentCapUsd) + ' (current)';
+      $('#simCap').appendChild(o);
+    }
+    $('#simCap').value = String(m.currentCapUsd);
+    if ($('#simCap').selectedIndex < 0) $('#simCap').selectedIndex = 0;
+    $('#simPresets').querySelectorAll('button').forEach((b) => (b.onclick = () => { simPreset = b.dataset.p; $('#simPresets').querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b)); runSim(); }));
+    runSim();
+  } catch (e) { note('#simSummary', '✖ ' + e.message, true); }
+})();
+$('#simCap').onchange = runSim; $('#simProv').onchange = runSim; $('#simRun').onclick = runSim;
+$('#simApply').onclick = async () => {
+  const pick = Number($('#simCap').value);
+  let live = simLiveCap; try { live = Number((await api('/api/demo/spend-sim')).currentCapUsd) || 0; } catch { /* use the last known cap */ }
+  const warn = live === 0 && pick > 0 ? ' Your cap is $0.00 right now (Safe $0 Mode: no paid AI calls), so this would allow paid AI calls up to ' + money(pick) + ' a day.' : '';
+  if (!confirm('Change your REAL daily AI spend cap from ' + money(live) + ' to ' + money(pick) + '?' + warn + ' Continue?')) { note('#simApplyRes', 'Cancelled. Your live cap is still ' + money(live) + '.'); return; }
+  try { const r = await withPin((pin) => api('/api/demo/spend-sim/apply', { capUsd: pick, confirm: true, ...(pin ? { pin } : {}) })); simLiveCap = Number(r.capUsd) || 0; note('#simApplyRes', '✔ Live cap is now ' + money(r.capUsd) + (r.capUsd > 0 ? '. Eco-Mode starts at 80% of it.' : ' (Safe $0 Mode: no paid AI calls).')); }
+  catch (e) { note('#simApplyRes', '✖ ' + e.message, true); }
+};
+
+// ---------------------------------------------------------------- v0.7: first launch, vibes, Go-Live Check, OBS, Stream Deck, Dry-Run, AI prompt
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch { /* fall back below */ }
+  const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch { ok = false; } ta.remove(); return ok;
+}
+let VIBE_LIST = [];
+async function useVibe(id, where) { const r = await api('/api/presets/apply', { id }); note(where, '✔ ' + r.name + ' is set. Safe $0 is on and your saved keys are untouched.'); setMode(r.uiMode, true); loadPreflight(); }
+async function loadVibes() {
+  const r = await api('/api/presets'); VIBE_LIST = r.vibes;
+  $('#obVibes').innerHTML = r.vibes.map((v) => '<button class="vibe" data-vibe="' + esc(v.id) + '"><b>' + esc(v.emoji + ' ' + v.name) + '</b>' + esc(v.blurb) + '</button>').join('');
+  $('#vibeSel').innerHTML = r.vibes.map((v) => '<option value="' + esc(v.id) + '"' + (v.id === r.current ? ' selected' : '') + '>' + esc(v.emoji + ' ' + v.name) + '</option>').join('');
+}
+$('#obVibes').onclick = safe('#obRes', async (e) => { const b = e.target.closest('[data-vibe]'); if (!b) return; await useVibe(b.dataset.vibe, '#obRes'); $('#onboard').hidden = true; });
+$('#obSkip').onclick = safe('#obRes', async () => { await api('/api/onboarding/complete', { via: 'skip' }); $('#onboard').hidden = true; });
+$('#obDry').onclick = safe('#obRes', async () => { await api('/api/dryrun', { on: true }); note('#obRes', '🧪 Dry-Run Preview is on: try the triggers, overlays and starter worlds. Nothing touches a server.'); });
+$('#obConnect').onclick = () => { $('#connPanel').open = true; $('#connPanel').scrollIntoView({ behavior: 'smooth' }); };
+$('#vibeGo').onclick = safe('#plRes', () => useVibe($('#vibeSel').value, '#plRes'));
+async function loadPreflight() {
+  const r = await api('/api/preflight');
+  $('#plHead').textContent = r.headline;
+  $('#plList').innerHTML = r.items.map((i) => '<div class="pf ' + i.status + '"><span class="st">' + (i.ok ? '🟢' : '🟠') + '</span><span class="lt"><b>' + esc(i.label) + '</b><br><span class="muted">' + esc(i.detail) + '</span></span>' +
+    (i.fix ? '<button class="sm warn" data-fix="' + esc(i.id) + '">Fix: ' + esc(i.fix) + '</button>' : '') + '</div>').join('');
+}
+$('#plList').onclick = safe('#plRes', async (e) => { const b = e.target.closest('[data-fix]'); if (!b) return; const r = await api('/api/preflight/fix', { id: b.dataset.fix }); note('#plRes', '✔ Fixed. ' + (r.note || r.headline)); loadPreflight(); });
+$('#plRefresh').onclick = safe('#plRes', loadPreflight);
+async function loadObs() {
+  const r = await api('/api/overlays');
+  $('#obsList').innerHTML = r.overlays.map((o) => '<div class="copyrow"><span class="lt"><b>' + esc(o.name) + '</b> · ' + o.width + '×' + o.height + '<br><code>' + esc(o.url) + '</code></span><button class="sm ghost" data-copy="' + esc(o.url) + '">Copy URL</button></div>').join('');
+}
+$('#obsTest').onclick = safe('#obsRes', async () => { await api('/api/overlay/test', {}); note('#obsRes', '✔ Sent a test alert, a caption and a scoreboard flash to your overlays.'); });
+let SD = null;
+const SD_LABEL = { pause: '⏸ Pause', resume: '▶ Resume', 'toggle-pause': '⏯ Pause / resume', undo: '↩ Undo last build', 'toggle-secrets': '🙈 Hide / show secrets', 'test-alert': '🎉 Test alert' };
+async function loadDeck() {
+  SD = await api('/api/streamdeck');
+  const row = (l, u) => '<div class="copyrow"><span class="lt"><b>' + esc(l) + '</b><br>' + sec(u) + '</span><button class="sm ghost" data-copy="' + esc(u) + '">Copy</button></div>';
+  $('#sdList').innerHTML = SD.links.controls.map((c) => row(SD_LABEL[c.action] || c.action, c.url)).join('') +
+    '<details><summary class="muted">Triggers and starter worlds</summary>' + SD.links.triggers.concat(SD.links.worlds).map((c) => row(c.action, c.url)).join('') + '</details>';
+  $('#sdCheat').innerHTML = SD.actions.map((a) => '<div><code>/api/streamdeck/' + esc(a.id) + '?token=…</code> · ' + esc(a.label) + '</div>').join('') + '<div>GET or POST both work. You can also send the token in an <code>x-streamdeck-token</code> header.</div>';
+  applySecrets();
+}
+const sdUrl = (a) => SD && (SD.links.controls.find((c) => c.action === a) || {}).url;
+document.addEventListener('click', async (e) => {
+  const c = e.target.closest && e.target.closest('[data-copy]'); if (c) { const ok = await copyText(c.dataset.copy); c.textContent = ok ? '✔ Copied' : 'Copy failed'; setTimeout(() => (c.textContent = c.dataset.copy.includes('/streamdeck/') ? 'Copy' : 'Copy URL'), 1500); return; }
+  const d = e.target.closest && e.target.closest('[data-sd]'); if (d) { const u = sdUrl(d.dataset.sd); if (u && await copyText(u)) { d.textContent = '✔ Copied'; setTimeout(() => (d.textContent = d.dataset.label), 1500); } }
+});
+$('#sdRotate').onclick = safe('#sdRes', async () => { await api('/api/streamdeck/rotate', {}); await loadDeck(); note('#sdRes', '✔ New token. Copy your buttons again.'); });
+$('#aiPromptBtn').onclick = safe('#aiPromptRes', async () => { const r = await api('/api/ai-prompt'); const ok = await copyText(r.prompt); note('#aiPromptRes', ok ? '✔ Copied. Paste it into Grok, ChatGPT or Claude.' : 'Could not copy: your browser blocked it.'); });
+$('#dryBadge').onclick = safe('#obRes', () => api('/api/dryrun', { on: !(S && S.dryRun) }));
+let preflightTimer = null;
+window.renderHooks.push((s) => {
+  if (typeof s.onboardingComplete === 'boolean') $('#onboard').hidden = s.onboardingComplete;
+  if (typeof s.secretsHidden === 'boolean' && s.secretsHidden !== secretsOn) { secretsOn = s.secretsHidden; lsSet('secretsHidden', secretsOn ? '1' : '0'); applySecrets(); }
+  $('#dryBadge').classList.toggle('off', !s.dryRun); $('#dryBadge').textContent = s.dryRun ? '🧪 Dry-Run ON' : '🧪 Dry-Run off';
+  if (mode === 'stream') { clearTimeout(preflightTimer); preflightTimer = setTimeout(() => loadPreflight().catch(() => {}), 400); }
+});
+loadVibes().catch(() => {}); loadObs().catch(() => {}); loadDeck().catch(() => {});
+// ---------------------------------------------------------------- v0.8: lanes, Normal-Person Words, Add-On Packs, phone remote, Peace-of-Mind
+let LANE = 'home', LANE_INFO = null;
+const WORD_ORIG = new WeakMap();
+let HOME_WORDS = [];
+function swapWords(root) {
+  if (LANE !== 'home' || !HOME_WORDS.length) return;
+  const w = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement && /^(SCRIPT|STYLE|CODE|PRE|TEXTAREA)$/.test(n.parentElement.tagName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  const hits = []; let n; while ((n = w.nextNode())) if (HOME_WORDS.some(([a]) => n.nodeValue.includes(a))) hits.push(n);
+  for (const t of hits) { if (!WORD_ORIG.has(t)) WORD_ORIG.set(t, t.nodeValue); let v = t.nodeValue; for (const [a, b] of HOME_WORDS) v = v.split(a).join(b); t.nodeValue = v; }
+}
+function unswapWords() {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) if (WORD_ORIG.has(n)) { n.nodeValue = WORD_ORIG.get(n); WORD_ORIG.delete(n); }
+}
+new MutationObserver((list) => { if (LANE !== 'home') return; for (const m of list) for (const node of m.addedNodes) if (node.nodeType === 1 || node.nodeType === 3) swapWords(node.nodeType === 1 ? node : node.parentElement || document.body); }).observe(document.body, { childList: true, subtree: true });
+function applyLane(info) {
+  LANE_INFO = info; LANE = info.lane; window.__LANE = LANE; window.LANE_WORLDS = info.worlds;
+  HOME_WORDS = Object.entries(info.words || {}).sort((a, b) => b[0].length - a[0].length);
+  document.querySelectorAll('#laneSwitch [data-lane], #obLanes [data-lane]').forEach((b) => b.classList.toggle('active', b.dataset.lane === LANE));
+  document.querySelectorAll('[data-lane-only]').forEach((e) => (e.hidden = e.dataset.laneOnly !== LANE));
+  if (LANE === 'home' && mode === 'stream') setMode(info.uiMode && info.uiMode !== 'stream' ? info.uiMode : 'family', false);
+  if (LANE === 'home') swapWords(); else unswapWords();
+  // v0.8.1 polish: the Home & Mates lane says plain "Secrets Hidden" with no streaming / OBS wording.
+  const secHome = LANE === 'home', secEl = $('#secrets');
+  $('#secretsLabel').textContent = secHome ? 'Secrets Hidden' : 'Secrets Hidden (Safe for OBS)';
+  $('#secretsHint').textContent = secHome ? 'Hides your server address, passwords, API keys and room codes from anyone looking at this screen.' : "Hides your server address, passwords, API keys, and room codes so chat can't peek if you drag this onto stream.";
+  secEl.title = secHome ? 'Secrets Hidden' : 'Secrets Hidden (Safe for OBS)';
+  loadWorldPacks().catch(() => {});
+}
+async function pickLane(lane, where) {
+  const r = await api('/api/lane', { lane });
+  applyLane(r); setMode(r.uiMode, false);
+  if (where) note(where, '✔ ' + r.emoji + ' ' + r.name + (r.lane === 'home' ? ': streaming bits tucked away. Safety stays on.' : ': stream tools unlocked. Safety stays on.'));
+}
+$('#laneSwitch').onclick = safe('#obRes', (e) => { const b = e.target.closest('[data-lane]'); if (b) return pickLane(b.dataset.lane); });
+$('#obLanes').onclick = safe('#obRes', (e) => { const b = e.target.closest('[data-lane]'); if (b) return pickLane(b.dataset.lane, '#obRes'); });
+const _setModeLane = setMode; setMode = (m, push) => { if (m === 'stream' && LANE === 'home' && push) { pickLane('streamer').catch(() => {}); return; } _setModeLane(m, push); if (LANE === 'home') swapWords(); };
+window.renderHooks.push((s) => { if (s.lane && s.lane !== LANE) api('/api/lane').then(applyLane).catch(() => {}); });
+
+// Free Add-On Packs shelf
+// v0.9.1: clear start / stop messages for mini-games (who plays, what was built, what was tidied up).
+function packNote(p, res) {
+  if (res.line) return '✔ ' + p.name + ': "' + res.line + '"';
+  if (res.started) {
+    const teams = Object.entries(res.teams || {}).filter(([, n]) => n.length).map(([c, n]) => c + ': ' + n.join(', ')).join(' | ');
+    const who = res.aiBuddies ? ' (' + res.people + ' player' + (res.people === 1 ? '' : 's') + ' + ' + res.aiBuddies + ' AI buddy' + (res.aiBuddies === 1 ? '' : ' avatars') + ')' : '';
+    const a = res.arena, built = a ? (a.ok === false ? ' ⚠️ Arena: ' + (a.error || (a.errors && a.errors[0]) || 'part of it did not build') + '.' : ' ' + (a.message || '')) : '';
+    return '✔ ' + res.name + ' started' + who + (teams ? '. Teams: ' + teams : '') + '.' + built + ' Press Stop any time to end it and tidy up.';
+  }
+  if (res.stopped) {
+    const c = res.cleaned || {}, score = res.result && res.result.score ? ' Final score: Red ' + res.result.score.red + ' - Blue ' + res.result.score.blue + '.' : '';
+    const bits = [c.teams ? c.teams + ' teams' : '', c.mobs ? c.mobs + ' mobs' : '', (c.effects || []).length ? 'effects' : '', (c.scoreboards || []).length ? 'scoreboards' : ''].filter(Boolean);
+    return '✔ ' + (res.name || 'Mini-game') + ' stopped.' + score + ' Tidied up' + (bits.length ? ': ' + bits.join(', ') : '') + '.';
+  }
+  return '✔ Done.';
+}
+async function loadPacks() {
+  const r = await api('/api/packs'); const box = $('#packShelf'); box.innerHTML = '';
+  for (const p of r.packs) {
+    const el = document.createElement('div'); el.className = 'card';
+    const credit = p.creator ? 'by ' + esc(p.creator.name) + (p.creator.url ? ' · <a href="' + esc(p.creator.url) + '" target="_blank" rel="noopener noreferrer">link</a>' : '') : '';
+    const isGame = p.kind === 'minigame', on = isGame ? r.active && r.active.id === p.id : r.activePersona === p.id;
+    el.innerHTML = '<h3>' + (isGame ? '🎮 ' : '🎭 ') + esc(p.name) + '</h3><p>' + esc(p.description) + '</p><div class="by">' + credit + (p.builtin ? ' · built-in' : ' · imported') + (isGame ? ' · ' + Math.round(p.durationSec / 60) + ' min' + (p.teams ? ' · ' + p.teams + ' teams' : '') : '') + '</div>';
+    const row = document.createElement('div'); row.className = 'row';
+    const play = document.createElement('button'); play.className = 'try'; play.textContent = on ? (isGame ? '⏹ Stop' : '⏹ Stop persona') : (isGame ? '▶ Play' : '✨ Activate');
+    play.onclick = safe('#packRes', async () => { const res = await api('/api/packs/run', { id: p.id, action: on ? 'stop' : 'start' }); note('#packRes', packNote(p, res)); loadPacks(); });
+    const exp = document.createElement('button'); exp.className = 'sm ghost'; exp.textContent = '📤 Export';
+    exp.onclick = safe('#packRes', async () => { const res = await fetch('/api/packs/export/' + encodeURIComponent(p.id)); const txt = await res.text(); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = p.id + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); note('#packRes', '✔ Saved ' + p.id + '.json (creator credit kept).'); });
+    row.append(play, exp);
+    if (!isGame && on) { const ban = document.createElement('button'); ban.className = 'sm ghost'; ban.textContent = '💬 Say something'; ban.onclick = safe('#packRes', async () => { const res = await api('/api/packs/run', { id: p.id, action: 'banter' }); note('#packRes', '💬 ' + res.line); }); row.append(ban); }
+    if (!p.builtin) { const del = document.createElement('button'); del.className = 'sm ghost'; del.textContent = '🗑 Remove'; del.onclick = safe('#packRes', async () => { const res = await fetch('/api/packs/' + encodeURIComponent(p.id), { method: 'DELETE' }); const j = await res.json(); if (!j.ok) throw new Error(j.error); note('#packRes', '✔ Removed.'); loadPacks(); }); row.append(del); }
+    el.append(row); box.append(el);
+  }
+  if (r.problems.length) note('#packRes', '⚠️ Skipped ' + r.problems.length + ' pack file(s): ' + r.problems.map((x) => x.file + ' (' + x.error + ')').join('; '), true);
+}
+$('#packFile').onchange = safe('#packRes', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 32768) throw new Error('That file is bigger than 32 KB, so it is not a pack.'); const r = await api('/api/packs/import', { json: await f.text() }); note('#packRes', '✔ Imported "' + r.name + '" by ' + r.creator.name + '. It was checked first: packs can only use safe, built-in actions.'); loadPacks(); });
+$('#packSkip').onclick = safe('#packRes', async () => { const r = await api('/api/packs/run', { action: 'finish' }); note('#packRes', r.stopped ? '✔ Finished and tidied up.' : 'No mini-game is running.'); loadPacks(); });
+window.activityHooks = window.activityHooks || []; window.activityHooks.push((a) => { if (a.type === 'addon') loadPacks().catch(() => {}); });
+
+// Phone / Tablet Remote
+async function loadRemote() {
+  const r = await api('/api/lan-remote');
+  $('#remoteToggle').textContent = r.enabled ? 'Switch off' : 'Switch on';
+  $('#remoteInfo').innerHTML = r.enabled
+    ? '<div>On your phone (same Wi-Fi), open:</div>' + (r.urls.length ? r.urls.map((u) => '<div><code>' + sec(u) + '</code></div>').join('') : '<div class="muted">No home Wi-Fi address found on this computer.</div>') + '<div style="margin-top:6px">PIN: <span class="pinbox">' + sec(r.pin) + '</span></div>' + (r.restartNeeded ? '<div class="muted" style="color:var(--warn)">Restart Simple AI Bridge so phones can reach it.</div>' : '')
+    : '<div class="muted">Off. Simple AI Bridge only answers this computer. (Try the remote here first: <code>' + esc(r.localUrl) + '</code>)</div>' + (r.restartNeeded ? '<div class="muted" style="color:var(--warn)">Restart Simple AI Bridge to finish switching it off.</div>' : '');
+  applySecrets();
+}
+$('#remoteToggle').onclick = safe('#remoteRes', async () => { const cur = $('#remoteToggle').textContent === 'Switch off'; const r = await api('/api/lan-remote/enable', { on: !cur }); note('#remoteRes', r.enabled ? '✔ Switched on. Restart Simple AI Bridge, then open the address on your phone.' : '✔ Switched off. Restart to go back to this-computer-only.'); loadRemote(); });
+$('#remotePin').onclick = safe('#remoteRes', async () => { await api('/api/lan-remote/rotate-pin', {}); note('#remoteRes', '✔ New PIN. Any phone that was signed in needs the new one.'); loadRemote(); });
+
+// Peace-of-Mind Safety Card
+async function loadSafety() {
+  const r = await api('/api/safety-status');
+  $('#safeLines').innerHTML = r.lines.map((l) => '<li>' + esc(l) + '</li>').join('');
+  $('#safeDelete').textContent = r.deleteNote;
+  $('#safeBadge').textContent = '🛡️ Local Only · Nothing Installed' + (r.outsideWebsites ? ' · ' + r.outsideWebsites + ' outside site' + (r.outsideWebsites === 1 ? '' : 's') : ' · 0 outside sites');
+}
+$('#safeBadge').onclick = () => { $('#safetyPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); loadSafety().catch(() => {}); };
+$('#safeVerify').onclick = safe('#safeRes', async () => { note('#safeRes', 'Checking every file…'); const r = await api('/api/safety-verify'); note('#safeRes', r.message, !r.allGood); });
+$('#safeDebug').onclick = safe('#safeRes', async () => { const r = await api('/api/debug-report'); const ok = await copyText(r.report); note('#safeRes', ok ? '✔ Copied. Keys, passwords, tokens, IP addresses and your user name were removed, so it is safe to paste into a bug report.' : 'Could not copy: your browser blocked it.'); });
+$('#safeAsk').onclick = safe('#safeRes', async () => { const r = await api('/api/safety-prompt'); const ok = await copyText(r.prompt); note('#safeRes', ok ? '✔ Copied a ready-made question. Paste it into Grok, ChatGPT or Claude along with the project link or the llms.txt file.' : 'Could not copy: your browser blocked it.'); });
+async function stopAll() {
+  if (!confirm('Turn Simple AI Bridge off completely? Your Minecraft world keeps running. Double-click the launcher to start it again.')) return;
+  try { await api('/api/shutdown', {}); } catch { /* it may already be off */ }
+  document.body.innerHTML = '<div style="max-width:560px;margin:15vh auto;padding:24px;text-align:center;font:18px/1.5 system-ui,sans-serif"><h1>⏹️ Simple AI Bridge is off</h1><p>Nothing is running in the background, and the launcher window closes by itself. You can close this tab.</p><p style="opacity:.7">To use it again, double-click the launcher.</p></div>';
+}
+$('#stopBtn').onclick = stopAll; $('#stopBtn2').onclick = stopAll;
+window.renderHooks.push(() => { clearTimeout(window.safeTimer); window.safeTimer = setTimeout(() => loadSafety().catch(() => {}), 800); });
+api('/api/lane').then(applyLane).catch(() => {}); loadPacks().catch(() => {}); loadRemote().catch(() => {}); loadSafety().catch(() => {});
+
+// World Notebook (v0.8.1): plain notes any connected AI can read
+async function loadNotes() {
+  const r = await api('/api/notes');
+  $('#noteList').innerHTML = r.notes.length ? r.notes.slice().reverse().map((n) => '<li><span><b>' + esc(n.subject) + ':</b> ' + esc(n.text) + ' <span class="muted">(' + esc(n.by) + ')</span></span><button class="sm ghost" data-note-rm="' + esc(n.id) + '">Forget</button></li>').join('') : '<li class="muted">No notes yet. Example: "Sam" + "loves redstone".</li>';
+  $('#noteRes').textContent = r.count + ' of ' + r.max + ' notes';
+}
+$('#noteAdd').onclick = safe('#noteRes', async () => { const r = await api('/api/notes', { subject: $('#noteSubj').value, text: $('#noteText').value, by: 'You' }); $('#noteText').value = ''; await loadNotes(); note('#noteRes', '✔ ' + (r.updated ? 'Updated' : 'Saved') + ' (' + r.count + ' of ' + r.max + ')'); });
+$('#noteList').onclick = safe('#noteRes', async (e) => { const b = e.target.closest('[data-note-rm]'); if (!b) return; await api('/api/notes/forget', { id: b.dataset.noteRm }); await loadNotes(); });
+$('#noteClear').onclick = safe('#noteRes', async () => { if (!confirm('Forget every note in the World Notebook?')) return; await api('/api/notes/clear', { confirm: true }); await loadNotes(); });
+$('#noteBrief').onclick = safe('#noteRes', async () => { const r = await api('/api/world-brief'); const ok = await copyText(r.text); note('#noteRes', ok ? '✔ Copied the World Brief (' + r.estTokens + ' tokens). Paste it into any AI to catch it up.' : 'Could not copy: your browser blocked it.'); });
+window.activityHooks.push((a) => { if (a.type === 'notes') loadNotes().catch(() => {});
+
+// $0 Local Learning (v0.9.2): shared one-line lessons for every connected AI, with backups and a clear-before-delete warning
+async function loadLessons() {
+  const r = await api('/api/lessons'), tp = $('#lessonTopic').value;
+  const items = r.lessons.filter((l) => !tp || l.topic === tp);
+  $('#lessonList').innerHTML = items.length ? items.map((l) => '<li><span>' + (l.outcome === 'failed' ? '❌ ' : '✅ ') + '<b>' + esc(l.topic) + ':</b> ' + esc(l.text) + ' <span class="muted">(' + esc(l.learnedBy || 'squad') + (l.times > 1 ? ', x' + l.times : '') + ')</span></span></li>').join('') : '<li class="muted">No lessons yet. AI companions save them with the remember_lesson tool.</li>';
+  $('#lessonRes').textContent = r.total + ' of ' + r.max + ' lessons (shared with every connected AI, $0)';
+}
+$('#lessonRefresh').onclick = safe('#lessonRes', loadLessons);
+$('#lessonTopic').onchange = () => loadLessons().catch(() => {});
+$('#lessonImport').onclick = () => $('#lessonFile').click();
+$('#lessonFile').onchange = safe('#lessonRes', async () => {
+  const f = $('#lessonFile').files[0]; $('#lessonFile').value = ''; if (!f) return;
+  if (f.size > 64 * 1024) throw new Error('That file is bigger than 64 KB.');
+  const r = await api('/api/lessons/import', { json: await f.text() }); await loadLessons();
+  note('#lessonRes', '✔ Imported ' + r.added + ' new, merged ' + r.merged + (r.skipped ? ', skipped ' + r.skipped + ' that could not be used' : '') + ' (' + r.count + ' of ' + r.max + ')');
+});
+$('#lessonClear').onclick = safe('#lessonRes', async () => {
+  if (!confirm('⚠️ Clear ALL lessons?\n\nThis wipes everything your AI companions have learned (for every connected AI) and cannot be undone.\n\nTip: press Cancel, then click "Download (.json)" first to save a free backup you can import later.')) return;
+  const r = await fetch('/api/lessons', { method: 'DELETE' }); const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) throw new Error(j.error || 'Could not clear the lessons.');
+  await loadLessons(); note('#lessonRes', '✔ Cleared ' + j.cleared + ' lessons.');
+});
+window.activityHooks.push((a) => { if (a.type === 'lessons') loadLessons().catch(() => {}); });
+loadLessons().catch(() => {}); });
+loadNotes().catch(() => {});
+
+// Connect My AI (v0.8.1): ready-made MCP settings for Claude Desktop and Cursor
+let CONNECT_AI = null;
+async function loadConnectAi() { CONNECT_AI = await api('/api/connect-ai'); $('#caSteps').innerHTML = CONNECT_AI.steps.map((x) => '<li>' + esc(x) + '</li>').join(''); $('#caRes').textContent = CONNECT_AI.toolCount + ' tools · ' + CONNECT_AI.mcpUrl; }
+$('#caClaude').onclick = safe('#caRes', async () => { if (!CONNECT_AI) await loadConnectAi(); const ok = await copyText(JSON.stringify(CONNECT_AI.claudeDesktop, null, 2)); note('#caRes', ok ? '✔ Copied. Paste it into Claude Desktop → Settings → Developer → Edit Config, then restart Claude Desktop.' : 'Could not copy: your browser blocked it.'); });
+$('#caCursor').onclick = safe('#caRes', async () => { if (!CONNECT_AI) await loadConnectAi(); const ok = await copyText(JSON.stringify(CONNECT_AI.cursor, null, 2)); note('#caRes', ok ? '✔ Copied. Paste it into Cursor → Settings → MCP (or .cursor/mcp.json).' : 'Could not copy: your browser blocked it.'); });
+loadConnectAi().catch(() => {});
+
+// ---------------- v0.9.0 UI: free offline voice, lived-in NPCs, chat gate, named undo, rescue, support info ----------------
+(() => {
+  // Free browser voice ($0). ALWAYS an on-device voice (localService === true): cloud voices can be blocked by ad-blockers
+  // like AdGuard and don't work offline. Voices load late in some browsers, so we listen for voiceschanged and re-fetch on click.
+  let VOICES = [];
+  const loadVoices = () => { try { VOICES = 'speechSynthesis' in window ? speechSynthesis.getVoices() : []; } catch { VOICES = []; } return VOICES; };
+  if ('speechSynthesis' in window) { loadVoices(); try { speechSynthesis.addEventListener('voiceschanged', loadVoices); } catch { speechSynthesis.onvoiceschanged = loadVoices; } }
+  const localVoice = () => { const local = loadVoices().filter((v) => v.localService === true); return local.find((v) => /^en/i.test(v.lang) && v.default) || local.find((v) => /^en/i.test(v.lang)) || local[0] || null; };
+  window.sabSpeak = (text, o = {}) => {
+    if (!('speechSynthesis' in window)) return { ok: false, why: 'This browser has no speech.' };
+    const v = localVoice(); if (!v) return { ok: false, why: 'No offline voice found on this computer (cloud voices are never used).' };
+    speechSynthesis.cancel(); // never pile up or overlap lines
+    const u = new SpeechSynthesisUtterance(String(text).slice(0, 300)); u.voice = v; u.lang = v.lang; u.rate = o.rate || 1; u.pitch = o.pitch || 1; speechSynthesis.speak(u);
+    return { ok: true, voice: v.name };
+  };
+  const paintVoice = () => { const on = lsGet('speak') === '1'; $('#voiceBtn').textContent = on ? '🔊 Voice ON' : '🔈 Voice OFF'; $('#voiceBtn').classList.toggle('on', on); if ($('#speakToggle')) $('#speakToggle').checked = on; };
+  window.setVoice = (on, say) => { lsSet('speak', on ? '1' : '0'); paintVoice(); if (on && say) window.sabSpeak('Voice is on.'); if (!on && 'speechSynthesis' in window) speechSynthesis.cancel(); };
+  $('#voiceBtn').onclick = () => window.setVoice(lsGet('speak') !== '1', true);
+  paintVoice();
+  document.querySelectorAll('.testVoice').forEach((b) => (b.onclick = () => { const r = window.sabSpeak('Voice check! Simple AI Bridge can talk, for free, right on this computer.'); b.textContent = r.ok ? '🔊 Heard it? (' + r.voice + ')' : '🔇 ' + r.why; }));
+  // Ollama helpers (nothing is downloaded for you)
+  document.querySelectorAll('.copyPull').forEach((b) => (b.onclick = async () => { const ok = await copyText('ollama pull llama3.2:3b'); b.textContent = ok ? 'Copied ✔' : 'Copy failed'; }));
+  document.querySelectorAll('.recheckOll').forEach((b) => (b.onclick = async () => { const out = b.closest('.aicard').querySelector('.ollRecheckRes'); out.textContent = 'Looking...'; try { const r = await api('/api/ai/ollama', { action: 'detect' }); out.textContent = r.found ? '✔ Ollama found' + (r.models && r.models.length ? ': ' + r.models.slice(0, 3).join(', ') : ' (no models yet: run the pull command)') : '✖ Not found yet. Start Ollama, then Re-check.'; } catch (e) { out.textContent = '✖ ' + e.message; } }));
+  // World tools
+  const wt = (msg, bad) => note('#wtRes', msg, bad);
+  $('#rescueBtn').onclick = async () => { try { wt('✔ ' + (await api('/api/rescue', {})).message); } catch (e) { wt('✖ ' + e.message, true); } };
+  $('#sunnyBtn').onclick = async () => { try { wt('✔ ' + (await api('/api/sunny', {})).message); } catch (e) { wt('✖ ' + e.message, true); } };
+  $('#supportBtn').onclick = async () => { try { const r = await api('/api/support-info'); const ok = await copyText(r.text); wt(ok ? '✔ Copied (keys, passwords, tokens and local IPs removed). Paste it wherever you ask for help.' : r.text); } catch (e) { wt('✖ ' + e.message, true); } };
+  $('#verCheck').onclick = async () => { try { const r = await api('/api/version-check', {}); $('#verRes').textContent = r.version ? 'Minecraft ' + r.version + ' (signs use ' + (r.signFormat === 'json' ? '1.20 JSON' : '1.21.5+ text') + ')' : 'Version not reported: using the 1.21.5+ sign format.'; } catch (e) { $('#verRes').textContent = '✖ ' + e.message; } };
+  // NPCs
+  const nr = (msg, bad) => note('#npcRes', msg, bad);
+  const showPeaceful = (r) => { $('#peacefulRow').hidden = !(r && r.hint); if (r && r.hint) $('#peacefulTxt').textContent = r.hint; };
+  $('#npcLife').onclick = async () => { try { const r = await api('/api/npcs', { action: 'bring_to_life' }); nr('✔ ' + r.message); } catch (e) { nr('✖ ' + e.message, true); } };
+  $('#npcClear').onclick = async () => { try { await api('/api/npcs', { action: 'clear' }); nr('✔ Cleared every SAB NPC. Your own pets and villagers are untouched.'); } catch (e) { nr('✖ ' + e.message, true); } };
+  $('#npcLiving').onchange = async () => { try { const r = await api('/api/npcs', { action: 'living_world', on: $('#npcLiving').checked }); nr(r.livingWorld ? '✔ Living World on: a gentle moment every few minutes.' : 'Living World off.'); } catch (e) { nr('✖ ' + e.message, true); } };
+  $('#chaosGo').onclick = async () => { try { const r = await api('/api/npcs', { action: 'chaos', squad: $('#chaosSquad').value, pin: $('#chaosPin').value }); showPeaceful(r); nr('⚔️ ' + r.message); } catch (e) { nr('✖ ' + e.message, true); } };
+  $('#pinSet').onclick = async () => { try { const r = await api('/api/parent-pin', { pin: $('#pinNew').value, oldPin: $('#pinOld').value }); $('#pinNew').value = ''; $('#pinOld').value = ''; nr(r.parentPin ? '✔ Parent PIN set.' : 'Parent PIN removed.'); } catch (e) { nr('✖ ' + e.message, true); } };
+  $('#easyBtn').onclick = async () => { try { const r = await api('/api/difficulty', { level: 'easy' }); $('#peacefulRow').hidden = true; nr('✔ ' + r.message); } catch (e) { nr('✖ ' + e.message, true); } };
+  // Host picker
+  $('#hostSel').onchange = async () => { try { await api('/api/host', { name: $('#hostSel').value }); } catch (e) { alert(e.message); } };
+  // Creator Control Deck: the one No-Surprise Gate
+  $('#chatGate').onchange = async () => { try { await api('/api/deck/chat-triggers', { enabled: $('#chatGate').checked }); } catch (e) { $('#chatGate').checked = !$('#chatGate').checked; note('#deckInfo', '✖ ' + e.message, true); } };
+  $('#twitchOff').onclick = safe('#deckInfo', async () => { await tool('twitch_connect', { action: 'disconnect' }); note('#deckInfo', 'Twitch chat disconnected.'); });
+  $('#deckStop').onclick = safe('#deckInfo', async () => { const r = await api('/api/deck/stop', {}); note('#deckInfo', '🛑 Emergency stop: paused, dropped ' + r.cancelled + ' held' + (r.disconnected && r.disconnected.length ? ', disconnected ' + r.disconnected.join(' and ') : '') + '.'); });
+  // Streamer Pro "Try It" demos get a real in-game payoff
+  const wowAfter = (id, kind) => { const b = document.getElementById(id); if (!b) return; b.addEventListener('click', () => setTimeout(() => api('/api/wow', { kind }).catch(() => {}), 400)); };
+  [['camGo', 'cameraman'], ['jScore', 'judge'], ['jCrown', 'judge']].forEach(([id, k]) => wowAfter(id, k));
+  let connWasLive = null, userOpened = false;
+  $('#connSummary').addEventListener('click', () => { userOpened = !$('#connPanel').open; });
+  window.renderHooks.push((s) => {
+    // Named Undo
+    $('#undoBtn').textContent = s.undoLabel ? '↩ ' + s.undoLabel : '↩ Undo last build';
+    $('#rescueBtn').title = s.lastBuild ? 'Teleport back to ' + s.lastBuild : 'Pop back onto safe ground';
+    // Collapse the connection card once the game link is on (click the title to edit)
+    const live = s.connection && s.connection.mode === 'rcon';
+    if (live !== connWasLive) { connWasLive = live; $('#connSummary').textContent = live ? '🟢 Minecraft Game Link on — click to edit settings' : '🔌 Connect to My Real Minecraft World'; if (live && !userOpened) $('#connPanel').open = false; renderCards(); }
+    // NPCs
+    const n = s.npcs || {}; $('#npcPill').textContent = (n.count || 0) + ' NPC' + (n.count === 1 ? '' : 's'); $('#npcLiving').checked = !!n.livingWorld; $('#chaosBox').hidden = !!s.pgSafe;
+    // Host picker (2+ real players)
+    const real = (s.players && s.players.real) || [];
+    $('#hostPick').hidden = !(s.players && s.players.picker);
+    if (!$('#hostPick').hidden) { const sel = $('#hostSel'), want = real.join('|') + '#' + s.players.host; if (sel.dataset.k !== want) { sel.dataset.k = want; sel.innerHTML = ''; for (const r of real) sel.add(new Option(r, r, false, r === s.players.host)); } }
+    // Chat gate
+    $('#chatGate').checked = !!s.allowChatTriggers;
+  });
+  window.activityHooks.push((a) => { if (a.type === 'deck' && a.hint) $('#gateHint').textContent = a.msg; });
+})();
+</script>
+</body>
+</html>
+ + l.streamerPro.priceLifetimeAud + ' lifetime (permanent private Discord room + early access to new worlds/creations).';
   $('#licBanner').hidden = !l.banner || window.licDismissed === true; $('#licBannerText').textContent = l.banner || '';
   $('#keyBtn').hidden = l.hasKey; $('#licEnter').hidden = l.edition === 'pro'; $('#licKey').textContent = l.key ? 'Your key: ' + l.key + ' (full key saved in data/license.json)' : '';
   (window.renderHooks || []).forEach((fn) => { try { fn(s); } catch (e) { console.warn(e); } });
