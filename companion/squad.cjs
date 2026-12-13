@@ -4,6 +4,7 @@
 // What it never does: listens on 127.0.0.1 only, rejects browser Origin headers and non-loopback Host headers,
 // requires application/json on POSTs, blocks slash (/commands) in /say, sends zero telemetry, makes zero outside network calls.
 const http = require('node:http');
+const crypto = require('node:crypto');
 const mineflayer = require('mineflayer');
 const { pathfinder, Movements, goals } = require('mineflayer-pathfinder');
 
@@ -124,11 +125,16 @@ function isLoopbackHost(hostHeader) {
   return /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(hostHeader.trim());
 }
 
+function safeEqual(a, b) {
+  const ba = Buffer.from(String(a || ''), 'utf8'), bb = Buffer.from(String(b || ''), 'utf8');
+  return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+}
+
 http.createServer(async (req, res) => {
   res.setHeader('Content-Type', 'application/json');
   // Security guard: block browser cross-origin calls, DNS rebinding, and non-loopback clients
   const remote = req.socket?.remoteAddress || '';
-  if (remote && remote !== '127.0.0.1' && remote !== '::1' && remote !== '::ffff:127.0.0.1') {
+  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remote)) {
     res.statusCode = 403;
     return res.end(JSON.stringify({ ok: false, error: 'Loopback only' }));
   }
@@ -143,7 +149,7 @@ http.createServer(async (req, res) => {
   if (SQUAD_TOKEN) {
     const auth = req.headers.authorization || '';
     const hdr = req.headers['x-squad-token'] || '';
-    if (auth !== 'Bearer ' + SQUAD_TOKEN && hdr !== SQUAD_TOKEN) {
+    if (!safeEqual(auth, 'Bearer ' + SQUAD_TOKEN) && !safeEqual(hdr, SQUAD_TOKEN)) {
       res.statusCode = 401;
       return res.end(JSON.stringify({ ok: false, error: 'Unauthorized' }));
     }
@@ -155,7 +161,9 @@ http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ ok: false, error: 'Content-Type must be application/json' }));
     }
   }
-  const url = new URL(req.url, 'http://127.0.0.1');
+  let url;
+  try { url = new URL(req.url, 'http://127.0.0.1'); }
+  catch { res.statusCode = 400; return res.end(JSON.stringify({ ok: false, error: 'Malformed URL' })); }
   if (req.method === 'GET' && url.pathname === '/status') {
     const list = [...bots.values()].map((e) => ({
       name: e.name, connected: e.connected,
@@ -173,15 +181,22 @@ http.createServer(async (req, res) => {
     const targets = body.bot === 'all' ? [...bots.values()] : [bots.get(body.bot)].filter(Boolean);
     for (const e of targets) {
       if (!e.connected || !e.bot) continue;
+      const gx = Number(body.x), gy = Number(body.y), gz = Number(body.z);
+      const gr = body.range === undefined ? 1 : Number(body.range);
+      const holdMs = Math.min(Math.max(0, Number.isFinite(Number(body.holdMs)) ? Number(body.holdMs) : 0), 300000);
+      if (!Number.isFinite(gx) || !Number.isFinite(gy) || !Number.isFinite(gz) || !Number.isFinite(gr)) {
+        res.statusCode = 400;
+        return res.end(JSON.stringify({ ok: false, error: 'Coordinates must be finite numbers' }));
+      }
       e.taskActive = true;
-      e.bot.pathfinder.setGoal(new goals.GoalNear(Number(body.x), Number(body.y), Number(body.z), Number(body.range || 1)));
-      if (body.holdMs) e.holdUntil = Date.now() + Number(body.holdMs);
-      setTimeout(() => { e.taskActive = false; }, Math.max(1500, Number(body.holdMs || 0)));
+      e.bot.pathfinder.setGoal(new goals.GoalNear(gx, gy, gz, Math.min(Math.max(0, gr), 64)));
+      if (holdMs > 0) e.holdUntil = Date.now() + holdMs;
+      setTimeout(() => { e.taskActive = false; }, Math.max(1500, holdMs));
     }
     return res.end(JSON.stringify({ ok: true, moved: targets.length }));
   }
   if (req.method === 'POST' && url.pathname === '/say') {
-    const msg = String(body.message || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 180);
+    const msg = String(body.message || '').replace(/\u00a7[0-9a-fk-orx]?/gi, '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().slice(0, 180);
     if (!msg) {
       res.statusCode = 400;
       return res.end(JSON.stringify({ ok: false, error: 'Message is required' }));

@@ -49,12 +49,14 @@ export function formatSignMessages(lines, { format = 'snbt', filter = (t) => t }
 
 /** A full /setblock command for a sign. */
 export function signCommand(x, y, z, lines, { rot = 8, format = 'snbt', filter, block = 'oak_sign' } = {}) {
+  if (!/^[a-z0-9_]+_sign$/.test(String(block))) throw new Error('Invalid sign block id');
   return 'setblock ' + x + ' ' + y + ' ' + z + ' minecraft:' + block + '[rotation=' + (Math.abs(Math.floor(rot)) % 16) + ']{front_text:{messages:[' + formatSignMessages(lines, { format, filter }).join(',') + ']}}';
 }
 
 /** Reads "1.21.6" (or 1.20.4 ...) out of a /version reply. Returns null when there is no Minecraft version in it. */
 export function parseMcVersion(text) {
-  const m = /\b(?:MC:\s*)?1\.(\d{1,2})(?:\.(\d{1,2}))?\b/.exec(String(text || '').replace(/\u00a7./g, ''));
+  const cleanText = String(text || '').replace(/\u00a7./g, '');
+  const m = /\(MC:\s*1\.(\d{1,2})(?:\.(\d{1,2}))?\)/.exec(cleanText) || /\b(?:MC:\s*)?1\.(\d{1,2})(?:\.(\d{1,2}))?\b/.exec(cleanText);
   if (!m) return null;
   return { major: 1, minor: Number(m[1]), patch: Number(m[2] || 0), text: '1.' + m[1] + (m[2] ? '.' + m[2] : '') };
 }

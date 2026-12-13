@@ -37,7 +37,7 @@ import { Referees } from './src/referees.mjs';
 import { LocalLessons, LESSON_TOPICS, LESSON_OUTCOMES, MAX_LESSON_CHARS, MAX_LEARNED_BY_CHARS } from './src/local-learning.mjs';
 import { safeSupportInfo } from './src/support-info.mjs';
 
-export const VERSION = '0.9.4';
+export const VERSION = '0.9.5';
 /** Constant-time compare of two secrets (hashes first, so different lengths don't leak timing). */
 function secretMatches(given, expected) {
   if (typeof given !== 'string' || typeof expected !== 'string' || !given || !expected) return false;
@@ -624,7 +624,7 @@ export async function createApp(opts = {}) {
     const out = outbound.view(), admin = isAdmin(), safeZero = (() => { try { return ai3.pill().state === 'safe-zero'; } catch { return !!settings.data.safeZero; } })();
     const hosts = out.outside.map((h) => h.host);
     return {
-      ok: true, badge: '🛡️ Local Only · Nothing Installed', version: VERSION, lane, adminRights: admin, installedToStartup: false, systemFolders: false,
+      ok: true, badge: out.outsideCount === 0 ? '🛡️ Local Only · Nothing Installed' : '🌐 Cloud Connected (' + out.outsideCount + ' outside) · Nothing Installed', version: VERSION, lane, adminRights: admin, installedToStartup: false, systemFolders: false,
       listening: lanOn() ? 'this computer + phones/tablets on your home Wi-Fi (PIN needed)' : 'this computer only (127.0.0.1)', lanRemote: lanOn(),
       outsideWebsites: out.outsideCount, outsideRequests: out.outsideRequests, outside: out.outside, homeNetwork: out.homeNetwork, minecraftServer: conn.status().mode === 'rcon' ? 'connected' : 'not connected (demo / practice world)',
       safeZero, secretsHidden: !!settings.data.secretsHidden, pgSafe: features.pg, spendCapUsd: budget.snapshot().capUsd, folder: path.basename(appRoot),
@@ -654,7 +654,7 @@ export async function createApp(opts = {}) {
       'Phone remote: ' + (lanOn() ? 'on' : 'off') + ' | Outside websites this session: ' + out.outsideCount + (out.outsideCount ? ' (' + out.outside.map((h) => h.host + ' x' + h.count).join(', ') + ')' : ''),
       'Add-On Packs: ' + pv.packs.length + ' loaded (' + pv.builtinCount + ' built-in)' + (pv.problems.length ? ' | problems: ' + pv.problems.map((p) => p.file + ': ' + p.error).join('; ') : '') + (pv.active ? ' | playing: ' + pv.active.id : ''),
       '', 'Settings (secrets removed):', JSON.stringify(configSnapshot(config), null, 1),
-      '', 'Recent activity:', ...activity.filter((a) => !a.silent).slice(-20).map((a) => new Date(a.ts).toISOString().slice(11, 19) + ' ' + (a.msg || a.type)),
+      '', 'Recent activity: omitted from shareable report to keep player names and chat private (' + activity.length + ' local event(s) in memory).',
     ];
     return redact(lines.join('\n'), secretValues(config, [lanRemote.pin, config.streamDeckToken]));
   }
@@ -752,7 +752,7 @@ export async function createApp(opts = {}) {
     if (!stateTimer) stateTimer = setTimeout(() => { stateTimer = null; const st = publicState(); for (const r of sse) sendSse(r, 'state', st); }, 60);
   });
 
-  const json = (res, code, body) => { const s = JSON.stringify(body); res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(s) }); res.end(s); };
+  const json = (res, code, body) => { const s = JSON.stringify(body); res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'", 'content-length': Buffer.byteLength(s) }); res.end(s); };
   const BIG = /^\/(mcp|api\/judge|api\/tools\/(thumbnail|build_judge|ai_generate))$/;
   async function readBody(req, limit = 65536) {
     let size = 0; const chunks = [];
@@ -766,7 +766,10 @@ export async function createApp(opts = {}) {
     if (file !== publicDir && !file.startsWith(publicDir + path.sep)) return json(res, 403, { ok: false, error: 'Forbidden' });
     fs.readFile(file, (err, data) => {
       if (err) return json(res, 404, { ok: false, error: 'Not found' });
-      res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
+      const isOverlay = path.basename(file).startsWith('overlay');
+      const hdrs = { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' };
+      if (!isOverlay) { hdrs['x-frame-options'] = 'DENY'; hdrs['content-security-policy'] = "frame-ancestors 'none'"; }
+      res.writeHead(200, hdrs);
       res.end(req.method === 'HEAD' ? undefined : data);
     });
   }

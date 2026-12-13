@@ -1,7 +1,7 @@
 # Simple AI Bridge
 ### Connect Any AI to Minecraft (Java, plus Xbox / Switch / iPad through Geyser)
 
-Turn **any AI** (Claude, ChatGPT, Gemini, Grok, or a local Ollama) into a live Minecraft co-host, world-builder, battle buddy and stream chaos engine, **or run it with no AI at all**: a lot of the fun is free local commands.
+Turn **any AI** (Claude Desktop or Cursor via MCP, or Claude, ChatGPT, Gemini, Grok via API key, or a free local Ollama — web-only chat pages cannot talk directly to localhost without MCP or an API key) into a live Minecraft co-host, world-builder, battle buddy and stream chaos engine, **or run it with no AI at all**: a lot of the fun is free local commands.
 
 Built by a dad in Tasmania for his kids — and their future. **Zero npm dependencies. Zero server bills. Five-minute setup.**
 
@@ -217,11 +217,11 @@ After an independent blind stress test of v0.8.1, every finding is fixed and has
 - **📱 Phone / Tablet Remote (Home Wi-Fi)** at `/remote`: big touch buttons for iPhone, iPad, Android and Chromebook browsers: **Panic Pause**, **Undo**, the co-op mini-games, Zero-Credit triggers, your lane's starter worlds and (in Streamer Pro) the OBS test alert. It is **off until you switch it on**. When it's on, only devices on your home Wi-Fi can reach it, and only with the random 6-digit PIN shown on your computer (5 wrong tries locks that device out for 10 minutes). The remote never sees your keys, passwords or tokens, and it can't shut anything down.
 - **🛡️ Peace-of-Mind Pack** for anyone who's nervous about computers:
   - an always-visible **🛡️ Local Only · Nothing Installed** badge and an **Is This Safe?** card in plain English: no admin rights used, nothing added to startup or system folders, a **live count of every outside website contacted this session** (it stays at **0** in Safe $0 Mode), and *"Want it gone forever? Just delete this one folder."*
-  - **Verify Files**: checks every app file against `SHA256SUMS.txt` (included in release downloads).
+  - **Verify Files**: checks every app file against `SHA256SUMS.txt` (included in release downloads) to catch accidental edits or corrupted files.
   - a big **Stop & Close Completely** button: turns the bridge off and the launcher window closes by itself.
   - **Copy Safe Debug Report** (keys, tokens, passwords, IP addresses and your user name are removed, so it's safe for a bug report) and **Ask Your Own AI If This Is Safe** (a ready-made question for Grok, ChatGPT or Claude).
   - **Calm launcher windows**: a friendly title (*Simple AI Bridge — Safe & Local*), a clean screen and three plain-English lines. Plain text launchers only: no hidden `.vbs` or `.exe` wrappers.
-- **1-command release builder**: `node scripts/build-release.mjs` makes a clean `Simple-AI-Bridge-v0.9.4.zip` (test suite included) plus `SHA256SUMS.txt` in `dist-release/`, leaving out `config.json`, `data/`, `.env`, backups, logs, `node_modules` and `.git`, and refusing to build if anything looks like a real key.
+- **1-command release builder**: `node scripts/build-release.mjs` makes a clean `Simple-AI-Bridge-v0.9.5.zip` (test suite included) plus `SHA256SUMS.txt` in `dist-release/`, leaving out `config.json`, `data/`, `.env`, backups, logs, `node_modules` and `.git`, and refusing to build if anything looks like a real key.
 - **Mobile-friendly dashboard**: bigger buttons and one-column cards on small screens.
 
 ## New in v0.7 ("Big-Streamer Out-of-the-Box")

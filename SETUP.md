@@ -163,7 +163,7 @@ The 12 built-in packs live in the `packs/` folder and appear on the **Free Add-O
 Click the **🛡️ Local Only · Nothing Installed** badge. It shows, in plain English, that no admin rights are used, nothing is added to startup or system folders, and how many outside websites were contacted this session (0 in Safe $0 Mode). **Verify Files** checks every file against `SHA256SUMS.txt` in a release download. To turn it off, press **Stop & Close Completely**. To remove it forever, delete the folder. That's all.
 
 ## 15. Building a release zip (for sharing)
-`node scripts/build-release.mjs` (or `npm run release`) writes `Simple-AI-Bridge-v0.8.3.zip` and `SHA256SUMS.txt` into `dist-release/`. Since v0.8.2 the test suite `test.mjs` is included in the zip (so `npm test` works for anyone who unzips it); drafts are left out. Your `config.json`, `data/`, `.env`, backups and logs are never included, and it stops if any file looks like it holds a real key. Use `--out <folder>` to put it somewhere else.
+`node scripts/build-release.mjs` (or `npm run release`) writes `Simple-AI-Bridge-v0.9.5.zip` and `SHA256SUMS.txt` into `dist-release/`. Since v0.8.2 the test suite `test.mjs` is included in the zip (so `npm test` works for anyone who unzips it); drafts are left out. Your `config.json`, `data/`, `.env`, backups and logs are never included, and it stops if any file looks like it holds a real key. Use `--out <folder>` to put it somewhere else.
 
 ## Optional In-World AI Squad Companion (`companion/`)
 

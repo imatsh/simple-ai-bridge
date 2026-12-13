@@ -61,7 +61,7 @@ export function countingWebSocket(log, Base) {
 // ------------------------------------------------------------------ app files (shared with the release builder)
 const SKIP_DIRS = new Set(['node_modules', '.git', 'data', 'logs', 'dist-release', '.wrangler', '.vscode', '.idea']);
 const SKIP_ROOT = new Set([]); // v0.8.2: test.mjs ships too, so anyone can run npm test on the release
-const SKIP_FILE = [/^config\.json$/, /^config\.(?!example\.json$).*\.json$/, /^\.env(\..*)?$/, /\.bak[^/]*$/, /^config\.json\..+$/, /\.log$/, /\.tmp$/, /\.pem$/, /\.key$/, /^npm-debug\.log/, /^\.DS_Store$/, /^Thumbs\.db$/, /^SHA256SUMS\.txt$/, /^README_PITCH_DRAFT\.md$/, /\.zip$/];
+const SKIP_FILE = [/^config\.json$/, /^config\.(?!example\.json$).*\.json$/, /^\.env(\..*)?$/, /\.bak[^/]*$/, /^config\.json\..+$/, /\.log$/, /\.tmp$/, /\.pem$/, /\.key$/, /^npm-debug\.log/, /^\.DS_Store$/, /^Thumbs\.db$/, /^SHA256SUMS\.txt$/, /^package-lock\.json$/, /^README_PITCH_DRAFT\.md$/, /\.zip$/];
 /** True when a path (relative, with forward slashes) is a private or machine-specific file that must never ship. */
 export function isExcluded(rel) {
   const parts = rel.split('/');

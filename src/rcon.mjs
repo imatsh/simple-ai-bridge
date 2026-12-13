@@ -97,7 +97,7 @@ export class RconClient extends EventEmitter {
       sock.on('data', (d) => this.#onData(d));
       sock.once('connect', () => {
         try { sock.setKeepAlive(true, 30000); sock.setNoDelay(true); } catch { /* not fatal */ }
-        const id = this.nextId++;
+        const id = (this.nextId = (this.nextId % 0x7ffffff0) + 1);
         this.waiters.set(id, {
           type: TYPE.AUTH_RESPONSE,
           resolve: () => { if (!settled) { settled = true; clearTimeout(timer); this.connected = true; resolve(this); } },
@@ -118,7 +118,7 @@ export class RconClient extends EventEmitter {
         const w = this.waiters.get(p.id);
         if (!w) continue;
         if (w.type === TYPE.AUTH_RESPONSE && p.type !== TYPE.AUTH_RESPONSE) continue; // some servers send an empty RESPONSE first
-        if (w.parts) { w.parts.push(p.body); if (p.body.length < MAX_REPLY_CHUNK) w.finish(); else w.more(); continue; } // a full 4096 chunk means "more may be coming"
+        if (w.parts) { w.parts.push(p.body); if (Buffer.byteLength(p.body, 'utf8') < MAX_REPLY_CHUNK) w.finish(); else w.more(); continue; } // a full 4096 chunk means "more may be coming"
         this.waiters.delete(p.id);
         w.resolve(p.body);
       }
@@ -134,9 +134,11 @@ export class RconClient extends EventEmitter {
   send(command) {
     return new Promise((resolve, reject) => {
       if (!this.connected || !this.socket) return reject(new Error('RCON not connected'));
-      const bytes = Buffer.byteLength(String(command), 'utf8');
+      const cmdStr = String(command);
+      if (/[\r\n\u0000]/.test(cmdStr)) return reject(new Error('RCON command cannot contain newlines or NUL bytes.'));
+      const bytes = Buffer.byteLength(cmdStr, 'utf8');
       if (bytes > MAX_COMMAND_BYTES) return reject(new Error('RCON command too long (' + bytes + ' bytes; Minecraft accepts up to ' + MAX_COMMAND_BYTES + ').'));
-      const id = this.nextId++;
+      const id = (this.nextId = (this.nextId % 0x7ffffff0) + 1);
       const wait = commandWaitMs(command, this.timeoutMs); // big world edits and chunk loading can take a while on a busy server
       const parts = [];
       let done = false, moreTimer = null;

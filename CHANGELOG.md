@@ -4,7 +4,16 @@ All notable changes to **Simple AI Bridge** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> This history covers Simple AI Bridge from its origin as a private family project (2026-12-09) through v0.9.4 (2026-12-13). Entries from v0.7.0 onwards were verified from saved release snapshots; earlier entries (origin through v0.6.0) were compiled from project milestone records.
+> This history covers Simple AI Bridge from its origin as a private family project (2026-12-09) through v0.9.5 (2026-12-13). Entries from v0.7.0 onwards were verified from saved release snapshots; earlier entries (origin through v0.6.0) were compiled from project milestone records.
+
+## [0.9.5] - 2026-12-13
+
+### Family Privacy & Defense-in-Depth Hardening (Multi-AI Audit Sweep)
+- **Private-by-default Debug Report (`server.mjs`):** omitted recent activity lines from the shareable debug report so player names, kids' usernames, and chat can never leak when shared publicly.
+- **Clickjacking & dynamic safety badge (`server.mjs`):** added `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'` on dashboard/API responses (preserving `/overlay*` for OBS), and made the Safety Card badge flip dynamically to **Cloud Connected** whenever outside services are active.
+- **Verify Files & store permissions (`src/peace-of-mind.mjs`, `src/config.mjs`):** excluded `package-lock.json` from Verify Files so installing the optional companion bots never causes a false warning, added `0600` permissions to all `JsonStore` saves (including saved Discord webhooks), and rejected non-object JSON roots so corrupt store files trigger automatic backup recovery.
+- **RCON, Signs & Companion edge cases (`src/rcon.mjs`, `src/signs.mjs`, `src/config.mjs`, `companion/squad.cjs`):** validated `signCommand` block IDs (`/^[a-z0-9_]+_sign$/`), prioritized `(MC: 1.x.x)` in `parseMcVersion`, aligned `clean()` Unicode/bidi stripping with `signSafe()`, rejected raw `\r`/`\n`/NUL bytes in `RconClient.send()`, fixed UTF-8 `Buffer.byteLength` multi-packet chunking and 32-bit `nextId` wrap-around, and hardened `companion/squad.cjs` with strict loopback allowlist, `crypto.timingSafeEqual` for `SQUAD_TOKEN`, malformed URL `try/catch`, control-char/`§` stripping before `/` blocking on `/say`, and `Number.isFinite` + `holdMs` clamping on `/goto`.
+- **Docs accuracy:** updated `SETUP.md` off `v0.8.3`, clarified MCP/API-key/Ollama vs web chat in `README.md`, and aligned `companion/package.json` description.
 
 ## [0.9.4] - 2026-12-13
 

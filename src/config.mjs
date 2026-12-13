@@ -99,7 +99,7 @@ export function loadConfig({ dir = ROOT, overrides = {} } = {}) {
  * Target selectors such as @a / @e are removed so chat text can never pick targets.
  */
 export function clean(text, max = 40) {
-  return stripMcCodes(String(text ?? '')).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/@[aeprsn](?![A-Za-z0-9_])/gi, '').replace(/["\\{}\[\]$;`<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+  return stripMcCodes(String(text ?? '')).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/@[aeprsn](?![A-Za-z0-9_])/gi, '').replace(/["\\{}\[\]$;`<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 /** v0.8.2: removes Minecraft formatting codes (the section sign plus a colour / style letter, e.g. red or obfuscated text). */
 export const stripMcCodes = (text) => String(text ?? '').replace(/\u00a7[0-9a-fk-orx]?/gi, '');
@@ -126,7 +126,11 @@ export class JsonStore {
   constructor(file, defaults = {}) {
     this.file = file; this.data = structuredClone(defaults);
     if (file && fs.existsSync(file)) {
-      try { this.data = { ...structuredClone(defaults), ...JSON.parse(fs.readFileSync(file, 'utf8')) }; }
+      try {
+        const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid store root');
+        this.data = { ...structuredClone(defaults), ...parsed };
+      }
       catch {
         // Corrupt file: keep a copy as <file>.corrupt.<time> (so nothing is silently lost), then start fresh.
         try { this.corruptBackup = file + '.corrupt.' + Date.now(); fs.copyFileSync(file, this.corruptBackup); } catch { this.corruptBackup = null; }
@@ -137,7 +141,7 @@ export class JsonStore {
     if (!this.file) return;
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const tmp = this.file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2));
+    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
     fs.renameSync(tmp, this.file);
   }
 }
