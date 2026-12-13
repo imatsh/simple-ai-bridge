@@ -1020,7 +1020,7 @@ describe('Safe $0 Mode (the default)', () => {
     try {
       const t = await boot();
       const st = (await t.get('/api/status')).body;
-      assert.equal(st.version, '0.9.3'); assert.equal(st.pill.state, 'safe-zero'); assert.equal(st.pill.label, 'Safe $0 Mode (No API Key)'); assert.equal(st.safeZeroMode, true);
+      assert.equal(st.version, '0.9.4'); assert.equal(st.pill.state, 'safe-zero'); assert.equal(st.pill.label, 'Safe $0 Mode (No API Key)'); assert.equal(st.safeZeroMode, true);
       assert.deepEqual(st.envKeysIgnored.sort(), ['GEMINI_API_KEY', 'OPENAI_API_KEY']); assert.ok(!JSON.stringify(st).includes('leaky-key'));
       const r = await t.tool('route_ai_task', { task: 'chat', prompt: 'hi' }); assert.equal(r.data.ok, true); assert.notEqual(r.data.provider, 'gemini');
       assert.equal(ONE(t).spendUsd, 0); assert.equal(externalCalls.length, 0);
@@ -1221,7 +1221,7 @@ describe('Launchers, HTML sanity, setup wizard, server hardening', () => {
     const m = webSocketProblem(null, 'Live Twitch chat'); assert.match(m, /Live Twitch chat need Node\.js 22 or newer/); assert.match(m, /nodejs\.org/); assert.ok(!/undefined|TypeError/.test(m));
   });
   test('package.json is 0.8.3 with the Simple AI Bridge description; example config keeps env keys off', () => {
-    const pj = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')); assert.equal(pj.version, '0.9.3'); assert.equal(pj.description, 'Simple AI Bridge — Connect Any AI to Minecraft');
+    const pj = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')); assert.equal(pj.version, '0.9.4'); assert.equal(pj.description, 'Simple AI Bridge — Connect Any AI to Minecraft');
     const ex = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.example.json'), 'utf8')); assert.equal(ex.ai.allowEnvKeyFallback, false); assert.equal(ex.ai.ollama.enabled, false);
     assert.equal(DEFAULTS.ai.allowEnvKeyFallback, false);
   });
@@ -1967,9 +1967,9 @@ describe('v0.7: AI setup prompt, version, docs and staying offline', () => {
     assert.ok((await (await fetch(t.base + '/')).text()).includes('Copy AI Setup Prompt'));
   });
   test('v0.7 files and endpoints stay covered in docs and llms.txt (version is 0.8.3 now)', async () => {
-    const t = await boot(); assert.equal((await t.get('/api/status')).body.version, '0.9.3'); assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, '0.9.3');
+    const t = await boot(); assert.equal((await t.get('/api/status')).body.version, '0.9.4'); assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, '0.9.4');
     const l = fs.readFileSync(path.join(ROOT, 'llms.txt'), 'utf8');
-    for (const s of ['Version 0.9.3', '(wait-for-bridge.mjs)', '(Start-SimpleAIBridge.bat)', '(Start-SimpleAIBridge.command)', '(start-simple-ai-bridge.sh)', '/api/streamdeck', '/api/preflight', '/api/presets', '/api/dryrun', '/api/onboarding', '/api/overlay/test', '/overlay/subtitles', '/overlay/scoreboard', 'streamDeckToken', 'onboardingComplete', '/api/ai-prompt', '/api/connection/save', '/api/safe-zero', '/api/secrets']) assert.ok(l.includes(s), 'llms.txt: ' + s);
+    for (const s of ['Version 0.9.4', '(wait-for-bridge.mjs)', '(Start-SimpleAIBridge.bat)', '(Start-SimpleAIBridge.command)', '(start-simple-ai-bridge.sh)', '/api/streamdeck', '/api/preflight', '/api/presets', '/api/dryrun', '/api/onboarding', '/api/overlay/test', '/overlay/subtitles', '/overlay/scoreboard', 'streamDeckToken', 'onboardingComplete', '/api/ai-prompt', '/api/connection/save', '/api/safe-zero', '/api/secrets']) assert.ok(l.includes(s), 'llms.txt: ' + s);
     for (const k of Object.keys(t.app.config)) if (['onboardingComplete', 'streamDeckToken'].includes(k)) assert.ok(fs.readFileSync(path.join(ROOT, 'config.example.json'), 'utf8').includes('"' + k + '"'));
     const rd = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'), hp = fs.readFileSync(path.join(ROOT, 'HELP.md'), 'utf8'), su = fs.readFileSync(path.join(ROOT, 'SETUP.md'), 'utf8'), fq = fs.readFileSync(path.join(ROOT, 'FAQ.md'), 'utf8');
     for (const s of ['Pick Your Vibe', 'Dry-Run Preview', 'Go-Live Check', '10-Second OBS Setup', 'Stream Deck', 'Copy AI Setup Prompt']) { assert.ok(rd.includes(s), 'README ' + s); assert.ok(hp.includes(s), 'HELP ' + s); }
@@ -2467,7 +2467,7 @@ describe('v0.8: Peace-of-Mind Pack', () => {
     const f = cfgFile({ ai: { gemini: { apiKey: 'test-gemini-key-kept' }, openai: { apiKey: ('sk-' + 'proj-abcdefghijklmnopqrstuvwxyz123456') } } });
     const t = await bootRemote({}, { configPath: f });
     const rep = (await t.get('/api/debug-report')).body.report;
-    assert.match(rep, /Simple AI Bridge debug report/); assert.match(rep, /Version: 0\.9\.3/);
+    assert.match(rep, /Simple AI Bridge debug report/); assert.match(rep, /Version: 0\.9\.4/);
     for (const v of [...SECRET_VALUES, ('sk-' + 'proj-abcdefghijklmnopqrstuvwxyz123456'), CREDS.rcon.password, t.ctx.lanRemote.pin, os.userInfo().username.length > 3 ? os.userInfo().username : 'zzzzzz-no-user']) assert.ok(!rep.includes(String(v)), 'report leaked ' + v);
     const red = redact('key ' + 'AI' + 'zaSyA1234567890abcdefghijklmnopqrstuv token ' + 'MTAxMjM0NTY3ODkwMTIzNDU2Nzg' + '.Gabcde.abcdefghijklmnopqrstuvwxyz12345 ip 192.168.1.20 and 2001:db8::1 path /home/alice/minecraft C:\\Users\\alice\\Desktop ' + 'sk-' + 'abcdefghijklmnopqrstuvwx hook https://discord.com/api/web' + 'hooks/123456789012345678/abcdefghijklmnopqrstuvwxyz0123456789 mine=hunter2', ['hunter2'], { home: '/home/alice', user: 'alice' });
     for (const bad of ['AIza', '192.168.1.20', '2001:db8::1', 'alice', 'sk-abc', 'webhooks/1234', 'hunter2', 'MTAxMjM0']) assert.ok(!red.includes(bad), bad + ' in ' + red);
@@ -2494,16 +2494,16 @@ describe('v0.8: one-command release builder', () => {
   test('builds a reproducible zip with SHA256SUMS.txt and never includes config.json, data/, .env, backups or logs', () => {
     const out = mkTmp();
     const r = buildRelease({ root: ROOT, outDir: out });
-    assert.equal(r.ok, true); assert.equal(r.version, '0.9.3'); assert.equal(path.basename(r.zip), 'Simple-AI-Bridge-v0.9.3.zip');
+    assert.equal(r.ok, true); assert.equal(r.version, '0.9.4'); assert.equal(path.basename(r.zip), 'Simple-AI-Bridge-v0.9.4.zip');
     const buf = fs.readFileSync(r.zip); const entries = readZip(buf); assert.equal(entries.length, r.files);
     const names = entries.map((e) => e.name);
-    for (const n of names) { assert.ok(n.startsWith('Simple-AI-Bridge-v0.9.3/'), n); const rel = n.slice('Simple-AI-Bridge-v0.9.3/'.length); assert.ok(rel === 'SHA256SUMS.txt' || !isExcluded(rel), 'excluded file in zip: ' + rel); assert.ok(!/\.\.|^\//.test(rel)); }
-    for (const must of ['server.mjs', 'package.json', 'README.md', 'llms.txt', 'config.example.json', 'public/index.html', 'public/remote.html', 'scripts/build-release.mjs', 'test.mjs', 'packs/coop-floor-is-lava.json', 'src/addon-packs.mjs', 'Start-SimpleAIBridge.bat', 'start-simple-ai-bridge.sh', 'SHA256SUMS.txt']) assert.ok(names.includes('Simple-AI-Bridge-v0.9.3/' + must), must);
+    for (const n of names) { assert.ok(n.startsWith('Simple-AI-Bridge-v0.9.4/'), n); const rel = n.slice('Simple-AI-Bridge-v0.9.4/'.length); assert.ok(rel === 'SHA256SUMS.txt' || !isExcluded(rel), 'excluded file in zip: ' + rel); assert.ok(!/\.\.|^\//.test(rel)); }
+    for (const must of ['server.mjs', 'package.json', 'README.md', 'llms.txt', 'config.example.json', 'public/index.html', 'public/remote.html', 'scripts/build-release.mjs', 'test.mjs', 'packs/coop-floor-is-lava.json', 'src/addon-packs.mjs', 'Start-SimpleAIBridge.bat', 'start-simple-ai-bridge.sh', 'SHA256SUMS.txt']) assert.ok(names.includes('Simple-AI-Bridge-v0.9.4/' + must), must);
     for (const never of ['config.json', 'data/', '.env', 'node_modules/', '.git/', 'dist-release/']) assert.ok(!names.some((n) => n.slice(24).startsWith(never)), never);
     const sh = entries.find((e) => e.name.endsWith('start-simple-ai-bridge.sh')); assert.equal(sh.mode & 0o111, 0o111);
     const sums = entries.find((e) => e.name.endsWith('/SHA256SUMS.txt')).data.toString('utf8').trim().split('\n');
     assert.equal(sums.length, r.files - 1);
-    for (const line of sums) { const [h, f] = line.split('  '); const e = entries.find((x) => x.name === 'Simple-AI-Bridge-v0.9.3/' + f); assert.ok(e, f); assert.equal(crypto.createHash('sha256').update(e.data).digest('hex'), h, f); }
+    for (const line of sums) { const [h, f] = line.split('  '); const e = entries.find((x) => x.name === 'Simple-AI-Bridge-v0.9.4/' + f); assert.ok(e, f); assert.equal(crypto.createHash('sha256').update(e.data).digest('hex'), h, f); }
     const outer = fs.readFileSync(r.sums, 'utf8'); assert.equal(outer.trim(), crypto.createHash('sha256').update(buf).digest('hex') + '  ' + path.basename(r.zip));
     const r2 = buildRelease({ root: ROOT, outDir: mkTmp() }); assert.equal(r2.sha256, r.sha256, 'same files give the same zip');
     const unzip = spawnSync('unzip', ['-tq', r.zip], { encoding: 'utf8' }); if (!unzip.error) assert.equal(unzip.status, 0, unzip.stdout + unzip.stderr);
@@ -2530,8 +2530,8 @@ describe('v0.8: one-command release builder', () => {
 describe('v0.8: version, docs, audit headers and calm launchers', () => {
   const rd = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   test('version 0.8.3 everywhere', () => {
-    assert.equal(JSON.parse(rd('package.json')).version, '0.9.3'); assert.match(rd('server.mjs'), /const VERSION = '0\.9\.3'/);
-    assert.match(rd('llms.txt'), /Version 0\.9\.3\./); assert.match(rd('README.md'), /New in v0\.8/);
+    assert.equal(JSON.parse(rd('package.json')).version, '0.9.4'); assert.match(rd('server.mjs'), /const VERSION = '0\.9\.4'/);
+    assert.match(rd('llms.txt'), /Version 0\.9\.4\./); assert.match(rd('README.md'), /New in v0\.8/);
     assert.match(JSON.parse(rd('package.json')).scripts.release, /scripts\/build-release\.mjs/);
   });
   test('llms.txt maps every v0.8 file, endpoint and config key', () => {
@@ -2686,7 +2686,7 @@ describe('v0.8.1: World Notebook, Connect My AI, MCP checks and hardening', () =
     assert.equal(c.toolCount, 57); assert.match(c.mcpUrl, /^http:\/\/localhost:\d+\/mcp$/);
     assert.match(c.claudeDesktop.mcpServers['simple-ai-bridge'].args[0], /mcp-stdio\.mjs$/); assert.equal(c.cursor.mcpServers['simple-ai-bridge'].url, c.mcpUrl);
     assert.equal((await t.mcp('tools/list', {})).result.tools.length, 57);
-    const r = await fetch(t.base + '/llms.txt'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/plain/); assert.match(await r.text(), /Version 0\.9\.3\./);
+    const r = await fetch(t.base + '/llms.txt'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/plain/); assert.match(await r.text(), /Version 0\.9\.4\./);
   });
   test('MCP rejects bad ids, params and arguments without crashing', async () => {
     const t = await boot(); const raw = async (b) => (await fetch(t.base + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })).json();
@@ -2765,7 +2765,7 @@ describe('v0.8.1 polish pass', () => {
     const ui = rd('public/index.html');
     assert.match(ui, /secHome \? 'Secrets Hidden' : 'Secrets Hidden \(Safe for OBS\)'/);
     for (const f of ['README.md', 'FAQ.md']) { assert.doesNotMatch(rd(f), /Starting Out|All good for now/, f); }
-    assert.match(rd('README.md'), /30-day free trial, then A\$5\/month or A\$80 lifetime; keys checked locally, never phones home/);
+    assert.match(rd('README.md'), /Nothing is for sale right now[\s\S]*Keys are checked locally and never phone home/);
     assert.match(rd('FAQ.md'), /30-day free trial, then A\$5\/month or A\$80 lifetime; keys checked locally, never phones home/);
     assert.doesNotMatch(rd('FAQ.md'), /\| 30-day trial \|/);
     assert.doesNotMatch(rd('HELP.md'), /Demo \(RCON unreachable\)|every 30 seconds/);
@@ -3203,7 +3203,7 @@ describe('v0.8.3: Round 2 QA regressions (N1-N16 + TTS)', () => {
     fs.mkdirSync(path.join(root, 'src', '.hidden'), { recursive: true }); fs.writeFileSync(path.join(root, 'src', '.hidden', 'x.mjs'), '// x');
     const r = buildRelease({ root, outDir: mkTmp() }); const names = zipNames(fs.readFileSync(r.zip));
     assert.ok(!names.some((n) => /my-notes|scratch\.md|\.hidden/.test(n)), 'stray files never ship');
-    for (const f of RELEASE_ROOT_FILES) assert.ok(names.includes('Simple-AI-Bridge-v0.9.3/' + f), f);
+    for (const f of RELEASE_ROOT_FILES) assert.ok(names.includes('Simple-AI-Bridge-v0.9.4/' + f), f);
     assert.equal(names.length, r.files);
     assert.equal(inRelease('my-notes/todo.txt'), false); assert.equal(inRelease('notes.txt'), false); assert.equal(inRelease('src/budget.mjs'), true); assert.equal(inRelease('src/../x'), false);
     fs.writeFileSync(path.join(root, 'src', 'budget.mjs'), '// built in ' + home + 'realperson/app'); assert.throws(() => buildRelease({ root, outDir: mkTmp() }), /home folder path/);
@@ -3555,7 +3555,7 @@ describe('v0.9.0: Paper 1.21.6 RCON, signs, blueprints, NPCs, gate, arenas', () 
     const s = await t.get('/api/status'); assert.equal(s.status, 200);
     const b = await t.post('/api/blueprint', { blueprint: 'cottage', style: 'oak', size: 'small', x: 0, y: 64, z: 0 });
     assert.ok(b.status < 500, JSON.stringify(b.body));
-    const si = await t.get('/api/support-info'); assert.equal(si.status, 200); assert.match(JSON.stringify(si.body), /0\.9\.3/);
+    const si = await t.get('/api/support-info'); assert.equal(si.status, 200); assert.match(JSON.stringify(si.body), /0\.9\.4/);
     const nv = await t.get('/api/npcs'); assert.equal(nv.status, 200);
     const list = await t.mcp('tools/list', {}); const names = list.result.tools.map((x) => x.name);
     for (const n of ['build_blueprint', 'world_npcs', 'mini_arena']) assert.ok(names.includes(n), n);
@@ -4132,9 +4132,9 @@ describe('v0.9.1: live playtest cleanup (12 fixes)', () => {
     const { inRelease } = await import('./scripts/build-release.mjs'); assert.equal(inRelease('docs/AI-PARKOUR-SKILL.md'), true); assert.equal(inRelease('src/capture-the-wool.mjs'), true);
   });
 
-  test('version is current (0.9.3) and the v0.9.1 entry stays as a CHANGELOG entry above 0.9.0', () => {
-    assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, '0.9.3');
-    assert.match(fs.readFileSync(path.join(ROOT, 'server.mjs'), 'utf8'), /const VERSION = '0\.9\.3'/);
+  test('version is current (0.9.4) and the v0.9.1 entry stays as a CHANGELOG entry above 0.9.0', () => {
+    assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, '0.9.4');
+    assert.match(fs.readFileSync(path.join(ROOT, 'server.mjs'), 'utf8'), /const VERSION = '0\.9\.4'/);
     const cl = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8'); assert.ok(cl.indexOf('## [0.9.1] - 2026-12-13') > 0 && cl.indexOf('## [0.9.1]') < cl.indexOf('## [0.9.0]'));
     for (const f of ['src/capture-the-wool.mjs', 'src/blocks.mjs', 'src/npcs.mjs', 'src/world-memory.mjs', 'src/arenas.mjs', 'src/addon-packs.mjs']) assert.match(fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n').slice(0, 25).join('\n'), /v0\.9\.1/, f + ' header explains the v0.9.1 change');
   });
@@ -4347,12 +4347,12 @@ describe('v0.9.2: release-ready packs (backend referees) + $0 Local Learning', (
     assert.deepEqual(externalCalls, []);
   });
 
-  test('version 0.9.3 everywhere, CHANGELOG entry, headers, docs and the release allowlist', async () => {
-    assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, '0.9.3');
-    assert.match(fs.readFileSync(path.join(ROOT, 'server.mjs'), 'utf8'), /const VERSION = '0\.9\.3'/);
+  test('version 0.9.4 everywhere, CHANGELOG entry, headers, docs and the release allowlist', async () => {
+    assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, '0.9.4');
+    assert.match(fs.readFileSync(path.join(ROOT, 'server.mjs'), 'utf8'), /const VERSION = '0\.9\.4'/);
     const cl = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8'); assert.ok(cl.indexOf('## [0.9.2] - 2026-12-13') > 0 && cl.indexOf('## [0.9.2]') < cl.indexOf('## [0.9.1]'));
     for (const f of ['src/referees.mjs', 'src/local-learning.mjs', 'src/arenas.mjs', 'src/tts-packs.mjs', 'src/addon-packs.mjs', 'src/capture-the-wool.mjs']) assert.match(fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n').slice(0, 30).join('\n'), /v0\.9\.2/, f);
-    const l = fs.readFileSync(path.join(ROOT, 'llms.txt'), 'utf8'); for (const s of ['Version 0.9.3', '(src/referees.mjs)', '(src/local-learning.mjs)', 'remember_lesson', 'get_lessons', '/api/lessons/export', '/api/lessons/import']) assert.ok(l.includes(s), s);
+    const l = fs.readFileSync(path.join(ROOT, 'llms.txt'), 'utf8'); for (const s of ['Version 0.9.4', '(src/referees.mjs)', '(src/local-learning.mjs)', 'remember_lesson', 'get_lessons', '/api/lessons/export', '/api/lessons/import']) assert.ok(l.includes(s), s);
     assert.match(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'), /## New in v0\.9\.2/);
     const { inRelease } = await import('./scripts/build-release.mjs'); assert.equal(inRelease('src/referees.mjs'), true); assert.equal(inRelease('src/local-learning.mjs'), true); assert.equal(inRelease('data/lessons.json'), false);
   });
@@ -4385,7 +4385,7 @@ describe('v0.9.3: live playtest polish + verified agent script + GitHub essentia
   test('GET /api/ai-prompt agent script is accurate and cites real v0.9.3 routes', async () => {
     const t = await boot();
     const p = (await t.get('/api/ai-prompt')).body.prompt;
-    for (const s of ['Simple AI Bridge 0.9.3', 'llms.txt', 'mcp-stdio.mjs', 'world_brief', 'GET /api/lessons', 'remember_lesson', 'GET /api/arena/parkour', 'GET /api/referee', 'POST /api/treasure/hint']) {
+    for (const s of ['Simple AI Bridge 0.9.4', 'llms.txt', 'mcp-stdio.mjs', 'world_brief', 'GET /api/lessons', 'remember_lesson', 'GET /api/arena/parkour', 'GET /api/referee', 'POST /api/treasure/hint']) {
       assert.ok(p.includes(s), 'ai-prompt missing: ' + s);
     }
   });

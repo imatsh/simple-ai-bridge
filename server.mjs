@@ -37,7 +37,7 @@ import { Referees } from './src/referees.mjs';
 import { LocalLessons, LESSON_TOPICS, LESSON_OUTCOMES, MAX_LESSON_CHARS, MAX_LEARNED_BY_CHARS } from './src/local-learning.mjs';
 import { safeSupportInfo } from './src/support-info.mjs';
 
-export const VERSION = '0.9.3';
+export const VERSION = '0.9.4';
 /** Constant-time compare of two secrets (hashes first, so different lengths don't leak timing). */
 function secretMatches(given, expected) {
   if (typeof given !== 'string' || typeof expected !== 'string' || !given || !expected) return false;

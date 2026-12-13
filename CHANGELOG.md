@@ -4,7 +4,14 @@ All notable changes to **Simple AI Bridge** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> This history covers Simple AI Bridge from its origin as a private family project (2026-12-09) through v0.9.3 (2026-12-13). Entries from v0.7.0 onwards were verified from saved release snapshots; earlier entries (origin through v0.6.0) were compiled from project milestone records.
+> This history covers Simple AI Bridge from its origin as a private family project (2026-12-09) through v0.9.4 (2026-12-13). Entries from v0.7.0 onwards were verified from saved release snapshots; earlier entries (origin through v0.6.0) were compiled from project milestone records.
+
+## [0.9.4] - 2026-12-13
+
+### Security & Polish
+- **Companion HTTP hardening (`companion/squad.cjs`):** rejects cross-origin browser requests (`Origin`), validates loopback `Host` and remote address, requires `Content-Type: application/json` on `POST`s, blocks leading `/` commands on `/say`, and adds optional `SQUAD_TOKEN`.
+- **Windows launcher (`Start-SimpleAIBridge.bat`):** adds fallback checks for `%ProgramFiles%\nodejs\node.exe` and `%LOCALAPPDATA%\Programs\nodejs\node.exe`, fixes missing `goto :eof` in `:hint`, and is now live-verified end-to-end on Windows 11 with Node 20.
+- **Verify Files & docs:** removed the outer release-zip `SHA256SUMS.txt` from the git repo root so **Verify Files** behaves cleanly on source checkouts (while release ZIPs still pack the full per-file `SHA256SUMS.txt` inside), and aligned all `README.md` status and free-preview notes.
 
 ## [0.9.3] - 2026-12-13
 

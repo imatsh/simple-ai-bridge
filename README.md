@@ -221,7 +221,7 @@ After an independent blind stress test of v0.8.1, every finding is fixed and has
   - a big **Stop & Close Completely** button: turns the bridge off and the launcher window closes by itself.
   - **Copy Safe Debug Report** (keys, tokens, passwords, IP addresses and your user name are removed, so it's safe for a bug report) and **Ask Your Own AI If This Is Safe** (a ready-made question for Grok, ChatGPT or Claude).
   - **Calm launcher windows**: a friendly title (*Simple AI Bridge — Safe & Local*), a clean screen and three plain-English lines. Plain text launchers only: no hidden `.vbs` or `.exe` wrappers.
-- **1-command release builder**: `node scripts/build-release.mjs` makes a clean `Simple-AI-Bridge-v0.9.3.zip` (test suite included) plus `SHA256SUMS.txt` in `dist-release/`, leaving out `config.json`, `data/`, `.env`, backups, logs, `node_modules` and `.git`, and refusing to build if anything looks like a real key.
+- **1-command release builder**: `node scripts/build-release.mjs` makes a clean `Simple-AI-Bridge-v0.9.4.zip` (test suite included) plus `SHA256SUMS.txt` in `dist-release/`, leaving out `config.json`, `data/`, `.env`, backups, logs, `node_modules` and `.git`, and refusing to build if anything looks like a real key.
 - **Mobile-friendly dashboard**: bigger buttons and one-column cards on small screens.
 
 ## New in v0.7 ("Big-Streamer Out-of-the-Box")
@@ -280,7 +280,7 @@ After an independent blind stress test of v0.8.1, every finding is fixed and has
 | Mega Collab SMP + Lag Shield | Real commands through RCON with strict name checks. Tested on the demo world and with ten simulated streamer chats, **not yet on a live 20-streamer server**. |
 | Discord Auto-Whitelist | Real `whitelist` / Floodgate `fwhitelist` commands. Tested with a mocked Discord Gateway, **not yet against a live Discord server**. |
 | Check My Server | Real file edits with a backup first. Tested on temporary server folders. |
-| Launchers | The Linux launcher and its Node-missing message are tested. The Windows `.bat` and Mac `.command` are written to the same recipe but **not yet run on real Windows or macOS**. |
+| Launchers | The Linux launcher and its Node-missing message are tested, and the Windows `.bat` launcher is live-tested on Windows 11 with Node 20 (start, auto-open browser, and clean shutdown). The Mac `.command` is written to the same recipe but **not yet run on real macOS**. |
 
 ## Supported Minecraft editions
 - **Java Edition** servers (vanilla, Paper, Spigot, Fabric, Forge...) with RCON enabled.
@@ -306,9 +306,9 @@ More in **SETUP.md** (real server, AI keys, OBS, relay), **FAQ.md** and **HELP.m
 | Edition | Price | What's included |
 | :--- | :--- | :--- |
 | **Free (Home & Mates)** | **$0 forever** | Bring your own key (or none), Java + Bedrock via Geyser, 12 Free Add-On Packs (7 co-op mini-games + 5 AI buddy personalities), Phone / Tablet Remote, every safety feature, Family Flat + Fort Battle starter worlds, 13 Zero-Credit triggers, Family & Budget modes, spend cap + Eco-Mode, kid-safe PG toggle, Collab Guest Pass, up to 2 bots |
-| **Streamer Pro** | **30-day free trial**, then **A$5/month (manual top-up — never auto-charges your card if you have the spare change)** or **A$80 lifetime** | Everything in Free + Streamer Live deck, stream hooks and donations, OBS overlay and highlight markers, Chat-Builds-It, Dungeon Master, personas, challenge packs, Cross-Stream Sabotage, Cameraman, Build-Battle Judge, Mega Collab SMP with Lag Shield, Discord bot + Auto-Whitelist. **A$80 lifetime** also includes **permanent private Discord room access** and **early access to new worlds/creations before other players** |
+| **Streamer Pro** *(planned future tier — nothing is for sale yet)* | **Free during open-source preview** *(planned later: 30-day free trial, then optional A$5/month manual top-up or A$80 lifetime — never auto-charges)* | Everything in Free + Streamer Live deck, stream hooks and donations, OBS overlay and highlight markers, Chat-Builds-It, Dungeon Master, personas, challenge packs, Cross-Stream Sabotage, Cameraman, Build-Battle Judge, Mega Collab SMP with Lag Shield, Discord bot + Auto-Whitelist. **A$80 lifetime** also includes **permanent private Discord room access** and **early access to new worlds/creations before other players** |
 
-Streamer Pro: 30-day free trial, then A$5/month or A$80 lifetime; keys checked locally, never phones home. A$5/month is a manual top-up (never auto-charges your card if you have the spare change), and A$80 lifetime includes permanent private Discord room access and early access to new worlds/creations before other players.
+**Nothing is for sale right now** — this is a 100% free open-source preview while we gather player feedback. Planned future Streamer Pro supporter tier (later): 30-day free trial, then optional A$5/month manual top-up (never auto-charges) or A$80 lifetime (with private Discord room + early access to new worlds). Keys are checked locally and never phone home.
 
 ## What's Live vs Coming Soon
 
