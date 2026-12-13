@@ -37,7 +37,7 @@ Each pack snapshots the land first, so **Undo last build** puts it back exactly.
 
 ## How does Streamer Pro work?
 - **Free Home & Mates**: free forever, bring your own key, up to 2 bots.
-- **Streamer Pro**: 30-day free trial, then A$5/month (manual top-up — never auto-charges your card if you have the spare change) or A$80 lifetime with permanent private Discord room access and early access to new worlds/creations before other players; keys checked locally, never phones home.
+- **Streamer Pro**: 30-day free trial, then A$5/month or A$80 lifetime; keys checked locally, never phones home. A$5/month is a manual top-up (never auto-charges your card if you have the spare change), and A$80 lifetime includes permanent private Discord room access and early access to new worlds/creations before other players.
 
 ## Free vs Pro?
 | | Free (Home & Mates) | Streamer Pro |

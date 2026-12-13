@@ -300,7 +300,7 @@ More in **SETUP.md** (real server, AI keys, OBS, relay), **FAQ.md** and **HELP.m
 | **Free (Home & Mates)** | **$0 forever** | Bring your own key (or none), Java + Bedrock via Geyser, 12 Free Add-On Packs (7 co-op mini-games + 5 AI buddy personalities), Phone / Tablet Remote, every safety feature, Family Flat + Fort Battle starter worlds, 13 Zero-Credit triggers, Family & Budget modes, spend cap + Eco-Mode, kid-safe PG toggle, Collab Guest Pass, up to 2 bots |
 | **Streamer Pro** | **30-day free trial**, then **A$5/month (manual top-up — never auto-charges your card if you have the spare change)** or **A$80 lifetime** | Everything in Free + Streamer Live deck, stream hooks and donations, OBS overlay and highlight markers, Chat-Builds-It, Dungeon Master, personas, challenge packs, Cross-Stream Sabotage, Cameraman, Build-Battle Judge, Mega Collab SMP with Lag Shield, Discord bot + Auto-Whitelist. **A$80 lifetime** also includes **permanent private Discord room access** and **early access to new worlds/creations before other players** |
 
-Streamer Pro: 30-day free trial, then A$5/month (manual top-up — never auto-charges your card if you have the spare change) or A$80 lifetime with permanent private Discord room access and early access to new worlds/creations before other players; keys checked locally, never phones home.
+Streamer Pro: 30-day free trial, then A$5/month or A$80 lifetime; keys checked locally, never phones home. A$5/month is a manual top-up (never auto-charges your card if you have the spare change), and A$80 lifetime includes permanent private Discord room access and early access to new worlds/creations before other players.
 
 ## What's Live vs Coming Soon
 
