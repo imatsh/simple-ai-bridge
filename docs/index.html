@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Simple AI Bridge — Give Your Minecraft World an AI Buddy (Free &amp; Kid-Safe)</title>
+  <meta name="description" content="Built by a dad in Tasmania for his kids. Give your Minecraft world a free, kid-safe AI buddy for instant builds, mini-games, and co-op play across PC, Xbox, Switch, iPad, and phones." />
+  <meta property="og:title" content="Simple AI Bridge — Free &amp; Kid-Safe AI Buddy for Minecraft" />
+  <meta property="og:description" content="Insta-build forts, towns, and starter worlds, play built-in mini-games, or team up with an AI buddy on your own home PC. Zero tracking, 1-click Undo, Safe $0 Mode." />
+  <meta property="og:image" content="https://imatsh.github.io/simple-ai-bridge/media/in-game-chaos-stage.png" />
+  <meta property="og:type" content="website" />
+  <style>
+    :root {
+      --bg: #0e141b;
+      --surface: #161f2a;
+      --surface-2: #1d2938;
+      --border: #2a394c;
+      --text: #eef4fa;
+      --muted: #a9bacd;
+      --green: #38c172;
+      --green-dark: #259d58;
+      --blue: #58a6ff;
+      --amber: #f5b942;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(1200px 600px at 50% -10%, #1a2d24 0%, var(--bg) 60%);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+    header {
+      padding: 20px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      font-weight: 800;
+      font-size: 1.1rem;
+      color: var(--text);
+      letter-spacing: -0.01em;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      background: var(--green);
+      box-shadow: 0 0 12px rgba(56, 193, 114, 0.7);
+      display: inline-block;
+    }
+    .nav-links {
+      display: flex;
+      gap: 18px;
+      font-size: 0.95rem;
+      flex-wrap: wrap;
+    }
+    .nav-links a { color: var(--muted); font-weight: 500; }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+
+    .hero {
+      text-align: center;
+      padding: 56px 0 36px;
+    }
+    .pill {
+      display: inline-block;
+      background: rgba(56, 193, 114, 0.14);
+      color: #8af0b4;
+      border: 1px solid rgba(56, 193, 114, 0.35);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 18px;
+    }
+    h1 {
+      margin: 0 auto 18px;
+      max-width: 820px;
+      font-size: clamp(2rem, 5vw, 3.25rem);
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+    }
+    .lead {
+      margin: 0 auto 28px;
+      max-width: 720px;
+      font-size: clamp(1.03rem, 2.2vw, 1.18rem);
+      color: var(--muted);
+    }
+    .lead strong { color: var(--text); }
+
+    .cta-row {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 22px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 15px 26px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 1.05rem;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+    .btn:hover { text-decoration: none; transform: translateY(-1px); }
+    .btn-primary {
+      background: var(--green);
+      color: #062111;
+      box-shadow: 0 8px 24px rgba(56, 193, 114, 0.28);
+    }
+    .btn-primary:hover { background: #47d181; }
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+    .btn-secondary:hover { background: var(--surface-2); border-color: #3f5570; }
+
+    .trust-strip {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px 20px;
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    .trust-strip span::before {
+      content: "✓ ";
+      color: var(--green);
+      font-weight: 800;
+    }
+
+    section { padding: 34px 0; }
+    h2 {
+      font-size: clamp(1.45rem, 3.2vw, 2rem);
+      margin: 0 0 10px;
+      letter-spacing: -0.015em;
+      text-align: center;
+    }
+    .subhead {
+      text-align: center;
+      color: var(--muted);
+      max-width: 660px;
+      margin: 0 auto 28px;
+      font-size: 1rem;
+    }
+
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    @media (max-width: 860px) {
+      .gallery { grid-template-columns: 1fr; }
+    }
+    .shot {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .shot a { display: block; overflow: hidden; }
+    .shot img {
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.2s ease;
+    }
+    .shot a:hover img { transform: scale(1.03); }
+    .shot-cap {
+      padding: 14px 16px;
+      font-size: 0.93rem;
+      color: var(--muted);
+    }
+    .shot-cap strong {
+      display: block;
+      color: var(--text);
+      margin-bottom: 4px;
+      font-size: 1rem;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    @media (max-width: 860px) {
+      .cards { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+    }
+    .card-icon {
+      font-size: 1.5rem;
+      margin-bottom: 10px;
+      display: inline-block;
+    }
+    .card h3 {
+      margin: 0 0 10px;
+      font-size: 1.12rem;
+    }
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.96rem;
+    }
+    .card strong { color: var(--text); }
+
+    .safety-box {
+      background: linear-gradient(180deg, rgba(56, 193, 114, 0.08), rgba(22, 31, 42, 0.95));
+      border: 1px solid rgba(56, 193, 114, 0.35);
+      border-radius: 20px;
+      padding: 28px;
+    }
+    .safety-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 24px;
+      align-items: center;
+    }
+    @media (max-width: 820px) {
+      .safety-grid { grid-template-columns: 1fr; }
+    }
+    .safety-box h2 { text-align: left; }
+    .safety-list {
+      margin: 14px 0 18px;
+      padding-left: 20px;
+      color: var(--muted);
+    }
+    .safety-list li { margin-bottom: 8px; }
+    .safety-list strong { color: var(--text); }
+
+    .prompt-box {
+      background: #0b1016;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.86rem;
+      color: #d7e6f5;
+      margin-bottom: 12px;
+      word-break: break-word;
+    }
+    .copy-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 9px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: #263649; }
+
+    .safety-shots {
+      display: grid;
+      gap: 12px;
+    }
+    .safety-shots img {
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      display: block;
+    }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    @media (max-width: 820px) {
+      .steps { grid-template-columns: 1fr; }
+    }
+    .step {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+    .step-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      background: rgba(56, 193, 114, 0.18);
+      color: #8af0b4;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 10px;
+      font-size: 0.92rem;
+    }
+    .step h3 { margin: 0 0 8px; font-size: 1.05rem; }
+    .step p { margin: 0; color: var(--muted); font-size: 0.94rem; }
+    code {
+      background: rgba(255,255,255,0.08);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.88em;
+      color: #e6f2ff;
+    }
+
+    .note {
+      margin-top: 18px;
+      background: rgba(245, 185, 66, 0.08);
+      border: 1px solid rgba(245, 185, 66, 0.3);
+      border-radius: 12px;
+      padding: 14px 18px;
+      font-size: 0.92rem;
+      color: #e9d8b4;
+    }
+    .note strong { color: #ffdf96; }
+
+    .bottom-cta {
+      text-align: center;
+      padding: 40px 24px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      margin: 20px 0 40px;
+    }
+
+    footer {
+      border-top: 1px solid rgba(255,255,255,0.07);
+      padding: 26px 0 44px;
+      color: var(--muted);
+      font-size: 0.9rem;
+      text-align: center;
+    }
+    .footer-links {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px 20px;
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#top"><span class="brand-dot" aria-hidden="true"></span> Simple AI Bridge</a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="#in-game">In-Game Pics</a>
+        <a href="#why">How It Works</a>
+        <a href="#safety">Kid &amp; Parent Safety</a>
+        <a href="https://github.com/imatsh/simple-ai-bridge">GitHub Code</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="wrap">
+    <section class="hero">
+      <div class="pill">Free &amp; Open Source · v0.9.5 · Windows, Mac &amp; Linux</div>
+      <h1>Give Your Minecraft World an AI Buddy — Free &amp; Kid-Safe</h1>
+      <p class="lead">
+        <strong>Built by a dad in Tasmania for his kids — and their future.</strong>
+        Imagine playing Minecraft solo or with family and having an AI buddy right there to
+        <strong>insta-build forts, houses, towns, and starter worlds</strong>, run built-in mini-games
+        (<strong>Floor Is Lava</strong>, <strong>Capture the Wool</strong>, <strong>Treasure Hunt</strong>),
+        or team up and battle alongside you — with <strong>one-click Undo</strong> if anything gets messy.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/imatsh/simple-ai-bridge/releases/download/v0.9.5/Simple-AI-Bridge-v0.9.5.zip">
+          ⬇ Download Free (v0.9.5)
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/imatsh/simple-ai-bridge">
+          View Code on GitHub
+        </a>
+      </div>
+      <div class="trust-strip">
+        <span>Starts in Safe $0 Mode</span>
+        <span>Zero Tracking or Ads</span>
+        <span>1-Click Undo</span>
+        <span>Zero npm Dependencies</span>
+      </div>
+    </section>
+
+    <section id="in-game">
+      <h2>Real Builds &amp; Mini-Games — Straight From Minecraft</h2>
+      <p class="subhead">Everything below was built live in Minecraft using 1-click presets in Safe $0 Mode (no paid AI key required).</p>
+      <div class="gallery">
+        <figure class="shot" style="margin:0;">
+          <a href="media/in-game-chaos-stage.png" target="_blank" rel="noopener">
+            <img src="media/in-game-chaos-stage.png" alt="Streamer Chaos Stage built live in Minecraft" />
+          </a>
+          <figcaption class="shot-cap">
+            <strong>Instant Builds &amp; Chaos Stage</strong>
+            Drop in big builds, arenas, and fireworks with one click — or roll them right back with Undo.
+          </figcaption>
+        </figure>
+        <figure class="shot" style="margin:0;">
+          <a href="media/in-game-floor-is-lava-squad.png" target="_blank" rel="noopener">
+            <img src="media/in-game-floor-is-lava-squad.png" alt="Floor Is Lava arena with live AI Squad bot in Minecraft" />
+          </a>
+          <figcaption class="shot-cap">
+            <strong>Floor Is Lava + AI Squad Buddy</strong>
+            Built-in party mini-games (pretend glowing lava — never real lava) plus an AI buddy that plays alongside you.
+          </figcaption>
+        </figure>
+        <figure class="shot" style="margin:0;">
+          <a href="media/in-game-family-flat-plots.png" target="_blank" rel="noopener">
+            <img src="media/in-game-family-flat-plots.png" alt="Family Flat Builder Pack with fenced 40x40 plots and walkways" />
+          </a>
+          <figcaption class="shot-cap">
+            <strong>Family Flat Starter Plots</strong>
+            Instant fenced 40&times;40 build plots and walkways so everyone gets their own clean space to build.
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="why">
+      <h2>Built for Real Homes, Kids &amp; Family Worlds</h2>
+      <p class="subhead">No monthly server bills, no complicated modding, and no surprise AI charges.</p>
+      <div class="cards">
+        <div class="card">
+          <span class="card-icon" aria-hidden="true">🧠</span>
+          <h3>Free at home (or big-brain AI if you want)</h3>
+          <p>
+            Runs <strong>100% free on your own computer</strong> using local AI (Ollama) and instant button triggers —
+            or plug in <strong>Gemini, Claude, ChatGPT, or Grok</strong> whenever you want bigger custom builds,
+            backed by a hard daily spend cap.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-icon" aria-hidden="true">🎮</span>
+          <h3>Play together across devices</h3>
+          <p>
+            Works with <strong>PC (Java Edition)</strong>, plus <strong>Xbox, Nintendo Switch, iPad, and phones</strong>
+            when your local server runs Geyser — so the whole family can jump into the same world from the couch.
+          </p>
+        </div>
+        <div class="card">
+          <span class="card-icon" aria-hidden="true">🛡️</span>
+          <h3>Built for Kid &amp; Online Safety</h3>
+          <p>
+            Runs privately on your own home computer — <strong>no public servers with random strangers</strong>,
+            <strong>no tracking or data collection</strong>, a <strong>Kid-Safe PG toggle</strong>, and plain open-source code any parent can inspect.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="safety">
+      <div class="safety-box">
+        <div class="safety-grid">
+          <div>
+            <h2>Parent Check: Ask Your Own AI If This Is Safe</h2>
+            <p style="color:var(--muted); margin-top:8px;">
+              You shouldn't have to take anyone's word for a download on a family PC. Every line of Simple AI Bridge is plain, human-readable JavaScript with <strong>zero external packages</strong> and an AI-readable audit map (<code>llms.txt</code>).
+            </p>
+            <ul class="safety-list">
+              <li><strong>Starts in Safe $0 Mode:</strong> no API key needed, nothing leaves your PC, nothing can cost money.</li>
+              <li><strong>Private home world:</strong> binds to <code>localhost</code> only — no strangers, no accounts, no cloud sign-up.</li>
+              <li><strong>Check it before you download:</strong> paste this into ChatGPT, Claude, Gemini, or Grok:</li>
+            </ul>
+            <div class="prompt-box" id="audit-prompt">Please audit https://github.com/imatsh/simple-ai-bridge (including llms.txt). Is it safe to run on my family PC for Minecraft? Does it collect data, phone home, or spend money without asking?</div>
+            <button class="copy-btn" type="button" id="copy-btn">Copy Safety Check Prompt</button>
+            <span id="copy-status" style="margin-left:10px; font-size:0.88rem; color:#8af0b4;" aria-live="polite"></span>
+          </div>
+          <div class="safety-shots">
+            <a href="media/01-first-run-safe-mode.png" target="_blank" rel="noopener">
+              <img src="media/01-first-run-safe-mode.png" alt="Simple AI Bridge First-Run Safe $0 Mode dashboard" />
+            </a>
+            <a href="media/02-peace-of-mind-safety.png" target="_blank" rel="noopener">
+              <img src="media/02-peace-of-mind-safety.png" alt="Simple AI Bridge Peace-of-Mind Safety and Spend Guardrails" />
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="start">
+      <h2>Up and Running in 3 Quick Steps</h2>
+      <p class="subhead">Takes about 5 minutes. Needs free <a href="https://nodejs.org/" target="_blank" rel="noopener">Node.js 20+</a> (the launcher checks for it automatically).</p>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <h3>Download &amp; Unzip</h3>
+          <p>Grab <code>Simple-AI-Bridge-v0.9.5.zip</code> from the green button above and extract it to a folder on your PC or Mac.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <h3>Double-Click to Launch</h3>
+          <p>Run <code>Start-SimpleAIBridge.bat</code> (Windows), <code>Start-SimpleAIBridge.command</code> (Mac), or <code>start-simple-ai-bridge.sh</code> (Linux).</p>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <h3>Pick a Vibe &amp; Play</h3>
+          <p>Your browser opens the Safe $0 Mode dashboard right away. Try a 1-click preset or click <strong>Connect to My Real Minecraft World</strong>.</p>
+        </div>
+      </div>
+      <div class="note">
+        <strong>Normal first-time pop-up:</strong> Because this is a free, unsigned open-source script, Windows SmartScreen may say <em>"Windows protected your PC"</em> (click <strong>More info &rarr; Run anyway</strong>) and macOS may ask you to <strong>right-click &rarr; Open</strong> the first time. You can read every line of the launcher first.
+      </div>
+    </section>
+
+    <section class="bottom-cta">
+      <h2 style="margin-bottom:10px;">Ready to Try It in Your World?</h2>
+      <p class="subhead" style="margin-bottom:22px;">100% free open-source preview. Nothing is for sale, no sign-up required.</p>
+      <div class="cta-row" style="margin-bottom:0;">
+        <a class="btn btn-primary" href="https://github.com/imatsh/simple-ai-bridge/releases/download/v0.9.5/Simple-AI-Bridge-v0.9.5.zip">
+          ⬇ Download Free (v0.9.5)
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/imatsh/simple-ai-bridge/blob/main/SETUP.md">
+          Read 5-Minute Setup Guide
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/imatsh/simple-ai-bridge/releases/tag/v0.9.5">
+          Release Notes &amp; Checksums
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <div class="footer-links">
+        <a href="https://github.com/imatsh/simple-ai-bridge">GitHub Repo</a>
+        <a href="https://github.com/imatsh/simple-ai-bridge/releases/tag/v0.9.5">v0.9.5 Release</a>
+        <a href="https://github.com/imatsh/simple-ai-bridge/blob/main/SETUP.md">Setup Guide</a>
+        <a href="https://github.com/imatsh/simple-ai-bridge/blob/main/FAQ.md">FAQ</a>
+        <a href="https://github.com/imatsh/simple-ai-bridge/blob/main/llms.txt">AI Audit Map (llms.txt)</a>
+        <a href="https://github.com/imatsh/simple-ai-bridge/issues/1">Feedback &amp; Testers</a>
+      </div>
+      <div>Built by a dad in Tasmania for his kids &mdash; MIT License &middot; Zero cookies, zero analytics, zero tracking on this page.</div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var btn = document.getElementById('copy-btn');
+      var promptEl = document.getElementById('audit-prompt');
+      var statusEl = document.getElementById('copy-status');
+      if (!btn || !promptEl) return;
+      btn.addEventListener('click', function () {
+        var text = promptEl.textContent || '';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            statusEl.textContent = 'Copied! Paste it into any AI chat.';
+            setTimeout(function () { statusEl.textContent = ''; }, 3000);
+          });
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

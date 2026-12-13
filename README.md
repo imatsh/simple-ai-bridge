@@ -1,25 +1,22 @@
 # Simple AI Bridge
 
 [![Tests](https://github.com/imatsh/simple-ai-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/imatsh/simple-ai-bridge/actions/workflows/ci.yml)
-### Connect Any AI to Minecraft (Java, plus Xbox / Switch / iPad through Geyser)
 
-Turn **any AI** (Claude Desktop or Cursor via MCP, or Claude, ChatGPT, Gemini, Grok via API key, or a free local Ollama — web-only chat pages cannot talk directly to localhost without MCP or an API key) into a live Minecraft co-host, world-builder, battle buddy and stream chaos engine, **or run it with no AI at all**: a lot of the fun is free local commands.
+### Give Your Minecraft World an AI Buddy — Free & Kid-Safe
 
-Built by a dad in Tasmania for his kids — and their future. **Zero npm dependencies. Zero server bills. Five-minute setup.**
+**Built by a dad in Tasmania for his kids — and their future.** Imagine playing Minecraft solo or with family and having an AI buddy right there to **insta-build forts, houses, towns, and starter worlds**, run built-in mini-games (**Floor Is Lava**, **Capture the Wool**, **Treasure Hunt**), or team up and battle alongside you — with **one-click Undo** if anything gets messy.
 
-**Starts in Safe $0 Mode: no key, nothing sent to any AI service, nothing that can cost money.**
+- **Free at home (or big-brain AI if you want):** Runs 100% free on your own computer using local AI (Ollama) and instant button triggers — or plug in Gemini, Claude, ChatGPT, or Grok whenever you want bigger builds.
+- **Play together across devices:** Works on PC (Java), plus Xbox, Switch, iPad, and phones when connected via Geyser.
+- **Built for Kid & Online Safety:** Runs privately on your own home computer — **no public servers with random strangers**, **no tracking or data collection**, a **Kid-Safe PG toggle**, and open-source code so any parent can paste this link into ChatGPT, Claude, Gemini, or Grok and ask *"Is this safe?"* before downloading.
+
+> **👉 [Visit the Friendly Overview Page](https://imatsh.github.io/simple-ai-bridge/) · [⬇ Download Free (v0.9.5 ZIP)](https://github.com/imatsh/simple-ai-bridge/releases/download/v0.9.5/Simple-AI-Bridge-v0.9.5.zip) · [Release Notes & Checksums](https://github.com/imatsh/simple-ai-bridge/releases/tag/v0.9.5)**
+
+**Zero npm dependencies. Zero server bills. Five-minute setup. Starts in Safe $0 Mode: no key, nothing sent to any AI service, nothing that can cost money.**
 
 ---
 
-## Screenshots & Safety Tour
-
-![Simple AI Bridge Safety & Setup Tour](docs/media/safety-and-warnings.gif)
-
-| First-Run Setup (`Safe $0 Mode` Default) | Peace-of-Mind Safety & Spend Guardrails |
-| :---: | :---: |
-| ![First-Run Setup Screen](docs/media/01-first-run-safe-mode.png) | ![Peace-of-Mind Safety and Spend Controls](docs/media/02-peace-of-mind-safety.png) |
-
-### Built Live in Minecraft (1-Click Safe $0 Mode)
+## Built Live in Minecraft (1-Click Safe $0 Mode)
 
 ![Streamer Chaos Stage built live in Minecraft](docs/media/in-game-chaos-stage.png)
 
@@ -27,7 +24,22 @@ Built by a dad in Tasmania for his kids — and their future. **Zero npm depende
 | :---: | :---: |
 | ![Floor Is Lava Arena with live AI Squad bot](docs/media/in-game-floor-is-lava-squad.png) | ![Family Flat Builder Pack fenced 40x40 plots and walkways](docs/media/in-game-family-flat-plots.png) |
 
+### Safety & Setup Tour
+
+![Simple AI Bridge Safety & Setup Tour](docs/media/safety-and-warnings.gif)
+
+| First-Run Setup (`Safe $0 Mode` Default) | Peace-of-Mind Safety & Spend Guardrails |
+| :---: | :---: |
+| ![First-Run Setup Screen](docs/media/01-first-run-safe-mode.png) | ![Peace-of-Mind Safety and Spend Controls](docs/media/02-peace-of-mind-safety.png) |
+
 > **Normal OS warning on first double-click:** Because this is a free, unsigned open-source script, **Windows SmartScreen** may say *"Windows protected your PC"* (click **More info → Run anyway**) and **macOS** may ask you to **right-click `Start-SimpleAIBridge.command` → Open** the first time. You can inspect every line of the launcher first, or click **🤖 Ask Your Own AI If This Is Safe** inside the dashboard.
+
+<details>
+<summary><strong>Technical summary (for developers &amp; streamers)</strong></summary>
+
+Turn **any AI** (Claude Desktop or Cursor via MCP, or Claude, ChatGPT, Gemini, Grok via API key, or a free local Ollama — web-only chat pages cannot talk directly to localhost without MCP or an API key) into a live Minecraft co-host, world-builder, battle buddy and stream chaos engine, **or run it with no AI at all**: a lot of the fun is free local commands.
+
+</details>
 
 ## Your first 60 seconds
 
