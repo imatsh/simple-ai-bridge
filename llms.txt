@@ -1,0 +1,226 @@
+# Simple AI Bridge
+
+> Connect any AI (or none) to a Minecraft Java server, with Bedrock players joining through Geyser. Pure Node.js ES modules, zero npm dependencies, no telemetry. The web UI only listens on 127.0.0.1 by default. It starts in Safe $0 Mode: no key, nothing sent to any AI service.
+
+Version 0.9.3. Runtime: Node.js 20+ (22+ for the WebSocket features: Twitch chat, OBS, Discord bot). No install step, no build step.
+
+## New in v0.9.3
+Live Paper 1.21.6 playtest + GitHub release polish, each with tests in the "v0.9.3" suite of test.mjs.
+- src/arenas.mjs: Treasure Hunt surface-only chest placement (#findSurfaceSpot via vanilla /spreadplayers + 2 air blocks cleared above chest so chests never bury inside hills), 1.5 s live hot/cold hints with distance feedback, glowing end_rod sparkle pillar, 3-block 3D win radius, and Team Build-Off safeBuildTip.
+- Paper 1.21.6 RCON emoji safety (asciiJson with \uXXXX escapes) applied across arenas, referees, capture-the-wool, npcs, blueprints, pro-modes and triggers so Minecraft chat/titles never garble UTF-8 emoji.
+- src/referees.mjs: GET /api/referee now exposes Floor Is Lava islands[] + lavaFeetY and Team Build-Off pads + votePads (matching Parkour pads[]) so local and cloud AIs know exact safe coordinates without guessing.
+- server.mjs: GET /api/ai-prompt (the copy-paste Agent Script) updated with exact MCP tool count, mcp-stdio.mjs, world_brief, get_lessons / GET /api/lessons ($0 Local Learning), GET /api/arena/parkour, GET /api/referee and POST /api/treasure/hint.
+- [companion/squad.cjs](companion/squad.cjs) + [companion/README.md](companion/README.md): optional isolated Mineflayer in-world AI squad companion (True Free Roam, Follow Me, Bodyguard, Auto-Regroup, holdMs; loopback-only 127.0.0.1:3855). Core Simple AI Bridge stays 100% zero npm dependencies. Agent install rule: ALWAYS ask the player's OK before running npm install inside companion/ or enabling online-mode=false.
+- GitHub release essentials: MIT LICENSE and SECURITY.md added to repo root and scripts/build-release.mjs allowlist.
+
+## New in v0.9.2
+Public-release pack audit + $0 Local Learning, each with tests in the "v0.9.2" suite of test.mjs.
+- [src/referees.mjs](src/referees.mjs): backend referees (Referees class): Parkour Sprint Emerald Finish Pad winner + times + fireworks (onFinishPad), Floor Is Lava "touched the lava" checks after a 10 s grace (touchedLava, LAVA_GRACE_MS) with survivors, Team Build-Off vote count on the Red / Blue voting pads (own team's pad does not count), Zombie Wave Defense PG-Safe / Peaceful heads-up, keepInventory on (restored after), mobs cleared + time set day on Stop, victory fireworks. Timers are unref()'d.
+- [src/local-learning.mjs](src/local-learning.mjs): $0 Local Learning: ONE shared lesson notebook (data/lessons.json, max 50 x 160 chars, topics, worked / failed, learnedBy, de-duplicated, oldest pruned) for every connected AI companion; JSON / Markdown export and safe JSON import. Never calls any network or paid AI.
+- MCP tools: remember_lesson {text, topic, outcome, learnedBy} and get_lessons {topic, limit} (check before retrying a tricky game).
+- GET /api/lessons, POST /api/lessons {text, topic, outcome, learnedBy}, DELETE /api/lessons, GET /api/lessons/export?format=json|md (attachment download), POST /api/lessons/import {json}; GET /api/referee, POST /api/referee/votes.
+- src/arenas.mjs: Team Build-Off arena (buildOffArena, buildOffLayout, BUILD_THEMES, pickTheme), Zombie fort ring (zombieFort, fortLayout), Floor Is Lava islands 2 high, Treasure Hunt with rounds and per-player warmer / colder hints (endHunt). POST /api/arena also takes kind build_off | zombie_fort.
+- src/tts-packs.mjs: challenge pack "Floor Is Lava" renamed "Lava Bridge Dash" (id lava_bridge_dash, old id still works); voices "Builder Buddy" -> "Calm Coach", "Grumpy Boss" -> "Deadpan Boss" (ids unchanged).
+- packs/: Parkour Sprint gives no Jump Boost (vanilla jumps); Treasure Hunt steps match the chest game; Capture the Wool text is honest about snowballs (knockback only); Team Build-Off and Zombie Wave Defense describe their real arenas.
+
+## New in v0.9.1
+Live playtest cleanup on Paper 1.21.6: 12 fixes, each with a test in the "v0.9.1" suite of test.mjs.
+- src/rcon.mjs: /forceload (add, query, remove) waits up to SLOW_COMMAND_MS (20 s) like /fill and /clone (commandWaitMs()), so loading fresh chunks no longer times out.
+- public/index.html: the sticky header sits on its own layer above the page and stops being sticky in split-screen / short windows, so it never covers "Reset today's meter"; errors never show a bare "OK" (the HTTP status text).
+- src/addon-packs.mjs: every stop / finish / replace removes the mini-game scoreboards (MINIGAME_OBJECTIVES: sab_ctw, sab_lava, sab_parkour, plus a leftover sab_fortwars when no Fort Battle pack is live), hides the sidebar and clears titles; realPlayers() counts AI buddy avatars after the people (aiBuddiesPlay, default on), so 1 person + 1 AI buddy can start 2-player games; at least one person must be playing.
+- src/blueprints.mjs: real "neon" style (Neon Glow) and style aliases (styleId()); sitePrep(): the build area is cleared to air first (trees, leaves, grass) and a foundation skirt (SKIRT_DEPTH 4, "replace air" only) fills gaps under the floor on uneven ground. Bridges skip the skirt. Undo covers both.
+- src/npcs.mjs: Safe Ground. Each NPC spot is tested with surfaceProbeCmd() (solid ground + 2 free blocks, SURFACE_TRIES heights); if none passes it lands on top of the ground (positioned over motion_blocking_no_leaves). Never inside a hillside.
+- src/world-memory.mjs: replies are cleaned of colour codes first (plainReply()); parseSignSides() reads Paper 1.21.6 front_text.messages / back_text.messages (plain strings, {text:...} compounds, quoted keys, \uXXXX escapes); hotbar_peek returns slots[] with all 9 hotbar slots 0..8 (empty ones too), with a per-slot fallback.
+- src/blocks.mjs: BENIGN_RE / isFailedReply(): Minecraft's "Could not set the block" (already that block) is not an error, so a perfect Fort Wars build is ok: true.
+- server.mjs: normalizePlayerArgs() + PLAYER_KEYS: every MCP tool accepts player, near, owner, target or by for "which player".
+- src/capture-the-wool.mjs: a real Capture the Wool loop: Red / Blue wool pedestals, base spawnpoints, keepInventory on (your old setting comes back), friendly fire off, pickup announced + glowing carrier, +1 point and fireworks on returning home, final score.
+- src/arenas.mjs: parkourCourse(): a walkway and a 1-block starter step onto Pad #1 (no Jump Boost needed) and the exact pads[] (x, y, z, standY, gap) in every Parkour result. How an AI should run it: [docs/AI-PARKOUR-SKILL.md](docs/AI-PARKOUR-SKILL.md).
+- New local endpoints: GET /api/arena/parkour (the last course's pads), GET /api/ctw (Capture the Wool score). Still 55 MCP tools.
+
+## New in v0.9.0
+Lived-in worlds, real mini-game arenas and Paper 1.21.6 support. Every item has a test in the "v0.9.0" suites of test.mjs.
+- src/rcon.mjs: NO client TYPE.RESPONSE (0) end-marker packet any more (Paper 1.21.6 dropped the RCON link after command #1); one in-flight reconnect lock + max 1 silent retry; undo parks at AUTO_STAGING {x:10000,y:240,z:10000} when rcon.stagingOrigin is not set, and every undo /clone is wrapped in /forceload add -> /clone -> /forceload remove (chunks you force-loaded yourself are left alone); detectVersion() reads /version once per connection.
+- src/signs.mjs: formatSignMessages() is the ONE sign helper: 4 x 15 word-wrap, control characters and colour codes removed, PG filter, quotes/backslashes escaped; 1.21.5+ SNBT strings, or 1.20 JSON when an older server is detected.
+- src/blueprints.mjs: Free Offline Blueprint Library: 12 blueprints (cottage, cabin, castle, tower, treehouse, bridge, fountain, garden, statue, secret_base, market_stall, village_square) x 8 styles x 3 sizes through ONE shared Builder, PG-Safe allowlist, clamped sizes, auto-lighting, never TNT / lava / fire / lit campfires, safe fallback for broken AI JSON.
+- src/npcs.mjs: Lived-In Town Crew, Bring My Area to Life, Living World moments, Chaos & Rival squads (PG-Safe OFF + Parent PIN), Red-Team Guard Squad, Chest Guardian. Tags sab_npc / sab_chaos, caps 12 per press and 30 total, Clear = kill @e[tag=sab_npc,type=!player], no block-destroying mobs ever, chaos auto-cleared when PG-Safe goes back ON.
+- src/arenas.mjs: Parkour Sprint course, pretend-lava Floor Is Lava arena, Lucky Drop Chaos (execute at <player> positioned ^ ^ ^4), $0 Treasure Hunt with warmer/colder hints (AI Treasure Master riddles only when an AI is on), 6-rocket fireworks volley, wow() payoffs, Rescue Me and Sunny Day.
+- src/support-info.mjs: Copy Safe Support Info (keys, passwords, tokens, PINs and local IPs stripped; localhost kept).
+- src/stream-hooks.mjs: ONE No-Surprise Gate for Twitch / YouTube / TikTok / Discord: viewer chat commands OFF by default on all four (no Discord auto-opt-in), 1-line hint when one arrives while OFF, cooldowns everywhere, free chat commands DROPPED while paused, Emergency Stop disconnects Twitch chat and the Discord bot.
+- src/features.mjs: no "Welcome" spam after RCON blips (5-minute grace), host = picked / configured / first real player (no hard-coded name), Named Undo, lastBuild. src/peace-of-mind.mjs: redact() never strips "localhost".
+- Launchers add --experimental-websocket on Node 20 only (Node 22+ untouched). public/index.html: Voice ON/OFF on the main bar (on-device voices only), 3-way AI Brain cards, collapsing connection card, high-contrast buttons, plain-English Try It results, Demo-only cards hidden on a real server, chat-command toggle, Disconnect Twitch / Discord, host picker, NPC panel.
+- MCP tools added: build_blueprint, world_npcs, mini_arena (55 tools).
+
+## Local endpoints added in v0.9.0 (all on this computer)
+- GET /api/blueprints, POST /api/blueprint {blueprint, style, size, material, moveNpcsIn, request}
+- GET /api/npcs, POST /api/npcs {action: town_crew | bring_to_life | chaos | chest_guardian | clear | living_world | ambient}, POST /api/parent-pin {pin, oldPin}, POST /api/difficulty {level}
+- POST /api/arena {kind: parkour | floor_is_lava | lucky_drop | treasure_hunt}, POST /api/treasure/hint, POST /api/wow {kind}, POST /api/rescue, POST /api/sunny
+- POST /api/host {name}, POST /api/version-check, GET /api/support-info, POST /api/deck/chat-triggers {enabled}
+
+## New in v0.8.3
+Round 2 QA fixes (N1-N16 + TTS), each with a test in the "v0.8.3: Round 2 QA regressions" suite of test.mjs. scripts/build-release.mjs: no private-word list or hash fingerprints at all; leakCheck() uses generic SECRET_PATTERNS + PERSONAL_PATTERNS (home paths with non-example user names, phone numbers, street addresses, map coordinates, private IPs not in GENERIC_PRIVATE_IPS); inRelease() + RELEASE_ROOT_FILES / RELEASE_DIRS is an explicit zip allowlist. src/config-file.mjs read(): blank file = {} with a warning; [] / null / string / number = copied to config.json.bak, then {}; invalid JSON is never overwritten. src/config.mjs: MAX_CAP_USD (100), SAFE_DEFAULT_USD_PER_1K, SAFE_DEFAULT_TTS_USD_PER_1K_CHARS. src/budget.mjs: rates() (blank / $0 / broken cloud prices use the safe default; an ai.openai.model override bills at max(fast, smart)), MIN_PAID_TOKENS floor for paid estimates, reconcile() keeps the reservation on 0 / 0 usage, an epoch makes calls that finish after reset() / a new day add their cost (refund / uncharge after a reset do nothing), realSpendUsd tracks real paid spend, cap clamped to MAX_CAP_USD. server.mjs: configLocksZero for 0 / negative / blank / broken caps; POST /api/budget/simulate = 403 while the AI is cloud or realSpendUsd > 0. src/ai-client.mjs: imageType() + ALLOWED_IMAGE_TYPES (png, jpeg, webp, gif; others = ToolError 400 before any reservation or network call), MAX_PAID_REQUEST_CHARS, pill() never says "Connected" for an online address with no key (noKey), parseOllamaBase() returns null for zone IDs / credentials (403). src/stage23.mjs: Ollama detect answers ok: false when not found; enable answers 403 for blocked hosts. src/judge.mjs: real refusal reason in the note. src/features.mjs: PG-Safe = KIDS_SAFE_BLOCKS allowlist + isKidsSafeBlock() (PG_BLOCKED_BLOCKS always refused). src/tts-packs.mjs: ttsRate() never $0 for a cloud voice. setup.mjs: strictNumber() + $0-$100 for the cap and ports, [WARN] for blank / $0 prices and model overrides, [NOTE] that hand edits need a restart.
+
+## New in v0.8.2
+Spend-cap hardening after a blind QA stress test: src/budget.mjs validates every token count / USD amount (finite, >= 0; MAX_EST_TOKENS for caller estimates), floors spendUsd at 0 (never NaN/null/Infinity), ignores negative or broken provider usage (reconcile never drops below the pre-call spend), and paid calls reserve a worst case (src/ai-client.mjs: MAX_PROMPT_CHARS, IMAGE_WORST_TOKENS, MAX_PAID_IMAGE_B64). The daily cap lives only in config.json (effectiveCap(): a legacy data/settings.json cap can only lower it; "Use This Cap" writes config.json with 0600). PG-Safe blocklist grew (PG_BLOCKED_BLOCKS in src/features.mjs) and Minecraft formatting codes are stripped (stripMcCodes in src/config.mjs). strictNumber() replaces loose Number() coercion; tips use num() + MAX_TIP_USD in src/stream-hooks.mjs. Non-JSON HTTP 200 from an AI = failed call. /api/ai/ollama answers 403 for blocked hosts. loadConfig() warns on an empty/[]/null config.json. test.mjs now ships in the release zip.
+Runtime files are created on demand (not in the download): data/, highlights-chapters.txt, highlights.csv, highlights.edl, and request.json (only if you make it yourself for the Windows curl example).
+
+## File map
+
+- [server.mjs](server.mjs): local HTTP server (127.0.0.1 by default, host-name and cross-site guards), SSE, MCP endpoint and REST routes.
+- [setup.mjs](setup.mjs): setup wizard and `--check` health check. Writes config.json on this PC.
+- [test.mjs](test.mjs): the full automated test suite (there is no separate tests/ folder; it ships in the release zip so `npm test` works after unzipping). It blocks outside network, and includes generic secret / leak checks (no real names) and fuzzing.
+- [config.example.json](config.example.json): an example config with no secrets. Your real settings go in config.json (git-ignored).
+- [package.json](package.json): name, version and `npm test`. No dependencies.
+- [mcp-stdio.mjs](mcp-stdio.mjs): Connect My AI for stdio MCP apps (Claude Desktop). Pipes JSON-RPC lines from stdin to http://127.0.0.1:<port>/mcp and prints the answers. Talks only to this computer; no dependencies.
+- [.gitattributes](.gitattributes): line-ending rules (the .bat launcher keeps Windows CRLF).
+- [wait-for-bridge.mjs](wait-for-bridge.mjs): launcher helper. Uses the port from its argument, PORT, or config.json (default 3850). Polls http://127.0.0.1:<port>/api/status every 0.5 s (max 60 s), then opens your browser. Talks only to this computer.
+- [Start-SimpleAIBridge.bat](Start-SimpleAIBridge.bat), [Start-SimpleAIBridge.command](Start-SimpleAIBridge.command), [start-simple-ai-bridge.sh](start-simple-ai-bridge.sh): launchers for Windows, macOS and Linux. They check Node.js 20+, print the install command if needed (winget / brew / package manager / nvm), and install nothing themselves.
+- [scripts/build-release.mjs](scripts/build-release.mjs): 1-command release builder (pure Node zip writer + SHA256SUMS.txt) into dist-release/. Zips only the files on its release allowlist (RELEASE_ROOT_FILES + RELEASE_DIRS); never includes config.json, data/, .env, *.bak, logs, node_modules or .git, and stops if a file looks like it holds a real key or a personal detail (generic patterns only, no name lists). No network.
+- [packs/](packs/): the 12 built-in Free Add-On Packs as plain JSON (7 co-op mini-games coop-*.json, 5 AI buddy personalities persona-*.json). Data only, checked by src/addon-packs.mjs before use.
+- [llms.txt](llms.txt): this file.
+
+### src/
+- [src/config.mjs](src/config.mjs): defaults, config loading, text cleaning, small JSON file store.
+- [src/signs.mjs](src/signs.mjs): v0.9.0 shared sign text helper (formatSignMessages, 1.21.5+ SNBT or 1.20 JSON, server version parsing).
+- [src/blueprints.mjs](src/blueprints.mjs): v0.9.0 Free Offline Blueprint Library (12 blueprints x 8 styles x 3 sizes), allowlist checks, malformed-JSON fallback.
+- [src/npcs.mjs](src/npcs.mjs): v0.9.0 Lived-In & Chaos NPCs (sab_npc / sab_chaos tags, caps with a shared reservation, Parent PIN as PBKDF2-SHA256 with a 5-try / 60-second lockout, Living World moments).
+- [src/referees.mjs](src/referees.mjs): v0.9.2 mini-game backend referees (Parkour finish pad, Floor Is Lava touches, Build-Off votes, Zombie fort safety + cleanup). Vanilla commands over RCON only.
+- [src/local-learning.mjs](src/local-learning.mjs): v0.9.2 $0 Local Learning: one shared local lesson notebook for every AI companion (data/lessons.json), export / import. No network.
+- [src/capture-the-wool.mjs](src/capture-the-wool.mjs): v0.9.1 Capture the Wool game loop (pedestals, spawnpoints, keepInventory, friendly fire off, pickups, glowing carriers, scoring, fireworks). Vanilla commands over RCON only.
+- [docs/AI-PARKOUR-SKILL.md](docs/AI-PARKOUR-SKILL.md): the Universal AI Parkour Algorithm (field-tested on Paper 1.21.6): read pads[], climb the starter step, distance-matched jumps, sneak-brake landings. Works for small local models too.
+- [src/arenas.mjs](src/arenas.mjs): v0.9.0 mini-game arenas (parkour, pretend lava, lucky drop, treasure hunt), fireworks volley, wow payoffs, Rescue Me, Sunny Day.
+- [src/support-info.mjs](src/support-info.mjs): v0.9.0 Copy Safe Support Info (redacted, sends nothing).
+- [CHANGELOG.md](CHANGELOG.md): every release with its fixes and add-ons.
+- [src/compat.mjs](src/compat.mjs): Node-version checks and the plain-English "needs Node 22" message.
+- [src/rcon.mjs](src/rcon.mjs): the RCON client (TCP to your Minecraft server), and the demo world used when no server is connected and in tests.
+- [src/blocks.mjs](src/blocks.mjs): /fill chunking under the 32,768-block limit.
+- [src/triggers.mjs](src/triggers.mjs): Zero-Credit instant triggers. A local command table that never calls an AI.
+- [src/budget.mjs](src/budget.mjs): spend cap, Eco-Mode and the daily limit.
+- [src/license.mjs](src/license.mjs): edition, trial and key-shape checks, all local (never phones home).
+- [src/features.mjs](src/features.mjs): players, guests, undo snapshots, pets, pranks, PG filter (Kids-Safe block allowlist), weather.
+- [src/ai-client.mjs](src/ai-client.mjs): Gemini, OpenAI-compatible and Ollama clients plus Safe $0 Mode. Environment keys are ignored unless you opt in.
+- [src/spend-sim.mjs](src/spend-sim.mjs): "What Would Tonight Cost?" dry-run simulator (no calls).
+- [src/stream-hooks.mjs](src/stream-hooks.mjs): stream events, cooldowns, the PAUSE / cancel control deck, and anonymous read-only Twitch chat.
+- [src/world-memory.mjs](src/world-memory.mjs): event feed, landmarks, reading signs and chests.
+- [src/pro-modes.mjs](src/pro-modes.mjs): Chat-Builds-It, Dungeon Master, mystery and squads.
+- [src/tts-packs.mjs](src/tts-packs.mjs): personas (optional voice through an OpenAI-compatible speech endpoint you configure) and challenge packs with creator credits.
+- [src/obs.mjs](src/obs.mjs): OBS WebSocket v5 client (default ws://127.0.0.1:4455) and highlight markers.
+- [src/sabotage.mjs](src/sabotage.mjs): Cross-Stream Sabotage rooms (this computer's relay, or your own relay URL).
+- [src/net-guard.mjs](src/net-guard.mjs): refuses relay URLs that are not public https (it checks DNS answers too).
+- [src/cameraman.mjs](src/cameraman.mjs): orbit camera paths and thumbnail cards.
+- [src/judge.mjs](src/judge.mjs): Build-Battle Judge (offline scoring, or your AI).
+- [src/world-packs.mjs](src/world-packs.mjs): the four starter worlds (family_flat, fort_battle, streamer_stage, mega_collab), chunked and undoable.
+- [src/discord.mjs](src/discord.mjs): Discord webhook posts, the members-room bot, and !join / !leave / role-loss events.
+- [src/collab-smp.mjs](src/collab-smp.mjs): Mega Collab SMP (free Guest Passes, team targeting), Global Lag Shield, Minecraft-name validation, whitelist store.
+- [src/server-doctor.mjs](src/server-doctor.mjs): "Check My Server". It backs up server.properties, then turns RCON on.
+- [src/stage23.mjs](src/stage23.mjs): wires every feature into MCP tools and REST routes.
+- [src/config-file.mjs](src/config-file.mjs): updates named keys in config.json (onboardingComplete, streamDeckToken, a saved connection, the undo parking area) with an atomic write, keeping every other key.
+- [src/presets.mjs](src/presets.mjs): the four Pick Your Vibe presets and the five-item Go-Live Check with its fixes. Never touches keys, tokens or RCON details.
+- [src/lanes.mjs](src/lanes.mjs): the two lanes (Home & Mates / Streamer Pro), what each shows, SAFETY_ALWAYS_ON (never gated) and the Normal-Person Words. Plain data.
+- [src/addon-packs.mjs](src/addon-packs.mjs): Free Add-On Packs: strict JSON-only schema check (JSON.parse only, no eval), allowlists for effects / items / mobs / blocks / sounds, raw commands limited to say / effect / time / weather / playsound, admin commands always refused, auto-teams, timed steps, tidy-up, import / export with creator credit.
+- [src/lan-remote.mjs](src/lan-remote.mjs): Phone / Tablet Remote: loopback + RFC 1918 private-LAN check, random 6-digit PIN (data/lan-remote.json), constant-time compare, per-device and global lockouts, HttpOnly SameSite=Strict session cookie.
+- [src/peace-of-mind.mjs](src/peace-of-mind.mjs): OutboundLog (live count of outside websites, wraps fetch and WebSocket), app file list shared with the release builder, Verify Files (SHA256SUMS.txt), Safe Debug Report redaction, the Ask Your Own AI prompt.
+- [src/streamdeck.mjs](src/streamdeck.mjs): Stream Deck token (random, 24 bytes), constant-time check, loopback-only guard, action parsing.
+
+### public/
+- [public/index.html](public/index.html): the control page (lane switch, Family / Budget / Streamer modes, Free Add-On Packs shelf, Phone / Tablet Remote box, Is This Safe? card, Stop & Close Completely; "Secrets Hidden" masks addresses, keys, codes, the remote PIN and whitelist names in every mode).
+- [public/remote.html](public/remote.html): the Phone / Tablet Remote served at /remote. Big touch buttons; relative /api/remote/... calls only; no fonts, CDNs or trackers.
+- [public/overlay.html](public/overlay.html): transparent OBS overlay (hype train, scorecards, collab callouts), served at /overlay (1920x1080) and /overlay.html.
+- [public/overlay-subtitles.html](public/overlay-subtitles.html): AI co-host captions, served at /overlay/subtitles (1200x300).
+- [public/overlay-scoreboard.html](public/overlay-scoreboard.html): Mega Collab team scoreboard, served at /overlay/scoreboard (500x700).
+
+### relay/
+- [relay/cloudflare-worker.mjs](relay/cloudflare-worker.mjs): optional self-hosted Sabotage relay (Cloudflare Worker + Durable Object). It is never deployed for you.
+- [relay/wrangler.toml](relay/wrangler.toml): Worker config.
+
+## Local endpoints added in v0.8.1 (all on this computer)
+
+- GET /api/notes, POST /api/notes {subject, text}, POST /api/notes/forget {id}, POST /api/notes/clear {confirm: true}: the World Notebook (max 50 notes, data/world-memory.json). Shared by every AI you connect, so swapping AI providers keeps the world's memory.
+- GET /api/world-brief: JSON {ok, text, notes, ...} with a short plain-text catch-up in "text" (notebook, landmarks, recent events) for a newly connected AI.
+- GET /api/connect-ai: copy-paste MCP settings for Claude Desktop (stdio via mcp-stdio.mjs) and Cursor (http://localhost:<port>/mcp), plus the tool count. No secrets.
+- GET /llms.txt: this file, as text/plain.
+- POST /api/boredom {enabled, quietMinutes}: Boredom Detector (off by default); saved and restored at start-up.
+- Now need confirm: POST /api/budget/reset {confirm: true}, POST /api/demo/spend-sim/apply {capUsd, confirm: true} (answer includes realCapChanged), Chaos Poll on a real server {confirmLive: true}.
+- Webhooks: the secret is read from the X-Webhook-Secret (or X-Bridge-Secret) header or ?secret=, compared in constant time.
+- MCP: requests with a bad id, non-object params or non-object arguments get JSON-RPC -32602; argument problems come back as isError tool results. At most 32 live /api/events streams (503 beyond that).
+- MCP tools added: remember_note, list_notes, forget_note, world_brief (53 tools in total).
+- Defaults changed: stream.allowChatTriggers false (viewer chat commands are opt-in; the members-only Discord bot is its own opt-in), boredom off, a $0 cap blocks every paid model call (only the local Ollama counts as free), studio TTS is charged at tts.usdPer1kChars and blocked in Safe $0 Mode, collab.maxGiftsPerMinute (default 20) turns extra gifts into fireworks.
+- A real server that can't be reached is reported as "disconnected" (retried every 10 s); there is no silent switch to the demo world.
+
+## Local endpoints added in v0.8
+
+All on this computer only, except /remote and /api/remote/*, which a phone on your home Wi-Fi may use when lanRemote.enabled is true (PIN + session cookie needed).
+
+- GET /api/lane, POST /api/lane {lane: "home" | "streamer"}: the two lanes; saves "lane" in config.json. POST /api/mode with uiMode "stream" moves to the Streamer Pro lane.
+- GET /api/packs, POST /api/packs/run {id, action: start | stop | banter | finish}, POST /api/packs/import {json | pack}, POST /api/packs/reload, GET /api/packs/export/<id>, DELETE /api/packs/<id> (imported packs only; built-ins are protected).
+- GET /api/safety-status (the Is This Safe? card and outside-website counter), GET /api/safety-verify (Verify Files), GET /api/safety-prompt, GET /api/debug-report (redacted).
+- POST /api/shutdown: Stop & Close Completely. Loopback only; refused from any other address.
+- GET /api/lan-remote, POST /api/lan-remote/enable {on}, POST /api/lan-remote/rotate-pin: loopback only (the PIN is never sent to a phone).
+- /remote (public/remote.html), GET /api/remote/whoami, POST /api/remote/login {pin}, POST /api/remote/logout, GET /api/remote/state, POST /api/remote/action {action, id}: the remote. Actions: panic-pause, resume, undo, game-start, game-stop, trigger, world (this lane's worlds), test-alert (Streamer Pro only). No keys, passwords, tokens or server addresses are ever in these answers.
+- MCP tools added: addon_packs, safety_status.
+- Config keys added: lane (null = ask on first launch), lanRemote.enabled (false by default).
+
+## Local endpoints added in v0.7 (all on this computer)
+
+- GET /api/onboarding, POST /api/onboarding/complete: first-launch card state; sets onboardingComplete in config.json.
+- GET/POST /api/dryrun: Dry-Run Preview (commands go to the demo world and are reported in the feed).
+- GET /api/presets, POST /api/presets/apply {id}: the four vibes.
+- GET /api/preflight, POST /api/preflight/fix {id}: the Go-Live Check.
+- GET/POST /api/secrets, POST /api/safe-zero: Secrets Hidden and Safe $0 switches.
+- GET /api/overlays, POST /api/overlay/test: overlay links and the Fire Test Alert broadcast over /api/events.
+- GET /api/ai-prompt: the Copy AI Setup Prompt text (no secrets).
+- POST /api/connection/save {host, port, password}: saves RCON details to config.json (blank password keeps the old one).
+- GET /api/streamdeck, POST /api/streamdeck/rotate: token and links (loopback only).
+- GET or POST /api/streamdeck/<pause|resume|toggle-pause|undo|toggle-secrets|test-alert|trigger/ID|world/ID>?token=...: loopback only, token checked with crypto.timingSafeEqual.
+
+## Every outbound connection the code can make
+
+Nothing below happens unless you turn that feature on. There is no telemetry, no analytics, no update check and no licence server.
+
+1. Your chosen AI provider, only when you add a key or opt in:
+   - Gemini: https://generativelanguage.googleapis.com
+   - an OpenAI-compatible base URL you set (ai.openai.baseUrl)
+   - a local Ollama (default http://localhost:11434), which may only be on this computer or your home network
+2. Optional persona voices: POST {baseUrl}/audio/speech to the OpenAI-compatible speech endpoint you configure. It counts towards the spend cap and is blocked in Safe $0 Mode.
+3. Discord, only if configured:
+   - your webhook URL (strictly https://discord.com or https://discordapp.com /api/webhooks/...)
+   - https://discord.com/api/v10 for bot replies
+   - wss://gateway.discord.gg for the bot connection
+4. Cross-Stream Sabotage relay: this computer's built-in relay, or a relay URL you type in. That URL must be public https; private, loopback and link-local addresses are refused, including names that resolve to them, unless sabotage.allowLocalRelay is true. Checking it needs a DNS lookup of that host.
+5. Twitch chat, read-only and anonymous: wss://irc-ws.chat.twitch.tv:443, only when you connect your channel or link a collab guest's channel.
+6. Live weather: https://api.open-meteo.com, only if you set weather.latitude / longitude and use real-weather sync.
+7. Your Minecraft server: RCON over TCP to the host and port you configure (also used by Check My Server's optional connection test).
+8. OBS: the OBS WebSocket address you configure (default ws://127.0.0.1:4455). Only ws:// on this computer (127.0.0.1, ::1, localhost) is accepted; it reconnects every 10 s if OBS closes.
+
+Every fetch and WebSocket above, and the RCON connection, goes through the OutboundLog in src/peace-of-mind.mjs, so the Safety Card shows each outside host contacted this session (0 in Safe $0 Mode). The Phone / Tablet Remote is inbound only (devices on your home network connect to you), and Free Add-On Packs never contact anything.
+
+The test suite replaces network access with mocks. A guard fails the run if any test tries to reach a non-local address.
+
+## Where secrets stay
+
+- config.json, in the project folder on your PC: RCON password, AI keys, Discord webhook and bot token, and streamDeckToken (made on first launch). It is git-ignored. The app itself only writes onboardingComplete, streamDeckToken, a connection you save, and rcon.stagingOrigin, and keeps every other key as it was.
+- data/lan-remote.json: the Phone / Tablet Remote PIN (rotatable). data/packs/: Add-On Packs you imported.
+- data/: budget, licence, Discord settings (discord.json), collab passes (collab.json), whitelist (whitelist.json), landmarks and thumbnails. All local and git-ignored.
+- Environment variables (GEMINI_API_KEY, OPENAI_API_KEY, DISCORD_BOT_TOKEN) are ignored unless you set ai.allowEnvKeyFallback or discord.allowEnvToken to true.
+- The API and UI show masked secrets only (for example ••••••abcd). In Streamer mode, "Secrets Hidden" also masks addresses, room codes, Guest Pass codes and whitelist names on screen.
+- .gitignore excludes config.json, .env, data/, *.bak backups, *.tmp and logs.
+
+## Safety checks worth reading
+
+- Minecraft names for the collab and whitelist: Java [A-Za-z0-9_]{3,16} or Bedrock .[A-Za-z0-9_]{1,15}. Nothing else reaches a server command (src/collab-smp.mjs, validateMcName).
+- One whitelisted name per Discord member. Losing the paid role or leaving the server removes it (src/discord.mjs, handleMemberChange).
+- The Global Lag Shield caps mobs and explosions across all streamer chats and swaps the extra for fireworks (src/collab-smp.mjs, LagShield).
+- Check My Server is REST-only (the AI has no tool for it) and always writes server.properties.bak.<time> first.
+- Stream Deck links answer only requests from 127.0.0.1 / ::1 and need the token. Rotating it cancels every old link (src/streamdeck.mjs).
+- Vibes switch on Safe $0 Mode by setting a flag, not by deleting keys (src/ai-client.mjs, forceSafeZero).
+- Add-On Packs are data, never code: unknown fields are rejected and every command is built from allowlists (src/addon-packs.mjs, validateAddonPack, checkRawCommand).
+- Requests from any address other than this computer are refused before routing, whatever host or HOST the server binds to. The only exceptions are RFC 1918 private addresses reaching /remote and /api/remote/* when the remote is on, and /relay when sabotage.allowLocalRelay is true; the Host header must then be a plain IP (server.mjs, the guard at the top of the request handler).
+- Remote phones never see or fire the skin_reset trigger; trigger names and viewer names go through the PG text filter.
+- Licence: Simple AI Bridge is free in the Home lane; Streamer Pro is a 30-day free trial, then A$5/month or A$80 lifetime, with a licence key entered in the dashboard (POST /api/license/activate). No licence server is contacted.
+- The Safe Debug Report removes keys, tokens, passwords, IP addresses and home-folder user names (src/peace-of-mind.mjs, redact).
+
+## Run the tests
+
+    npm test          # same as: node test.mjs (all tests, no network, no real AI keys)
+    node setup.mjs --check
+
+The suite covers Safe $0 Mode, budget caps, RCON chunking and undo, Discord (mocked), SSRF guards, Mega Collab targeting, the Lag Shield, whitelist injection attempts, fuzzing, the zero-personal-info scanner over the docs, public/ and src/, and a guard that fails if any test tries to reach the internet.

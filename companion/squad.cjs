@@ -1,0 +1,160 @@
+// Simple AI Bridge Optional Companion: In-World AI Squad (True Free Roam, Follow Me, Bodyguard, Auto-Regroup).
+// What this file does: logs 1-3 local Mineflayer buddy avatars into your local Minecraft Java server so you can
+// watch AIs roam, stumble, learn, guard you, and play mini-games alongside you.
+// What it never does: listens on 127.0.0.1 only, sends zero telemetry, makes zero outside network calls.
+const http = require('node:http');
+const mineflayer = require('mineflayer');
+const { pathfinder, Movements, goals } = require('mineflayer-pathfinder');
+
+const MC_HOST    = process.env.MC_HOST    || '127.0.0.1';
+const MC_PORT    = Number(process.env.MC_PORT    || 25565);
+const HTTP_PORT  = Number(process.env.SQUAD_PORT || 3855);
+const HOST_NAME  = process.env.HOST_NAME  || 'Player1';
+const BOT_NAMES  = (process.env.SQUAD_BOTS || 'Buddy1,Buddy2,Buddy3').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 5);
+const BRIDGE_URL = process.env.BRIDGE_URL || 'http://127.0.0.1:3850';
+
+const bots = new Map();
+let roamMode = 'free'; // 'free' (untethered wandering) | 'follow' (stick near host) | 'off'
+let bodyguardOn = true;
+
+function spawnBot(name, idx) {
+  const entry = { name, bot: null, connected: false, taskActive: false, holdUntil: 0, nextRoamAt: Date.now() + 2500 + idx * 1200, home: null };
+  bots.set(name, entry);
+
+  const connect = () => {
+    const bot = mineflayer.createBot({ host: MC_HOST, port: MC_PORT, username: name, auth: 'offline' });
+    entry.bot = bot;
+    bot.loadPlugin(pathfinder);
+
+    bot.once('spawn', () => {
+      entry.connected = true;
+      entry.home = bot.entity.position.clone();
+      const mcData = require('minecraft-data')(bot.version);
+      const moves = new Movements(bot, mcData);
+      moves.canDig = false;
+      moves.allow1by1towers = false;
+      bot.pathfinder.setMovements(moves);
+      console.log(`[squad] ${name} spawned at ${Math.round(entry.home.x)}, ${Math.round(entry.home.y)}, ${Math.round(entry.home.z)}`);
+    });
+
+    bot.on('respawn', () => {
+      entry.holdUntil = Date.now() + 1500;
+      const hostEnt = bot.players[HOST_NAME]?.entity;
+      if (hostEnt) bot.pathfinder.setGoal(new goals.GoalNear(hostEnt.position.x, hostEnt.position.y, hostEnt.position.z, 4));
+    });
+
+    bot.on('end', () => {
+      entry.connected = false;
+      setTimeout(connect, 5000);
+    });
+
+    bot.on('error', (err) => {
+      console.log(`[squad] ${name} error: ${err.message}`);
+    });
+  };
+  setTimeout(connect, idx * 1500);
+}
+
+BOT_NAMES.forEach((n, i) => spawnBot(n, i));
+
+// True Free Roam vs Follow Me loop
+setInterval(() => {
+  if (roamMode === 'off') return;
+  const now = Date.now();
+  for (const [, e] of bots.entries()) {
+    const b = e.bot;
+    if (!b || !e.connected || !b.entity || e.taskActive) continue;
+    if (now < e.holdUntil || now < e.nextRoamAt) continue;
+    e.nextRoamAt = now + 4000 + Math.floor(Math.random() * 4000);
+    try {
+      const myPos = b.entity.position;
+      const hostEnt = b.players[HOST_NAME]?.entity;
+      if (roamMode === 'follow' && hostEnt) {
+        const dist = myPos.distanceTo(hostEnt.position);
+        if (dist > 10) {
+          b.pathfinder.setGoal(new goals.GoalNear(hostEnt.position.x, hostEnt.position.y, hostEnt.position.z, 4));
+          continue;
+        }
+        b.lookAt(hostEnt.position.offset(0, 1.5, 0), true).catch(() => {});
+        const ang = Math.random() * Math.PI * 2, rad = 3 + Math.random() * 5;
+        b.pathfinder.setGoal(new goals.GoalNear(Math.round(hostEnt.position.x + Math.cos(ang) * rad), Math.round(hostEnt.position.y), Math.round(hostEnt.position.z + Math.sin(ang) * rad), 1));
+      } else {
+        const anchor = e.home || myPos;
+        const dx = anchor.x - myPos.x, dz = anchor.z - myPos.z;
+        const dist = Math.hypot(dx, dz);
+        const ang = dist > 35 ? Math.atan2(dz, dx) + (Math.random() - 0.5) * 0.8 : Math.random() * Math.PI * 2;
+        const rad = 6 + Math.random() * 10;
+        if (Math.random() < 0.25) b.swingArm('right');
+        b.pathfinder.setGoal(new goals.GoalNear(Math.round(myPos.x + Math.cos(ang) * rad), Math.round(myPos.y), Math.round(myPos.z + Math.sin(ang) * rad), 1));
+      }
+    } catch {}
+  }
+}, 1000);
+
+// Bodyguard loop: defend nearby players from hostile mobs
+setInterval(() => {
+  if (!bodyguardOn) return;
+  for (const [, e] of bots.entries()) {
+    const b = e.bot;
+    if (!b || !e.connected || !b.entity || e.taskActive) continue;
+    try {
+      const mob = b.nearestEntity((ent) => ent.type === 'hostile' && ent.position.distanceTo(b.entity.position) < 9);
+      if (mob) {
+        b.lookAt(mob.position.offset(0, 1, 0), true).catch(() => {});
+        if (mob.position.distanceTo(b.entity.position) < 3.4) b.attack(mob);
+        else b.pathfinder.setGoal(new goals.GoalNear(mob.position.x, mob.position.y, mob.position.z, 2));
+      }
+    } catch {}
+  }
+}, 700);
+
+// Loopback-only HTTP control API
+function readJson(req) {
+  return new Promise((resolve) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; if (raw.length > 65536) req.destroy(); });
+    req.on('end', () => { try { resolve(JSON.parse(raw || '{}')); } catch { resolve({}); } });
+  });
+}
+
+http.createServer(async (req, res) => {
+  res.setHeader('Content-Type', 'application/json');
+  const url = new URL(req.url, 'http://127.0.0.1');
+  if (req.method === 'GET' && url.pathname === '/status') {
+    const list = [...bots.values()].map((e) => ({
+      name: e.name, connected: e.connected,
+      mode: e.taskActive ? 'task' : roamMode === 'free' ? 'free_roam' : roamMode === 'follow' ? 'follow' : 'idle',
+      pos: e.bot?.entity ? { x: Math.round(e.bot.entity.position.x), y: Math.round(e.bot.entity.position.y), z: Math.round(e.bot.entity.position.z) } : null,
+    }));
+    return res.end(JSON.stringify({ ok: true, bridgeUrl: BRIDGE_URL, roamMode, bodyguardOn, bots: list }));
+  }
+  const body = await readJson(req);
+  if (req.method === 'POST' && url.pathname === '/roam') {
+    roamMode = ['free', 'follow', 'off'].includes(body.mode) ? body.mode : (body.enabled === false ? 'off' : 'free');
+    return res.end(JSON.stringify({ ok: true, roamMode }));
+  }
+  if (req.method === 'POST' && url.pathname === '/goto') {
+    const targets = body.bot === 'all' ? [...bots.values()] : [bots.get(body.bot)].filter(Boolean);
+    for (const e of targets) {
+      if (!e.connected || !e.bot) continue;
+      e.taskActive = true;
+      e.bot.pathfinder.setGoal(new goals.GoalNear(Number(body.x), Number(body.y), Number(body.z), Number(body.range || 1)));
+      if (body.holdMs) e.holdUntil = Date.now() + Number(body.holdMs);
+      setTimeout(() => { e.taskActive = false; }, Math.max(1500, Number(body.holdMs || 0)));
+    }
+    return res.end(JSON.stringify({ ok: true, moved: targets.length }));
+  }
+  if (req.method === 'POST' && url.pathname === '/say') {
+    const e = bots.get(body.bot);
+    if (e?.connected && e.bot && body.message) e.bot.chat(String(body.message).slice(0, 180));
+    return res.end(JSON.stringify({ ok: true }));
+  }
+  if (req.method === 'POST' && url.pathname === '/stop') {
+    for (const e of bots.values()) if (e.connected && e.bot) { e.bot.pathfinder.setGoal(null); e.taskActive = false; }
+    return res.end(JSON.stringify({ ok: true }));
+  }
+  res.statusCode = 404;
+  res.end(JSON.stringify({ ok: false, error: 'Not found' }));
+}).listen(HTTP_PORT, '127.0.0.1', () => {
+  console.log(`[squad] Optional AI Squad Companion listening on http://127.0.0.1:${HTTP_PORT} (${BOT_NAMES.join(', ')})`);
+});

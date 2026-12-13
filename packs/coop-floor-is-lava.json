@@ -1,0 +1,101 @@
+{
+  "format": "simple-ai-bridge-addon-pack",
+  "id": "coop-floor-is-lava",
+  "name": "Floor Is Lava",
+  "kind": "minigame",
+  "version": "1.1.0",
+  "description": "A glowing pretend-lava arena with green islands. Feet on the orange floor and the referee calls you out. No real lava is ever placed.",
+  "creator": {
+    "name": "Simple AI Bridge"
+  },
+  "lane": "both",
+  "tags": [
+    "co-op",
+    "everyone",
+    "silly"
+  ],
+  "howToPlay": [
+    "The glowing orange floor is pretend lava. Stand on the green islands, the white edge posts or blocks you place.",
+    "After a 10-second head start, the referee calls out anyone whose feet touch the orange floor inside the arena.",
+    "Everyone gets building blocks; jump boosts and slow falling arrive during the game.",
+    "Last one standing is the Lava Legend (survivors are cheered at the end)."
+  ],
+  "game": {
+    "teams": 0,
+    "minPlayers": 1,
+    "durationSec": 300,
+    "winLine": "Time's up! Everyone still off the orange floor is a Lava Legend!",
+    "steps": [
+      {
+        "at": 0,
+        "title": "The Floor Is Lava!",
+        "subtitle": "Pretend lava: get off the ground!"
+      },
+      {
+        "at": 0,
+        "give": {
+          "item": "oak_planks",
+          "count": 16
+        }
+      },
+      {
+        "at": 0,
+        "give": {
+          "item": "scaffolding",
+          "count": 8
+        }
+      },
+      {
+        "at": 10,
+        "effect": {
+          "name": "jump_boost",
+          "seconds": 60,
+          "level": 1
+        }
+      },
+      {
+        "at": 60,
+        "say": "The lava is rising! Build higher!"
+      },
+      {
+        "at": 60,
+        "sound": "block.note_block.pling"
+      },
+      {
+        "at": 120,
+        "effect": {
+          "name": "slow_falling",
+          "seconds": 30,
+          "level": 0
+        }
+      },
+      {
+        "at": 120,
+        "actionbar": "Slow falling: leap between towers!"
+      },
+      {
+        "at": 180,
+        "say": "Two minutes left. Who is still up high?"
+      },
+      {
+        "at": 180,
+        "give": {
+          "item": "oak_planks",
+          "count": 8
+        }
+      },
+      {
+        "at": 240,
+        "effect": {
+          "name": "jump_boost",
+          "seconds": 60,
+          "level": 2
+        }
+      },
+      {
+        "at": 270,
+        "sound": "block.bell.use"
+      }
+    ]
+  }
+}

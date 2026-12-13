@@ -1,0 +1,86 @@
+{
+  "format": "simple-ai-bridge-addon-pack",
+  "id": "coop-capture-the-wool",
+  "name": "Capture the Wool",
+  "kind": "minigame",
+  "version": "1.2.0",
+  "description": "Red vs Blue. Each base has its team's wool on a gold pedestal. Grab the other team's wool, carry it home and score. Snowballs give a playful knockback (no tag-outs).",
+  "creator": {
+    "name": "Simple AI Bridge"
+  },
+  "lane": "both",
+  "tags": [
+    "teams",
+    "strategy"
+  ],
+  "howToPlay": [
+    "Your base has your team's wool on a gold pedestal. Your spawnpoint is on your base.",
+    "Break the OTHER team's wool off their pedestal and carry it home (within 3 blocks of your pedestal) to score.",
+    "The carrier glows so everyone can see them. Lose the wool and it pops back onto its pedestal.",
+    "Snowballs just give a playful knockback: nobody is tagged out and nobody loses their stuff (keepInventory is on).",
+    "AI buddy avatars can play too: 1 person + 1 AI buddy is a real 1 v 1."
+  ],
+  "game": {
+    "teams": 2,
+    "minPlayers": 2,
+    "durationSec": 600,
+    "winLine": "Time's up! Check the sidebar for the final score. Great teamwork, everyone!",
+    "steps": [
+      {
+        "at": 0,
+        "title": "Capture the Wool!",
+        "subtitle": "Protect yours, grab theirs"
+      },
+      {
+        "at": 0,
+        "give": {
+          "item": "oak_planks",
+          "count": 16
+        }
+      },
+      {
+        "at": 0,
+        "give": {
+          "item": "snowball",
+          "count": 16
+        }
+      },
+      {
+        "at": 5,
+        "say": "You have 2 minutes to build defences around your pedestal. Then the hunt begins!"
+      },
+      {
+        "at": 120,
+        "title": "Go!",
+        "subtitle": "Find the other team's wool"
+      },
+      {
+        "at": 120,
+        "sound": "item.goat_horn.sound.0"
+      },
+      {
+        "at": 300,
+        "give": {
+          "item": "snowball",
+          "count": 16
+        }
+      },
+      {
+        "at": 300,
+        "actionbar": "Snowball refill!"
+      },
+      {
+        "at": 480,
+        "effect": {
+          "name": "glowing",
+          "seconds": 120,
+          "level": 0
+        }
+      },
+      {
+        "at": 480,
+        "say": "Everyone glows now: no more hiding!"
+      }
+    ]
+  }
+}

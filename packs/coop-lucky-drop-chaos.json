@@ -1,0 +1,115 @@
+{
+  "format": "simple-ai-bridge-addon-pack",
+  "id": "coop-lucky-drop-chaos",
+  "name": "Lucky Drop Chaos",
+  "kind": "minigame",
+  "version": "1.0.0",
+  "description": "Every 30 seconds something random and harmless happens: cookies, confetti, rain, a tiny float, a flock of chickens. Pure silly fun.",
+  "creator": {
+    "name": "Simple AI Bridge"
+  },
+  "lane": "both",
+  "tags": [
+    "silly",
+    "everyone",
+    "kids"
+  ],
+  "howToPlay": [
+    "Just keep playing: surprises land every 30 seconds.",
+    "Nothing is scary and nothing breaks your builds.",
+    "Shout out your favourite surprise at the end!"
+  ],
+  "game": {
+    "teams": 0,
+    "minPlayers": 1,
+    "durationSec": 300,
+    "winLine": "Chaos complete! What was everyone's favourite surprise?",
+    "steps": [
+      {
+        "at": 0,
+        "title": "Lucky Drop Chaos!",
+        "subtitle": "Surprises every 30 seconds"
+      },
+      {
+        "at": 30,
+        "give": {
+          "item": "cookie",
+          "count": 4
+        }
+      },
+      {
+        "at": 30,
+        "actionbar": "Cookie drop!"
+      },
+      {
+        "at": 60,
+        "trigger": "pg_confetti"
+      },
+      {
+        "at": 90,
+        "effect": {
+          "name": "levitation",
+          "seconds": 3,
+          "level": 0
+        }
+      },
+      {
+        "at": 90,
+        "actionbar": "Whoa, floaty!"
+      },
+      {
+        "at": 120,
+        "summon": {
+          "entity": "chicken",
+          "count": 4
+        }
+      },
+      {
+        "at": 120,
+        "actionbar": "Chicken party!"
+      },
+      {
+        "at": 150,
+        "trigger": "loot_drop"
+      },
+      {
+        "at": 180,
+        "weather": "rain"
+      },
+      {
+        "at": 180,
+        "give": {
+          "item": "snowball",
+          "count": 8
+        }
+      },
+      {
+        "at": 210,
+        "weather": "clear"
+      },
+      {
+        "at": 210,
+        "effect": {
+          "name": "speed",
+          "seconds": 20,
+          "level": 1
+        }
+      },
+      {
+        "at": 240,
+        "trigger": "fireworks"
+      },
+      {
+        "at": 270,
+        "give": {
+          "item": "cake",
+          "count": 1
+        }
+      },
+      {
+        "at": 270,
+        "actionbar": "Cake for everyone!"
+      }
+    ]
+  }
+}

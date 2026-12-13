@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simple AI Bridge: OBS overlay</title>
+<style>
+  html, body { margin:0; width:100%; height:100%; background:transparent !important; overflow:hidden; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:#fff; }
+  .wrap { position:fixed; inset:0; pointer-events:none; }
+  .pill { position:absolute; top:24px; right:24px; display:flex; align-items:center; gap:10px; padding:10px 18px; border-radius:99px; background:rgba(15,20,32,.78); border:2px solid #a78bfa; font-weight:700; font-size:20px; box-shadow:0 4px 18px rgba(0,0,0,.4); }
+  .dot { width:14px; height:14px; border-radius:50%; background:#4ade80; box-shadow:0 0 10px #4ade80; } .dot.thinking, .dot.building { background:#a78bfa; box-shadow:0 0 10px #a78bfa; animation:pulse .8s infinite alternate; } .dot.eco { background:#fbbf24; box-shadow:0 0 10px #fbbf24; } .dot.paused { background:#f87171; box-shadow:0 0 10px #f87171; }
+  .sub { font-weight:500; font-size:15px; opacity:.85; }
+  .extra { position:absolute; top:84px; right:24px; max-width:480px; text-align:right; display:flex; flex-direction:column; gap:8px; align-items:flex-end; }
+  .tag { background:rgba(15,20,32,.78); border:2px solid #5eead4; border-radius:14px; padding:6px 14px; font-weight:600; font-size:18px; } .tag.agenda { border-color:#fbbf24; } .tag.hold { border-color:#f87171; } .tag.traitor { border-color:#f472b6; }
+  .hype { position:absolute; left:24px; right:24px; bottom:28px; max-width:760px; background:rgba(15,20,32,.78); border:2px solid #5eead4; border-radius:18px; padding:12px 18px; box-shadow:0 4px 18px rgba(0,0,0,.4); }
+  .hype .top { display:flex; justify-content:space-between; font-weight:800; font-size:24px; text-shadow:0 2px 4px #000; }
+  .bar { margin-top:8px; height:26px; border-radius:99px; background:rgba(255,255,255,.15); overflow:hidden; } .bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#5eead4,#a78bfa,#f472b6); transition:width .6s ease; }
+  .hype.flash { animation:flash .6s 4; }
+  .toast { position:absolute; top:24px; left:50%; transform:translate(-50%,-140%); opacity:0; background:linear-gradient(135deg,#7c3aed,#db2777); border-radius:16px; padding:12px 26px; font-weight:800; font-size:28px; text-shadow:0 2px 4px rgba(0,0,0,.5); box-shadow:0 6px 24px rgba(0,0,0,.5); transition:transform .4s, opacity .4s; white-space:nowrap; }
+  .toast.show { transform:translate(-50%,0); opacity:1; }
+  .sabotage { position:absolute; top:110px; left:50%; transform:translate(-50%,0) scale(.6); opacity:0; padding:16px 34px; border-radius:18px; background:repeating-linear-gradient(45deg,#b91c1c 0 22px,#991b1b 22px 44px); border:4px solid #fde047; font-weight:900; font-size:34px; text-align:center; text-shadow:0 3px 6px #000; transition:transform .35s cubic-bezier(.2,1.6,.4,1), opacity .3s; }
+  .sabotage.show { transform:translate(-50%,0) scale(1); opacity:1; animation:shake .5s 2; }
+  .sabotage small { display:block; font-size:20px; font-weight:700; color:#fde047; }
+  .card { position:absolute; right:24px; top:50%; width:360px; transform:translate(420px,-50%); background:rgba(15,20,32,.9); border:3px solid #5eead4; border-radius:18px; padding:16px 18px; transition:transform .45s ease; box-shadow:0 6px 24px rgba(0,0,0,.5); }
+  .card.show { transform:translate(0,-50%); } .card.win { border-color:#fbbf24; box-shadow:0 0 40px rgba(251,191,36,.6); }
+  .card h3 { margin:0 0 4px; font-size:26px; } .card .theme { font-size:15px; opacity:.8; margin-bottom:10px; }
+  .score { display:flex; justify-content:space-between; font-size:19px; margin:4px 0; } .score b { color:#5eead4; }
+  .total { font-size:40px; font-weight:900; text-align:center; margin:8px 0 4px; color:#fde047; text-shadow:0 2px 6px #000; }
+  .roast { font-style:italic; font-size:17px; text-align:center; opacity:.95; }
+  .votes { position:absolute; right:24px; bottom:28px; display:flex; flex-direction:column-reverse; gap:6px; align-items:flex-end; max-width:420px; }
+  .vote { background:rgba(15,20,32,.85); border-left:5px solid #a78bfa; border-radius:10px; padding:8px 14px; font-weight:700; font-size:17px; animation:slidein .3s ease; }
+  .callouts { position:absolute; left:24px; top:24px; display:flex; flex-direction:column; gap:8px; max-width:520px; }
+  .callout { display:flex; align-items:center; gap:10px; background:rgba(15,20,32,.86); border-left:8px solid var(--team,#5eead4); border-radius:12px; padding:8px 16px; font-weight:800; font-size:20px; text-shadow:0 2px 4px #000; animation:slidein .3s ease; }
+  .callout .to { color:var(--team,#5eead4); } .callout.calm { border-left-color:#5eead4; font-weight:600; font-size:17px; }
+  @keyframes pulse { to { transform:scale(1.35); } } @keyframes flash { 50% { box-shadow:0 0 40px #f472b6; border-color:#f472b6; } }
+  @keyframes shake { 25% { margin-left:-8px; } 75% { margin-left:8px; } } @keyframes slidein { from { opacity:0; transform:translateX(40px); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="toast" id="toast"></div>
+  <div class="sabotage" id="sab"></div>
+  <div class="pill"><span class="dot" id="dot"></span><span id="aiTxt">Connecting...</span><span class="sub" id="modeTxt"></span></div>
+  <div class="extra"><div class="tag" id="timer" hidden></div><div class="tag agenda" id="agenda" hidden></div><div class="tag hold" id="hold" hidden></div><div class="tag traitor" id="traitor" hidden></div></div>
+  <div class="card" id="card"></div>
+  <div class="votes" id="votes"></div>
+  <div class="callouts" id="callouts"></div>
+  <div class="hype" id="hype"><div class="top"><span id="hLabel">Hype Train</span><span id="hTxt"></span></div><div class="bar"><i id="hFill"></i></div></div>
+</div>
+<script>
+const $ = (s) => document.getElementById(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const MODE = { family: 'Family', budget: 'Budget', stream: 'Streamer' };
+// Secrets Hidden (on by default): room codes, Guest Pass codes and IP addresses never show on stream.
+let HIDE = true;
+const mask = (t) => (!HIDE || typeof t !== 'string' ? t : t.replace(/\b\d{6}\b/g, '••••••').replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b/g, '•••').replace(/\bGP-[A-Z0-9]{4,}\b/gi, 'GP-••••').replace(/\b[A-Z0-9]{4,}(?:-[A-Z0-9]{4,}){2,}\b/g, '••••'));
+let S = null, offset = 0, lastGoals = null, toastTimer = null, sabTimer = null, cardTimer = null;
+function render(s) {
+  HIDE = s.secretsHidden !== false;
+  S = s; offset = s.serverNow - Date.now();
+  const st = s.ai.paused ? 'paused' : s.ai.eco && s.ai.state === 'idle' ? 'eco' : s.ai.state;
+  $('dot').className = 'dot ' + st;
+  const pst = s.status && s.status.pill ? s.status.pill.state : '';
+  $('aiTxt').textContent = pst === 'fallback' ? 'Safe $0 Mode: triggers still on!' : s.ai.paused ? 'Buddy is resting (daily limit)' : s.ai.eco && s.ai.state === 'idle' ? 'Saving credits' : s.ai.state === 'idle' ? (pst === 'safe-zero' ? 'Buddy ready · Safe $0' : 'Buddy ready') : s.ai.label;
+  $('modeTxt').textContent = (MODE[s.uiMode] || s.uiMode) + (s.pgSafe ? ' · PG' : '');
+  const h = s.hype; $('hLabel').textContent = '🚂 ' + h.label; $('hTxt').textContent = h.current + ' / ' + h.target + ' ' + h.unit; $('hFill').style.width = h.pct + '%';
+  if (lastGoals !== null && h.completedGoals > lastGoals) { $('hype').classList.remove('flash'); void $('hype').offsetWidth; $('hype').classList.add('flash'); }
+  lastGoals = h.completedGoals;
+  const a = s.agenda; const ag = $('agenda');
+  ag.hidden = !(a.active || a.revealed); ag.textContent = a.revealed ? '🕵️ Secret agenda was: ' + a.goal : '🕵️ Secret agenda: ???';
+  const x = s.s23 || {};
+  $('hold').hidden = !(x.deck && x.deck.paused); $('hold').textContent = '⏸ Streamer paused chat actions' + (x.deck && x.deck.held ? ' (' + x.deck.held + ' waiting)' : '');
+  const t = x.buddy && x.buddy.traitor; $('traitor').hidden = !t; if (t) $('traitor').textContent = (t.mode === 'traitor' ? '😈 Buddy turned traitor: ' : '🤪 Buddy went silly: ') + t.secondsLeft + 's';
+  tick();
+}
+function tick() {
+  const t = $('timer');
+  if (!S || !S.challenge) { t.hidden = true; return; }
+  const left = Math.max(0, Math.round((S.challenge.endsAt - (Date.now() + offset)) / 1000));
+  if (left <= 0) { t.hidden = true; return; }
+  t.hidden = false; t.textContent = '⏱ ' + S.challenge.label + ' ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+}
+function toast(text) { const el = $('toast'); el.textContent = text; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 4500); }
+function sabotage(a) { const el = $('sab'); el.innerHTML = '💥 SABOTAGE! 💥<small>' + esc(a.msg.replace(/^SABOTAGE!\s*/, '')) + '</small>'; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); clearTimeout(sabTimer); sabTimer = setTimeout(() => el.classList.remove('show'), 6000); }
+function scorecard(c) {
+  const el = $('card');
+  el.className = 'card' + (c.winner ? ' win' : '');
+  el.innerHTML = '<h3>' + (c.winner ? '🏆 ' : '🔨 ') + esc(c.builder) + '</h3><div class="theme">' + esc(c.themeName || '') + '</div>'
+    + '<div class="score"><span>Creativity</span><b>' + c.creativity + '/10</b></div><div class="score"><span>Detail</span><b>' + c.detail + '/10</b></div><div class="score"><span>Theme</span><b>' + c.themeScore + '/10</b></div>'
+    + '<div class="total">' + c.total + ' / 30</div><div class="roast">"' + esc(c.roast || '') + '"</div>';
+  void el.offsetWidth; el.classList.add('show'); clearTimeout(cardTimer); cardTimer = setTimeout(() => el.classList.remove('show'), c.winner ? 12000 : 8000);
+}
+function vote(text) {
+  const box = $('votes'); const el = document.createElement('div'); el.className = 'vote'; el.textContent = '🗳️ ' + text; box.prepend(el);
+  while (box.children.length > 5) box.lastChild.remove();
+  setTimeout(() => el.remove(), 7000);
+}
+const TEAM_HEX = { red: '#ef4444', blue: '#3b82f6', green: '#84cc16', gold: '#facc15', purple: '#a855f7', aqua: '#38bdf8', orange: '#f97316', white: '#f8fafc' };
+/** Mega Collab SMP: who sent what to which streamer or team. */
+function callout(a) {
+  const box = $('callouts'); const el = document.createElement('div');
+  el.className = 'callout' + (a.calm ? ' calm' : ''); el.style.setProperty('--team', TEAM_HEX[a.team] || '#5eead4');
+  el.innerHTML = a.to ? '<span>' + esc(a.emoji || '✨') + '</span><span>' + esc(a.from || 'Chat') + ' → <span class="to">' + esc(a.to) + '</span>' + (a.downgraded ? ' · 🛡️ Lag Shield swapped in fireworks' : '') + '</span>' : '<span>' + esc(a.msg) + '</span>';
+  box.prepend(el); while (box.children.length > 4) box.lastChild.remove();
+  setTimeout(() => el.remove(), 6500);
+}
+setInterval(tick, 500);
+const es = new EventSource('/api/events');
+es.addEventListener('state', (e) => render(JSON.parse(e.data)));
+es.addEventListener('activity', (e) => {
+  const a = JSON.parse(e.data); if (a.silent || !a.msg) return;
+  for (const k of ['msg', 'to', 'from', 'text']) if (typeof a[k] === 'string') a[k] = mask(a[k]);
+  if (a.type === 'sabotage' && a.banner) return sabotage(a);
+  if (a.type === 'judge' && a.card) { const c = a.card; return scorecard({ ...c, themeScore: typeof c.theme === 'number' ? c.theme : '-', themeName: c.themeName || (S && S.s23 && S.s23.judge.theme) || '' }); }
+  if (a.type === 'vote') return vote(a.msg);
+  if (a.type === 'collab') return callout(a);
+  if (a.type === 'stream' && ['tip', 'gift', 'sub'].includes(a.eventType)) return toast('💜 ' + a.msg.replace(/^\[[a-z]+\]\s*/, ''));
+  if (a.type === 'ai' && a.statusChange) return toast('🛡️ ' + a.msg);
+  if (a.type === 'meter') return toast('💚 ' + a.msg);
+  if (['demo', 'poll', 'trigger', 'hype', 'guest', 'agenda', 'pet', 'boredom', 'prank', 'build', 'sabotage', 'deck'].includes(a.type)) toast(a.msg);
+});
+es.onerror = () => { $('aiTxt').textContent = 'Reconnecting...'; };
+</script>
+</body>
+</html>

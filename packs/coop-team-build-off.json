@@ -1,0 +1,101 @@
+{
+  "format": "simple-ai-bridge-addon-pack",
+  "id": "coop-team-build-off",
+  "name": "Team Build-Off",
+  "kind": "minigame",
+  "version": "1.1.0",
+  "description": "Two teams, ten minutes, a surprise theme (pirate ship, rocket pad, mini castle and more). Build on your own pad, then vote by standing on a voting pad.",
+  "creator": {
+    "name": "Simple AI Bridge"
+  },
+  "lane": "both",
+  "tags": [
+    "co-op",
+    "teams",
+    "building"
+  ],
+  "howToPlay": [
+    "Players are split into Red and Blue automatically. Red builds on the red pad, Blue on the blue pad (a glass wall sits between them).",
+    "A theme is picked for you each game, like a pirate ship, a rocket launch pad or an ice-cream shop.",
+    "Each team gets planks, glass and wool. Build the theme together before the timer runs out.",
+    "At the end, stand on the RED or BLUE voting pad for your favourite build. Your own team's pad doesn't count. The referee counts the votes."
+  ],
+  "game": {
+    "teams": 2,
+    "minPlayers": 2,
+    "durationSec": 600,
+    "winLine": "Votes are counted! Thanks for building, everyone!",
+    "steps": [
+      {
+        "at": 0,
+        "actionbar": "Team Build-Off: your theme is on screen in a moment!"
+      },
+      {
+        "at": 0,
+        "give": {
+          "item": "oak_planks",
+          "count": 16
+        }
+      },
+      {
+        "at": 0,
+        "give": {
+          "item": "glass",
+          "count": 16
+        }
+      },
+      {
+        "at": 0,
+        "give": {
+          "item": "red_wool",
+          "count": 16,
+          "team": "red"
+        }
+      },
+      {
+        "at": 0,
+        "give": {
+          "item": "blue_wool",
+          "count": 16,
+          "team": "blue"
+        }
+      },
+      {
+        "at": 0,
+        "effect": {
+          "name": "haste",
+          "seconds": 120,
+          "level": 1
+        }
+      },
+      {
+        "at": 5,
+        "say": "Work together, share blocks and have fun. You have 10 minutes!"
+      },
+      {
+        "at": 300,
+        "actionbar": "Halfway there! 5 minutes left"
+      },
+      {
+        "at": 300,
+        "sound": "block.note_block.bell"
+      },
+      {
+        "at": 540,
+        "say": "One minute left: add the finishing touches!"
+      },
+      {
+        "at": 570,
+        "say": "Build time is over! Stand on the RED or BLUE voting pad for your favourite build (not your own). Votes are counted in 30 seconds."
+      },
+      {
+        "at": 570,
+        "sound": "block.bell.use"
+      },
+      {
+        "at": 590,
+        "actionbar": "Last chance to vote: 10 seconds!"
+      }
+    ]
+  }
+}

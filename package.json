@@ -1,0 +1,18 @@
+{
+  "name": "simple-ai-bridge",
+  "version": "0.9.3",
+  "private": true,
+  "type": "module",
+  "description": "Simple AI Bridge — Connect Any AI to Minecraft",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "setup": "node setup.mjs",
+    "mcp": "node mcp-stdio.mjs",
+    "test": "node test.mjs",
+    "release": "node scripts/build-release.mjs"
+  },
+  "license": "MIT"
+}

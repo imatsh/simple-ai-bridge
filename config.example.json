@@ -1,0 +1,136 @@
+{
+  "port": 3850,
+  "host": "127.0.0.1",
+  "demoMode": true,
+  "onboardingComplete": false,
+  "lane": null,
+  "lanRemote": {
+    "enabled": false
+  },
+  "streamDeckToken": "",
+  "fallbackToDemo": true,
+  "rcon": {
+    "host": "127.0.0.1",
+    "port": 25575,
+    "password": "change-me",
+    "timeoutMs": 4000,
+    "stagingOrigin": null
+  },
+  "hostName": "",
+  "botNames": [
+    "BuddyBot",
+    "HelperBot"
+  ],
+  "aliases": {
+    ".ExampleGamertag": "Friendly Display Name"
+  },
+  "spendCapUsd": 1,
+  "ecoThreshold": 0.8,
+  "pgSafe": true,
+  "uiMode": "family",
+  "boredomMinutes": 3,
+  "models": {
+    "fast": {
+      "name": "gemini-2.0-flash",
+      "usdPer1kIn": 0.0001,
+      "usdPer1kOut": 0.0004,
+      "maxTokens": 256,
+      "pollIntervalMs": 2000
+    },
+    "smart": {
+      "name": "gemini-2.5-flash",
+      "usdPer1kIn": 0.0003,
+      "usdPer1kOut": 0.0025,
+      "maxTokens": 1024,
+      "pollIntervalMs": 2000
+    }
+  },
+  "weather": {
+    "latitude": null,
+    "longitude": null
+  },
+  "license": {
+    "key": "",
+    "trialDays": 30,
+    "priceMonthlyAud": 5,
+    "priceLifetimeAud": 80,
+    "chipInUrl": ""
+  },
+  "feedWindowSec": 30,
+  "ai": {
+    "provider": "auto",
+    "timeoutMs": 30000,
+    "allowEnvKeyFallback": false,
+    "gemini": {
+      "apiKey": ""
+    },
+    "openai": {
+      "baseUrl": "",
+      "apiKey": ""
+    },
+    "ollama": {
+      "enabled": false,
+      "baseUrl": "http://localhost:11434",
+      "model": ""
+    },
+    "safeZeroCooldownMs": 60000
+  },
+  "stream": {
+    "perViewerCooldownMs": 30000,
+    "globalCooldownMs": 3000,
+    "allowChatTriggers": false,
+    "webhookSecret": ""
+  },
+  "sabotage": {
+    "relayUrl": "",
+    "streamerName": "Streamer",
+    "cooldownMs": 15000,
+    "incomingCooldownMs": 10000,
+    "pollMs": 1500,
+    "maxMembers": 2,
+    "allowLocalRelay": false
+  },
+  "obs": {
+    "url": "ws://127.0.0.1:4455",
+    "password": ""
+  },
+  "tts": {
+    "baseUrl": "",
+    "apiKey": "",
+    "voice": "alloy",
+    "model": "tts-1",
+    "usdPer1kChars": 0.015
+  },
+  "cameraman": {
+    "botName": "CamBot"
+  },
+  "discord": {
+    "webhookUrl": "",
+    "poweredByFooter": true,
+    "autoPost": {
+      "recaps": true,
+      "judge": true,
+      "thumbnails": true
+    },
+    "botToken": "",
+    "allowEnvToken": false,
+    "allowedChannelIds": [],
+    "paidRoleId": "",
+    "allowAnyoneInChannel": false,
+    "replies": true,
+    "trackRoleLoss": true,
+    "guildId": ""
+  },
+  "collab": {
+    "maxGuests": 20,
+    "perViewerCooldownMs": 20000,
+    "lagShield": {
+      "windowMs": 15000,
+      "maxMobs": 12,
+      "maxExplosions": 2
+    },
+    "whitelistMax": 500,
+    "bedrockWhitelistCommand": "fwhitelist",
+    "maxGiftsPerMinute": 20
+  }
+}

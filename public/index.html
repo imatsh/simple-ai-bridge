@@ -1,0 +1,1323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Simple AI Bridge: Connect Any AI to Minecraft</title>
+<style>
+  :root { --bg:#0f1420; --panel:#182033; --panel2:#1f2a44; --text:#e8edf7; --muted:#97a3bd; --accent:#5eead4; --accent2:#a78bfa; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; --line:#2a3656; --radius:14px; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f2f5fb; --panel:#ffffff; --panel2:#eef2fa; --text:#16203a; --muted:#5a6785; --accent:#0d9488; --accent2:#7c3aed; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; --line:#d7deec; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; padding:14px 20px; border-bottom:1px solid var(--line); background:var(--panel); position:sticky; top:0; z-index:50; }
+  /* v0.9.1 split-screen fix: the page content gets its own layer UNDER the sticky header, and anything scrolled to
+     (like "Reset today's meter") stops below it. In a half-width or short window the header wraps to 2-3 rows, so it
+     stops being sticky there and simply scrolls away: it can never sit on top of a button again. */
+  html { scroll-padding-top:96px; }
+  main, .top { position:relative; z-index:0; }
+  #meterPanel .row { position:relative; }
+  #meterReset { margin-top:2px; }
+  @media (max-width: 1100px), (max-height: 640px) { header { position:static; } html { scroll-padding-top:0; } }
+  h1 { font-size:18px; margin:0; } h1 small { color:var(--muted); font-weight:400; margin-left:6px; }
+  .badge { display:inline-block; padding:3px 10px; border-radius:99px; font-size:12px; background:var(--panel2); border:1px solid var(--line); color:var(--muted); }
+  .badge.live { color:var(--ok); } .badge.demo { color:var(--warn); } .badge.off { color:var(--bad); }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; }
+  .tab { border:1px solid var(--line); background:var(--panel2); color:var(--text); padding:8px 14px; border-radius:99px; cursor:pointer; font-size:14px; }
+  .tab.active { background:var(--accent); color:#04201c; border-color:var(--accent); font-weight:600; }
+  .pg { display:flex; align-items:center; gap:8px; cursor:pointer; user-select:none; }
+  .switch { width:42px; height:24px; border-radius:99px; background:var(--line); position:relative; transition:.2s; }
+  .switch::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; transition:.2s; }
+  .pg.on .switch { background:var(--ok); } .pg.on .switch::after { left:21px; }
+  main { display:grid; grid-template-columns: minmax(0,2fr) minmax(300px,1fr); gap:18px; padding:18px 20px 40px; max-width:1300px; margin:0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  h2 { font-size:15px; margin:0 0 10px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+  .intro { background:linear-gradient(135deg,var(--panel2),var(--panel)); border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; margin-bottom:14px; }
+  .intro b { color:var(--accent); }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:14px; display:flex; flex-direction:column; gap:8px; }
+  .card h3 { margin:0; font-size:16px; } .card p { margin:0; color:var(--muted); font-size:13px; flex:1; }
+  .card .res { font-size:12px; color:var(--accent); min-height:16px; word-break:break-word; } .card .res.err { color:var(--bad); }
+  /* v0.9.0: deep violet (#5b21b6) behind white text = about 8.6:1 contrast (WCAG AA needs 4.5:1). The old light lavender was about 2.7:1. */
+  button.try, button.sm { background:var(--btn, #5b21b6); color:#fff; border:0; border-radius:10px; padding:9px 12px; font-weight:600; cursor:pointer; font-size:14px; }
+  button.try:hover, button.sm:hover { filter:brightness(1.1); } button:disabled { opacity:.5; cursor:wait; }
+  button.sm { padding:6px 10px; font-size:13px; } button.ghost { background:var(--panel2); color:var(--text); border:1px solid var(--line); }
+  button.warn { background:var(--warn); color:#222; }
+  input, select { width:100%; background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 9px; font-size:14px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:14px; margin-bottom:14px; }
+  .meter { height:18px; border-radius:99px; background:var(--panel2); border:1px solid var(--line); position:relative; overflow:hidden; }
+  .meter > i { position:absolute; inset:0 auto 0 0; width:0; background:var(--ok); transition:width .4s, background .3s; }
+  .meter.eco > i { background:var(--warn); } .meter.paused > i { background:var(--bad); }
+  .meter > u { position:absolute; top:0; bottom:0; width:2px; background:var(--text); opacity:.6; }
+  .row { display:flex; justify-content:space-between; gap:8px; align-items:center; flex-wrap:wrap; }
+  .muted { color:var(--muted); font-size:13px; } .big { font-size:22px; font-weight:700; }
+  .pill { display:inline-block; padding:2px 9px; border-radius:99px; font-size:12px; font-weight:600; background:var(--panel2); }
+  .pill.ok { color:var(--ok); } .pill.warn { color:var(--warn); } .pill.bad { color:var(--bad); }
+  /* M6/L9 (Round 5): light-mode status pills get darker text so every pill is at least 4.5:1 on its background. */
+  @media (prefers-color-scheme: light) { .pill.ok, .simpill, .sp.safe { color:#166534; } .pill.warn, .sp.warn { color:#92400e; } .pill.bad { color:#991b1b; } .sp.ok { color:#115e59; } .pill { color:#16203a; } }
+  ul.plain { list-style:none; margin:0; padding:0; } ul.plain li { padding:5px 0; border-bottom:1px solid var(--line); font-size:14px; display:flex; justify-content:space-between; gap:8px; }
+  #feed { max-height:300px; overflow:auto; font-size:13px; } #feed li { display:block; } #feed time { color:var(--muted); margin-right:6px; }
+  .banner { background:#3a2f10; border:1px solid var(--warn); color:#ffe9a8; border-radius:10px; padding:10px 12px; margin:8px 0; font-size:13px; }
+  @media (prefers-color-scheme: light) { .banner { background:#fff6dc; color:#6b4500; } }
+  .hype { height:14px; border-radius:99px; background:var(--panel2); overflow:hidden; border:1px solid var(--line); } .hype i { display:block; height:100%; width:0; background:linear-gradient(90deg,var(--accent),var(--accent2)); transition:width .4s; }
+  .panic { width:100%; font-size:22px; font-weight:800; padding:16px; border:0; border-radius:14px; background:#dc2626; color:#fff; cursor:pointer; letter-spacing:.04em; }
+  .panic.paused { background:#16a34a; }
+  .sim { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .filebtn { display:inline-block; cursor:pointer; }
+  .packs { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; margin-bottom:18px; }
+  .packs .card { border-color:var(--accent); }
+  .thumbs { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; } .thumbs img { width:100%; border-radius:8px; border:1px solid var(--line); }
+  ol.board { margin:8px 0; padding-left:20px; font-size:14px; } ol.board li { margin:3px 0; }
+  hr { border:0; border-top:1px solid var(--line); margin:10px 0; }
+  code { background:var(--panel2); padding:1px 6px; border-radius:6px; font-size:12px; }
+
+  .sp { display:inline-flex; align-items:center; gap:6px; padding:4px 12px; border-radius:99px; font-size:13px; font-weight:700; border:1px solid var(--line); background:var(--panel2); white-space:nowrap; }
+  .sp::before { content:""; width:9px; height:9px; border-radius:50%; background:var(--muted); }
+  .sp.safe { color:var(--ok); border-color:var(--ok); } .sp.safe::before { background:var(--ok); }
+  .sp.ok { color:var(--accent); border-color:var(--accent); } .sp.ok::before { background:var(--accent); }
+  .sp.warn { color:var(--warn); border-color:var(--warn); } .sp.warn::before { background:var(--warn); animation:blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity:.3; } }
+  .top { max-width:1300px; margin:0 auto; padding:14px 20px 0; }
+  .onboard { background:linear-gradient(135deg,#1b2a52,#3a1f4d); border:2px solid var(--accent); border-radius:var(--radius); padding:16px 18px; color:#eaf2ff; margin-bottom:12px; }
+  .onboard h2 { color:#eaf2ff; margin:0 0 4px; font-size:20px; text-transform:none; letter-spacing:0; }
+  .vibes { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; margin:12px 0; }
+  .vibe { text-align:left; background:rgba(255,255,255,.07); color:#eaf2ff; border:1px solid var(--line); border-radius:12px; padding:10px 12px; cursor:pointer; font-size:14px; }
+  .vibe:hover { border-color:var(--accent); } .vibe b { display:block; font-size:16px; margin-bottom:2px; }
+  button.skip { background:#fde047; color:#111; border:0; border-radius:12px; padding:12px 20px; font-weight:800; font-size:16px; cursor:pointer; }
+  .pf { display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid var(--line); } .pf .lt { flex:1; } .pf .st { font-size:18px; }
+  .pf.amber .lt b { color:#fbbf24; } .pf.green .lt b { color:#4ade80; }
+  .copyrow { display:flex; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid var(--line); font-size:13px; } .copyrow .lt { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  .badge.dry { background:#7c3aed; color:#fff; cursor:pointer; } .badge.dry.off { background:transparent; color:var(--muted,#9aa); border:1px dashed var(--line); }
+  .hero { background:linear-gradient(135deg,#17324a,#2b1f4d); border:1px solid var(--accent); border-radius:var(--radius); padding:16px 18px; color:#eaf2ff; }
+  .hero h2 { color:#eaf2ff; margin:0 0 4px; font-size:18px; text-transform:none; letter-spacing:0; }
+  .hero p { margin:0 0 10px; color:#c7d4ee; }
+  .hero .btns { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .hero button.try { background:var(--accent); color:#04201c; }
+  .hero button.ghost { background:transparent; color:#eaf2ff; border:1px solid #7f93c2; }
+  .spendbig { font-size:26px; font-weight:800; color:var(--ok); padding:0 10px; border-radius:10px; transition:background .3s, transform .3s; }
+  .spendbig.flash, .panel.flash { animation:flashg .5s 4; }
+  @keyframes flashg { 50% { background:rgba(74,222,128,.35); transform:scale(1.08); } }
+  details.panel summary { cursor:pointer; font-weight:700; }
+  .steps { margin:8px 0; padding-left:20px; font-size:14px; } .steps li { margin:3px 0; }
+  pre.snip { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px; font-size:12px; overflow:auto; margin:6px 0; white-space:pre-wrap; }
+  .simpill { display:inline-block; padding:3px 11px; border-radius:99px; font-size:12px; font-weight:700; background:rgba(74,222,128,.15); color:var(--ok); border:1px solid var(--ok); }
+  .seg { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+  .race { margin:10px 0; } .race .lab { display:flex; justify-content:space-between; font-size:13px; margin:6px 0 3px; }
+  .track { position:relative; height:22px; border-radius:99px; background:var(--panel2); border:1px solid var(--line); overflow:hidden; }
+  .track > i { position:absolute; inset:0 auto 0 0; width:0; transition:width .12s linear, background .3s; }
+  .track > i.plain { background:var(--bad); } .track > i.bridge { background:var(--ok); } .track > i.bridge.eco { background:var(--warn); }
+  .track > u { position:absolute; top:0; bottom:0; width:2px; background:var(--text); opacity:.7; }
+  .callout { font-size:13px; padding:7px 10px; border-radius:10px; margin:6px 0; background:var(--panel2); border:1px solid var(--line); opacity:.25; transition:opacity .4s; }
+  .callout.on { opacity:1; } .callout.eco.on { border-color:var(--warn); } .callout.cap.on { border-color:var(--ok); }
+  .vsteps li.done { color:var(--ok); } .vsteps li { margin:4px 0; }
+  #heroRes.err, .res.err { color:var(--bad); }
+
+  .secret .sm, .secret .peek, .peek-in { display:none; }
+  body.secrets-on .secret:not(.peeked) .sv { display:none; }
+  body.secrets-on .secret:not(.peeked) .sm { display:inline; letter-spacing:2px; }
+  body.secrets-on .secret .peek, body.secrets-on .peek-in { display:inline-block; }
+  .peek, .peek-in { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:1px 7px; font-size:11px; cursor:pointer; margin-left:4px; }
+  #secrets small { display:block; font-weight:400; max-width:330px; line-height:1.25; }
+  .okline { color:var(--ok); font-weight:600; text-decoration:none; } .okline:hover { text-decoration:underline; }
+  .where { display:flex; gap:14px; flex-wrap:wrap; margin:6px 0 10px; } .where label { display:flex; gap:6px; align-items:center; cursor:pointer; }
+  .where input { width:auto; }
+  dialog.modal { background:var(--panel); color:var(--text); border:1px solid var(--accent); border-radius:var(--radius); max-width:460px; padding:18px; }
+  dialog.modal::backdrop { background:rgba(0,0,0,.55); }
+  dialog.modal input { margin:6px 0; }
+  .credit a { color:var(--accent); }
+  [hidden] { display:none !important; }
+  table.mini { width:100%; border-collapse:collapse; font-size:13px; } table.mini th, table.mini td { text-align:left; padding:3px 6px; border-bottom:1px solid rgba(255,255,255,.08); }
+  /* v0.8: lanes, Peace-of-Mind, Add-On Packs, phone remote, mobile-friendly */
+  .lanes { display:flex; gap:4px; background:var(--panel2); border:1px solid var(--line); border-radius:99px; padding:3px; }
+  .lanes button { border:0; background:transparent; color:var(--text); padding:7px 12px; border-radius:99px; cursor:pointer; font-size:13px; font-weight:600; }
+  .lanes button.active { background:var(--btn, #5b21b6); color:#fff; }
+  .safebadge { cursor:pointer; color:var(--ok); border-color:var(--ok); }
+  button.stop { background:#b91c1c; color:#ffffff; border:0; /* M6 (Round 5): 6.5:1 in dark AND light mode */ border-radius:10px; padding:8px 12px; font-weight:700; cursor:pointer; }
+  button.stop.huge { width:100%; padding:14px; font-size:17px; margin-top:8px; }
+  .lanepick { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; margin:8px 0 12px; }
+  .lanepick button { text-align:left; background:var(--panel); border:2px solid var(--line); color:var(--text); border-radius:14px; padding:12px; cursor:pointer; font-size:14px; }
+  .lanepick button b { display:block; font-size:16px; margin-bottom:4px; } .lanepick button.active { border-color:var(--accent); }
+  .safelines { list-style:none; padding:0; margin:6px 0; } .safelines li { margin:4px 0; }
+  .shelf { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; margin-bottom:14px; }
+  .shelf .card .by { font-size:12px; color:var(--muted); } .shelf .card .row { gap:6px; flex-wrap:wrap; }
+  .pinbox { font-size:22px; letter-spacing:.25em; font-weight:700; }
+  @media (max-width: 640px) {
+    header { padding:10px 12px; } header .row { flex-wrap:wrap; gap:8px !important; }
+    main { padding:12px; } .tab, .lanes button { padding:10px 12px; font-size:14px; }
+    button.try, button.sm { min-height:44px; } .cards, .shelf { grid-template-columns:1fr; }
+  }
+  /* v0.9.0 */
+  .aicards { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:8px; margin:8px 0; }
+  .aicard { color:var(--text);  border:1px solid var(--line); border-radius:12px; padding:10px; background:var(--panel2); }
+  .aicard b { display:block; } .aicard code.tag { display:inline-block; margin:4px 0; font-size:12px; }
+  .aicard.def { border-color:var(--ok); }
+  .gate { display:flex; gap:8px; align-items:center; margin-top:8px; font-weight:600; }
+  .gate input { width:auto; }
+  #connPanel > summary { cursor:pointer; }
+.aicard, .aicard b { color:var(--text) !important; }
+.aicard .tag { color:var(--accent2) !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>⛏️ Simple AI Bridge <small>Connect Any AI to Minecraft</small></h1>
+  <div class="tabs" id="tabs">
+    <button class="tab" data-mode="family">👨‍👩‍👧 Family / Mates</button>
+    <button class="tab" data-mode="budget">💸 Budget / Everyday ($0 Gemini)</button>
+    <button class="tab" data-mode="stream" data-lane-only="streamer">🎥 Streamer Live</button>
+  </div>
+  <div class="lanes" id="laneSwitch" title="Home & Mates hides all the streaming bits. Safety stays on in both.">
+    <button data-lane="home">🏡 Home &amp; Mates (Free)</button>
+    <button data-lane="streamer">🎥 Streamer Pro</button>
+  </div>
+  <div class="row" style="gap:14px">
+    <span class="sp safe" id="aiPill" title="What the AI is doing right now">Safe $0 Mode (No API Key)</span>
+    <span class="badge" id="conn">connecting...</span>
+    <span class="badge dry off" id="dryBadge" role="button" title="Dry-Run Preview: test everything with no server">🧪 Dry-Run off</span>
+    <span class="badge safebadge" id="safeBadge" role="button" title="Is this safe? Click to see exactly what Simple AI Bridge does on your computer">🛡️ Local Only · Nothing Installed</span>
+    <label class="pg on" id="secrets" data-modes="family budget stream" title="Secrets Hidden (Safe for OBS)"><span class="switch"></span><span><span id="secretsLabel">Secrets Hidden (Safe for OBS)</span> <b id="secretsState">ON</b><small class="muted" id="secretsHint">Hides your server address, passwords, API keys, and room codes so chat can't peek if you drag this onto stream.</small></span></label>
+ <button class="sm ghost" id="voiceBtn" title="Read buddy lines aloud with your computer's own free, offline voice ($0)">🔊 Voice OFF</button>
+    <button class="sm ghost" id="endBtn" title="Wrap up and see how the session went">End Session</button>
+    <label class="pg" id="pg" title="One-click PG / Sponsor-Safe"><span class="switch"></span><span>PG / Sponsor-Safe <b id="pgState">ON</b></span></label>
+    <button class="stop" id="stopBtn" title="Turns Simple AI Bridge off completely. Nothing keeps running in the background.">⏹ Stop &amp; Close Completely</button>
+  </div>
+</header>
+
+<div class="top">
+  <div class="onboard" id="onboard" hidden>
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><h2>👋 Welcome! Pick your vibe and you're ready to go.</h2><button class="skip" id="obSkip">Skip — take me straight in</button></div>
+    <div><b>First, how will you play?</b> <span class="muted">(you can switch any time at the top)</span></div>
+    <div class="lanepick" id="obLanes">
+      <button data-lane="home"><b>🏡 Home &amp; Mates (Free)</b>Playing at home with family and friends. No streaming accounts, no keys. Co-op mini-games, Family Flat and Fort Battle. Free forever.</button>
+      <button data-lane="streamer"><b>🎥 Streamer Pro</b>Going live: chat triggers, OBS overlays, Stream Deck, Mega Collab and the Streamer Chaos Stage. Safety stays on either way.</button>
+    </div>
+    <p style="margin:4px 0">One click sets up the dashboard, the PG filter, Secrets Hidden, cooldowns and a co-host voice. Every vibe starts in <b>Safe $0 Mode</b>, so nothing can cost money, and your saved keys and server details are never touched. This card only shows once.</p>
+    <div><b>Your AI brain (nothing is downloaded for you):</b></div>
+    <div class="aicards">
+      <div class="aicard def"><b>🛡️ Safe $0 Mode (No AI — Default)</b><code class="tag">$0 forever · 100% private · Ready right now</code><div class="muted">Instant builds, mini-games, undo, and stream triggers. Nothing leaves your PC.</div></div>
+      <div class="aicard"><b>💻 Free Offline AI (Ollama — Optional)</b><code class="tag">$0 forever · Unlimited · Stays on your PC</code><div class="muted">Private AI chat plus our big mix-and-match blueprint library — no daily limits or cloud accounts. Uses your PC's CPU/RAM; builds stick to our blueprint packs.</div>
+        <div class="muted" style="margin-top:4px">Get it from <a href="https://ollama.com" target="_blank" rel="noopener noreferrer">https://ollama.com</a>, then run: <code>ollama pull llama3.2:3b</code> <button class="sm ghost copyPull" type="button">Copy</button> <button class="sm ghost recheckOll" type="button">Re-check Ollama</button></div>
+        <div class="muted ollRecheckRes"></div></div>
+      <div class="aicard"><b>☁️ Cloud AI (Free Gemini or Paid Key — Optional)</b><code class="tag">Smartest custom builds · Zero PC load</code><div class="muted">Free Gemini needs no card — <b>heads up:</b> Google's free tier may use prompts to train AI (never share real names). Paid keys aren't used for AI training and obey your hard spend cap.</div></div>
+    </div>
+    <div class="vibes" id="obVibes"></div>
+    <div class="row" style="gap:8px"><button class="sm" id="obDry">🧪 Try Dry-Run Preview (no server needed)</button><button class="sm ghost" id="obConnect">🔌 Connect my Minecraft world first</button><button class="sm ghost testVoice" type="button">🔊 Test Voice</button></div>
+    <div class="muted" id="obRes" style="margin-top:8px;color:#c7d4ee"></div>
+  </div>
+  <div class="hero" id="demoHero" hidden>
+    <div class="row"><h2>👋 Try it in 10 seconds. No key, no setup.</h2><span class="spendbig" id="heroSpend" title="Real money spent this session">$0.00</span></div>
+    <p>You are in <b>Demo / Safe $0 Mode</b>: nothing is sent to any AI service and nothing costs money. Press a button and watch.</p>
+    <div class="btns">
+      <button class="try" id="heroFlat">🏡 Build Family Flat</button>
+      <button class="try" id="heroFire">🎆 Trigger Fireworks</button>
+      <button class="try" id="heroPoll">🗳️ Run Chaos Poll</button>
+      <button class="try ghost" id="heroConnect">Connect to My Real Minecraft World →</button>
+      <button class="sm ghost" id="heroHide" title="Hide this banner">✕</button>
+    </div>
+    <div class="muted" id="heroRes" style="margin-top:8px;color:#c7d4ee"></div>
+  </div>
+  <details class="panel" id="connPanel" style="margin-top:12px">
+    <summary id="connSummary">🔌 Connect to My Real Minecraft World</summary>
+    <div><b>Where's your Minecraft world? On this PC, or rented online like Apex / Shockbyte / Bisect / PebbleHost?</b></div>
+    <div class="where"><label><input type="radio" name="where" id="wherePc" value="pc" checked> On this PC (or another PC at home)</label><label><input type="radio" name="where" id="whereOnline" value="online"> Rented online</label></div>
+    <div id="doctorWrap">
+      <a href="#" class="okline" id="doctorOk" hidden>✔ Server's all good</a>
+      <div id="doctorBox">
+        <div class="row" style="gap:6px"><input id="dFolder" placeholder="Your server folder, e.g. C:\Minecraft\server" aria-label="Server folder" style="flex:1"><button class="sm" id="dCheck">Check My Server</button></div>
+        <div class="muted" id="dRes" style="margin:6px 0"></div>
+        <button class="sm warn" id="dFix" hidden>Fix it for me (saves a backup first)</button>
+        <div class="row" style="gap:6px;margin-top:6px;justify-content:flex-start"><button class="sm ghost" id="verCheck" type="button">🔎 Check Minecraft version</button><button class="sm ghost testVoice" type="button">🔊 Test Voice</button><span class="muted" id="verRes"></span></div>
+      </div>
+    </div>
+    <ol class="steps" id="stepsPc">
+      <li>In your server's <code>server.properties</code> set <code>enable-rcon=true</code>, <code>rcon.port=25575</code> and a <code>rcon.password=</code> of your choice (or press <b>Check My Server</b> and let it do that). Restart the Minecraft server.</li>
+      <li>Type the same details here and press <b>Test connection</b> (nothing is saved).</li>
+      <li>Copy the snippet into <code>config.json</code> (next to <code>server.mjs</code>), then restart Simple AI Bridge. The top bar will say 🟢 Live RCON.</li>
+    </ol>
+    <ol class="steps" id="stepsOnline" hidden>
+      <li>Open your host's web panel → <b>Files</b> (or Config) → <code>server.properties</code>. Set <code>enable-rcon=true</code> and a long <code>rcon.password</code>. Note the <code>rcon.port</code>: many hosts give you a special one.</li>
+      <li>Restart the server from the panel. Type its address (the IP or name from the panel, without the <code>:port</code>), the RCON port and the password here, then press <b>Test connection</b>.</li>
+      <li>Copy the snippet into <code>config.json</code> and restart Simple AI Bridge.</li>
+    </ol>
+    <div class="row" style="gap:6px"><input id="cHost" class="secret-input" value="127.0.0.1" aria-label="Server address" style="flex:2"><button class="peek-in" data-for="cHost" type="button">Peek</button><input id="cPort" value="25575" aria-label="RCON port" style="flex:1"><input id="cPass" type="password" data-type="password" placeholder="RCON password" aria-label="RCON password" style="flex:2"></div>
+    <div class="row" style="margin-top:8px"><button class="sm" id="cTest">Test connection</button><span class="muted" id="cRes"></span></div>
+    <pre class="snip" id="cSnip"></pre>
+    <div class="muted">Works for a server on this PC, your home network or a rented one. Bedrock-only servers (like most Realms) have no RCON, so use the demo for those.</div>
+  </details>
+</div>
+
+<main>
+  <section>
+    <div class="intro" id="intro"></div>
+    <div class="panel" id="simPanel">
+      <div class="row"><h2 style="margin:0">💡 What Would Tonight Cost?</h2><span class="simpill">Simulation Only — $0.00 Real Spend</span></div>
+      <div class="muted" style="margin:6px 0">A pretend 2-hour session, run twice: plain "AI answers everything" vs Simple AI Bridge. Nothing is sent anywhere.</div>
+      <div class="seg" id="simPresets"></div>
+      <div class="row" style="gap:8px"><label class="muted">My Cap <select id="simCap" style="width:auto"></select></label><label class="muted">Prices like <select id="simProv" style="width:auto"><option value="gemini">Gemini</option><option value="openai">OpenAI</option></select></label><button class="sm ghost" id="simRun">▶ Replay</button></div>
+      <div class="race">
+        <div class="lab"><span>🔥 Plain AI Mode</span><b id="simPlainTxt">$0.00</b></div>
+        <div class="track"><i class="plain" id="simPlain"></i><u id="simCapMarkP"></u></div>
+        <div class="lab"><span>🌉 Simple AI Bridge</span><b id="simBridgeTxt">$0.00</b></div>
+        <div class="track"><i class="bridge" id="simBridge"></i><u id="simCapMarkB"></u></div>
+        <div class="muted" id="simClock" style="margin-top:4px"></div>
+      </div>
+      <div class="callout eco" id="calEco"></div>
+      <div class="callout cap" id="calCap"></div>
+      <div id="simSummary" style="font-weight:700;margin:8px 0"></div>
+      <details><summary class="muted">Raw token details</summary><pre class="snip" id="simRaw"></pre></details>
+      <div class="row" style="margin-top:8px"><button class="try" id="simApply">Use This Cap</button><span class="muted" id="simApplyRes"></span></div>
+    </div>
+    <h2>Starter worlds</h2>
+    <div class="packs" id="worldPacks"></div>
+    <div class="row" style="justify-content:space-between;align-items:center;margin-top:16px"><h2 style="margin:0">🎁 Free Add-On Packs</h2>
+      <span class="row" style="gap:6px"><label class="sm ghost filebtn button" title="Add a pack someone shared with you (.json only, checked before it's used)">📥 Import .json<input type="file" id="packFile" accept=".json,application/json" hidden></label><button class="sm ghost" id="packSkip" title="Run the rest of the current mini-game now and tidy up">⏭ Finish game now</button></span></div>
+    <div class="muted" style="margin:4px 0 8px">Co-op mini-games for your home or LAN server and new personalities for your AI buddy. All free, no streaming account and no AI key needed. Packs are plain data files: they can't run code.</div>
+    <div class="muted" id="packRes" style="margin-bottom:6px"></div>
+    <div class="shelf" id="packShelf"></div>
+    <h2>What works right now</h2>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <aside>
+    <div class="panel" id="safetyPanel">
+      <h2>🛡️ Is This Safe?</h2>
+      <ul class="safelines" id="safeLines"><li class="muted">Checking…</li></ul>
+      <div class="muted" id="safeDelete"></div>
+      <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="sm ghost" id="safeVerify">✔ Verify Files</button><button class="sm ghost" id="safeDebug">📋 Copy Safe Debug Report</button><button class="sm ghost" id="safeAsk">🤖 Ask Your Own AI If This Is Safe</button></div>
+      <div class="muted" id="safeRes" style="margin-top:6px"></div>
+      <button class="stop huge" id="stopBtn2">⏹ Stop &amp; Close Completely</button>
+    </div>
+
+    <div class="panel" id="meterPanel">
+      <h2>Live Spend Meter</h2>
+      <div class="row"><span class="big" id="spendTxt">$0.00</span><span class="pill" id="meterPill">Normal</span></div>
+      <div class="row" style="justify-content:flex-start;gap:6px;margin-top:4px"><button class="ghost" id="meterReset" title="Clears today's real spend meter (Parent PIN needed when one is set)">Reset today's meter</button><span class="muted" id="meterResetRes"></span></div>
+      <div class="meter" id="meter" style="margin:8px 0"><i id="meterFill"></i><u id="meterMark"></u></div>
+      <div class="muted" id="meterNote"></div>
+      <div class="row muted" style="margin-top:8px"><span>Calls: <b id="mCalls">0</b></span><span>Fast/Smart: <b id="mBrains">0/0</b></span><span>⚡ Zero-credit saved: <b id="mZero">0</b></span></div>
+      <div class="muted" id="mSaved"></div>
+    </div>
+
+    <div class="panel">
+      <h2>World tools</h2>
+      <div class="row"><button class="sm warn" id="undoBtn">↩ Undo last build</button><span class="muted" id="undoInfo"></span></div>
+      <div class="row" style="gap:6px;margin-top:6px;justify-content:flex-start;flex-wrap:wrap"><button class="sm ghost" id="rescueBtn">🧭 Back to Last Build / Rescue Me</button><button class="sm ghost" id="sunnyBtn">☀️ Sunny Day</button><button class="sm ghost" id="supportBtn">📋 Copy Safe Support Info</button></div>
+      <div class="muted" id="wtRes" style="margin-top:4px"></div>
+      <ul class="plain" id="hist" style="margin-top:8px"></ul>
+    </div>
+
+    <details class="panel" id="lessonsPanel">
+      <summary><h2 style="display:inline">🧠 Local AI Lessons ($0)</h2></summary>
+      <div class="muted">One-line tips your AI companions learned while playing (what worked, what failed). One shared notebook on this computer (data/lessons.json, up to 50): when one AI learns a trick, every connected AI gets it. Never sent anywhere, costs $0.</div>
+      <div class="note" id="lessonTip" style="margin-top:6px">💡 Tip: Your lessons belong to you — download a backup anytime to reuse with Ollama or any other free local AI.</div>
+      <div class="row" style="margin-top:6px;gap:6px"><select id="lessonTopic" aria-label="Lesson topic"><option value="">All topics</option><option>general</option><option>parkour</option><option>ctw</option><option>building</option><option>lava</option><option>treasure</option><option>zombies</option><option>buildoff</option></select><button class="sm ghost" id="lessonRefresh">↻ Refresh</button></div>
+      <ul class="plain" id="lessonList" style="margin-top:8px"></ul>
+      <div class="row" style="margin-top:6px;justify-content:flex-start;gap:6px;flex-wrap:wrap"><a class="btn sm ghost" id="lessonDlJson" href="/api/lessons/export?format=json" download="simple-ai-bridge-lessons.json">⬇ Download (.json)</a><a class="btn sm ghost" id="lessonDlMd" href="/api/lessons/export?format=md" download="simple-ai-bridge-lessons.md">⬇ Download for Any AI (.md)</a><button class="sm ghost" id="lessonImport">⬆ Import (.json)</button><input type="file" id="lessonFile" accept=".json,application/json" hidden><button class="sm ghost" id="lessonClear">🗑 Clear all lessons</button></div>
+      <div class="muted" id="lessonRes" style="margin-top:4px"></div>
+    </details>
+
+    <div class="panel" id="notesPanel">
+      <h2>📓 World Notebook</h2>
+      <div class="muted">Short notes any AI you connect can read. They stay on this computer (data/world-memory.json, up to 50), so if you swap AI brains the world still remembers.</div>
+      <div class="row" style="margin-top:6px;gap:6px"><input id="noteSubj" placeholder="About (a player or place)" maxlength="40" aria-label="Note subject" style="flex:1"><input id="noteText" placeholder="The note" maxlength="200" aria-label="Note text" style="flex:2"><button class="sm" id="noteAdd">Save</button></div>
+      <ul class="plain" id="noteList" style="margin-top:8px"></ul>
+      <div class="row" style="margin-top:6px;justify-content:flex-start;gap:6px"><button class="sm ghost" id="noteBrief">📋 Copy World Brief</button><button class="sm ghost" id="noteClear">🗑 Forget all notes</button></div>
+      <div class="muted" id="noteRes" style="margin-top:4px"></div>
+    </div>
+
+    <div class="panel" id="remotePanel">
+      <h2>📱 Phone / Tablet Remote (Home Wi-Fi)</h2>
+      <div class="muted">Big buttons on your iPhone, iPad, Android or Chromebook: Panic Pause, Undo, mini-games, free triggers and starter worlds. Off until you switch it on. Only devices on your home Wi-Fi with the PIN can use it.</div>
+      <div id="remoteInfo" style="margin-top:8px"></div>
+      <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="sm" id="remoteToggle">Switch on</button><button class="sm ghost" id="remotePin">🔑 New PIN</button></div>
+      <div class="muted" id="remoteRes" style="margin-top:6px"></div>
+    </div>
+
+    <div class="panel" id="npcPanel">
+      <h2>🏘️ Lived-In World <span class="pill" id="npcPill">0 NPCs</span></h2>
+      <div class="muted">Friendly named townsfolk, pets and a cheeky Loot Goblin. Every one is tagged <code>sab_npc</code>, so Clear only removes ours — never your own pets or villagers. Max 12 per press, 30 in the world.</div>
+      <div class="row" style="gap:6px;margin-top:8px;justify-content:flex-start;flex-wrap:wrap"><button class="sm" id="npcLife">✨ Bring My Area to Life</button><button class="sm ghost" id="npcClear">🧹 Clear SAB NPCs</button><label class="muted"><input type="checkbox" id="npcLiving" style="width:auto"> Living World moments</label></div>
+      <div id="chaosBox" hidden style="margin-top:8px">
+        <hr><b>⚔️ Chaos &amp; Rival NPCs</b> <span class="muted">(PG-Safe is OFF. Never Creepers, Ghasts or the Wither.)</span>
+        <div class="row" style="gap:6px;margin-top:6px"><select id="chaosSquad" style="flex:1"><option value="skeleton_archers">Skeleton Archers</option><option value="pillager_patrol">Pillager Patrol</option><option value="chicken_jockeys">Chicken Jockeys</option><option value="witch_coven">Witch Coven</option><option value="phantom_swarm">Phantom Swarm</option></select><input id="chaosPin" class="secret-input" type="password" data-type="password" placeholder="Parent PIN (if set)" style="width:130px"><button class="sm warn" id="chaosGo">Spawn</button></div>
+      </div>
+      <div class="row" style="gap:6px;margin-top:6px;justify-content:flex-start"><input id="pinNew" class="secret-input" type="password" data-type="password" placeholder="New Parent PIN (4-8 digits)" style="width:190px"><input id="pinOld" class="secret-input" type="password" data-type="password" placeholder="Old PIN (if any)" style="width:130px"><button class="sm ghost" id="pinSet">Set Parent PIN</button></div>
+      <div class="row" id="peacefulRow" hidden style="margin-top:6px"><span class="muted" id="peacefulTxt"></span><button class="sm" id="easyBtn">Switch to Easy</button></div>
+      <div class="muted" id="npcRes" style="margin-top:6px"></div>
+    </div>
+
+    <div class="panel">
+      <h2><span data-lane-only="streamer">Guest Pass &amp; </span>Players</h2>
+      <ul class="plain" id="players"></ul>
+      <div class="row" id="hostPick" hidden style="margin-top:6px"><span class="muted">👑 Who is the host?</span><select id="hostSel" style="flex:1"></select></div>
+      <div class="muted" style="margin-top:6px">Visitors are detected automatically. No guest setup needed. Bots are filtered out.</div>
+    </div>
+
+    <div class="panel" id="discordPanel">
+      <h2>Discord</h2>
+      <div class="muted">Free: post session recaps, Build-Judge scorecards and thumbnail snaps to your Discord channel.</div>
+      <div class="row" style="margin-top:6px;gap:6px"><input id="dcHook" class="secret-input" placeholder="https://discord.com/api/webhooks/..." aria-label="Discord webhook URL" style="flex:1"><button class="peek-in" data-for="dcHook" type="button">Peek</button><button class="sm" id="dcSave">Save</button><button class="sm ghost" id="dcTest">Test</button></div>
+      <div class="row muted" style="justify-content:flex-start;gap:12px;margin-top:4px"><label><input type="checkbox" id="dcRecaps" style="width:auto" checked> Recaps</label><label><input type="checkbox" id="dcJudge" style="width:auto" checked> Judge scorecards</label><label><input type="checkbox" id="dcThumbs" style="width:auto" checked> Thumbnails</label></div>
+      <div class="muted" id="dcInfo" style="margin-top:4px"></div>
+      <div data-modes="stream" id="dcBotBox">
+        <hr><b>Members-only room (Streamer Pro)</b>
+        <div class="muted">Members with your supporter role type <code>!fireworks</code> or <code>!say hi</code> in your private channel and it happens in the world. Set <code>botToken</code>, <code>allowedChannelIds</code> and <code>paidRoleId</code> in config.json (needs Node 22+).</div>
+        <div class="row" style="margin-top:6px;justify-content:flex-start"><button class="sm" id="dcBotOn">Connect bot</button><button class="sm ghost" id="dcBotOff">Disconnect Discord</button></div>
+        <div class="muted" id="dcBotInfo" style="margin-top:4px"></div>
+      </div>
+    </div>
+
+    <div class="panel" id="aiPanel">
+      <h2>AI brain</h2>
+      <div class="aicards">
+      <div class="aicard def"><b>🛡️ Safe $0 Mode (No AI — Default)</b><code class="tag">$0 forever · 100% private · Ready right now</code><div class="muted">Instant builds, mini-games, undo, and stream triggers. Nothing leaves your PC.</div></div>
+      <div class="aicard"><b>💻 Free Offline AI (Ollama — Optional)</b><code class="tag">$0 forever · Unlimited · Stays on your PC</code><div class="muted">Private AI chat plus our big mix-and-match blueprint library — no daily limits or cloud accounts. Uses your PC's CPU/RAM; builds stick to our blueprint packs.</div>
+        <div class="muted" style="margin-top:4px">Get it from <a href="https://ollama.com" target="_blank" rel="noopener noreferrer">https://ollama.com</a>, then run: <code>ollama pull llama3.2:3b</code> <button class="sm ghost copyPull" type="button">Copy</button> <button class="sm ghost recheckOll" type="button">Re-check Ollama</button></div>
+        <div class="muted ollRecheckRes"></div></div>
+      <div class="aicard"><b>☁️ Cloud AI (Free Gemini or Paid Key — Optional)</b><code class="tag">Smartest custom builds · Zero PC load</code><div class="muted">Free Gemini needs no card — <b>heads up:</b> Google's free tier may use prompts to train AI (never share real names). Paid keys aren't used for AI training and obey your hard spend cap.</div></div>
+    </div>
+      <div class="row" style="margin-top:8px"><button class="sm ghost" id="ollDetect">Re-check Ollama</button><button class="sm" id="ollUse">Use it ($0)</button><button class="sm ghost" id="ollOff">Stop using it</button></div>
+      <div class="muted" id="ollInfo" style="margin-top:6px"></div>
+      <div class="muted" id="envInfo" style="margin-top:4px"></div>
+    </div>
+
+    <div class="panel" id="connectAiPanel">
+      <h2>🔌 Connect My AI</h2>
+      <div class="muted">Let Claude Desktop, Cursor or any MCP app use Simple AI Bridge's tools. Copy a block, paste it into the app's MCP settings, and keep Simple AI Bridge running.</div>
+      <div class="row" style="margin-top:6px;gap:6px;justify-content:flex-start"><button class="sm" id="caClaude">Copy for Claude Desktop</button><button class="sm" id="caCursor">Copy for Cursor</button></div>
+      <ol class="muted" id="caSteps" style="margin:6px 0 0 18px;padding:0"></ol>
+      <div class="muted" id="caRes" style="margin-top:4px"></div>
+    </div>
+
+    <div class="panel" data-modes="stream" id="viralPanel">
+      <h2>30-Second Viral Moment</h2>
+      <div class="muted">A pretend stream moment, start to finish. $0.00, zero AI calls.</div>
+      <button class="try" id="viralBtn" style="margin:8px 0;width:100%">🎬 Simulate a 30-Second Viral Stream Moment</button>
+      <ol class="steps vsteps" id="viralSteps">
+        <li data-n="1">A viewer tips $5 and the Hype-Train bar fills</li>
+        <li data-n="2">Creeper + Fireworks fire instantly (Zero-Credit)</li>
+        <li data-n="3">The AI persona says "Uh oh, A viewer just tipped $5 to ruin your fort!"</li>
+        <li data-n="4">An OBS highlight marker drops</li>
+        <li data-n="5">The Spend Meter flashes $0.00</li>
+      </ol>
+      <div class="muted" id="viralRes"></div>
+    </div>
+
+    <div class="panel" data-modes="stream" id="hypePanel">
+      <h2>Hype Train</h2>
+      <div class="row"><b id="hypeLabel"></b><span class="muted" id="hypeTxt"></span></div>
+      <div class="hype" style="margin:8px 0"><i id="hypeFill"></i></div>
+      <div class="muted" id="challengeTxt"></div>
+    </div>
+
+    <div class="panel" id="licPanel" data-lane-only="streamer">
+      <h2>Streamer Pro</h2>
+      <div class="row"><b id="licEdition"></b><span class="pill ok" id="licPill">Trial</span></div>
+      <div class="muted" id="licText" style="margin:6px 0"></div>
+      <div class="banner" id="licBanner" hidden><div id="licBannerText"></div><div class="row" style="margin-top:8px;justify-content:flex-start"><button class="sm" id="licChip">Chip In</button><button class="sm ghost" id="licContinue">Continue / All good for now</button></div></div>
+      <div class="muted" style="margin:6px 0">30-day free trial, then A$5/month or A$80 lifetime.</div>
+      <button class="sm" id="keyBtn">🔑 Get a free "Starting Out" key</button>
+      <div class="row" id="licEnter" style="margin-top:8px;gap:6px"><input id="licKeyIn" class="secret-input" placeholder="Paste your Streamer Pro key" aria-label="Streamer Pro licence key" autocomplete="off" style="flex:1"><button class="sm" id="licActivate">Activate</button></div>
+      <div class="muted" id="licKey" style="margin-top:6px"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Live activity</h2>
+      <ul class="plain" id="feed"></ul>
+    </div>
+    <div class="panel" data-modes="stream" id="goLivePanel">
+      <h2>✈️ Go-Live Check</h2>
+      <div class="muted" id="plHead">Checking…</div>
+      <div id="plList"></div>
+      <div class="row" style="margin-top:8px;gap:6px"><button class="sm ghost" id="plRefresh">Check again</button><select id="vibeSel" style="flex:1" aria-label="Vibe"></select><button class="sm" id="vibeGo">Use this vibe</button></div>
+      <div class="muted" id="plRes" style="margin-top:6px"></div>
+    </div>
+    <div class="panel" data-modes="stream" id="obsPanel">
+      <h2>📺 10-Second OBS Setup</h2>
+      <div class="muted">In OBS: <b>Sources → + → Browser</b>, paste a link, set the size shown. Backgrounds are already transparent.</div>
+      <div id="obsList"></div>
+      <div class="row" style="margin-top:8px"><button class="sm" id="obsTest">🎉 Fire Test Alert</button><span class="muted" id="obsRes"></span></div>
+    </div>
+    <div class="panel" data-modes="stream" id="sdPanel">
+      <h2>🎛️ Stream Deck buttons</h2>
+      <div class="muted">Add a <b>Website</b> action (tick "GET request in background") or a Touch Portal / Loupedeck HTTP action, and paste a link. Links only work on this computer.</div>
+      <div id="sdList"></div>
+      <div class="row" style="margin-top:8px"><button class="sm ghost" id="sdRotate">🔑 New token (old links stop)</button><span class="muted" id="sdRes"></span></div>
+      <details style="margin-top:6px"><summary class="muted">Cheat sheet</summary><div class="muted" id="sdCheat"></div></details>
+    </div>
+    <div class="panel" id="aiPromptPanel" data-lane-only="streamer">
+      <h2>🤖 Get help from any AI</h2>
+      <div class="muted">Copies a ready-made prompt for Grok, ChatGPT or Claude to design triggers, write a co-host persona or audit this app. No keys or passwords are included.</div>
+      <div class="row" style="margin-top:8px"><button class="sm" id="aiPromptBtn">Copy AI Setup Prompt</button><span class="muted" id="aiPromptRes"></span></div>
+    </div>
+    <div class="panel" data-modes="stream" id="deckPanel">
+      <h2>Creator Control Deck</h2>
+      <button class="panic" id="panicBtn">⏸ PAUSE EVERYTHING</button>
+      <div class="row" style="margin-top:6px;gap:4px"><span class="muted">Copy for Stream Deck:</span><button class="sm ghost" data-sd="toggle-pause" data-label="⏯ Pause">⏯ Pause</button><button class="sm ghost" data-sd="undo" data-label="↩ Undo">↩ Undo</button><button class="sm ghost" data-sd="toggle-secrets" data-label="🙈 Secrets">🙈 Secrets</button><button class="sm ghost" data-sd="test-alert" data-label="🎉 Test alert">🎉 Test alert</button></div>
+      <div class="row" style="margin-top:8px"><button class="sm ghost" id="deckCancel">Drop held actions</button><button class="sm warn" id="deckStop">Emergency stop</button></div>
+      <label class="gate"><input type="checkbox" id="chatGate"> Allow viewer chat commands (<code>!fireworks</code>, <code>!rain</code>, <code>!loot</code>, etc.)</label>
+      <div class="muted" id="gateHint">Off by default on Twitch, YouTube, TikTok and Discord. Cooldowns always apply. While paused, chat commands are dropped (never saved up).</div>
+      <div class="muted" id="deckInfo" style="margin-top:6px"></div>
+      <ul class="plain" id="deckQueue"></ul>
+      <div class="muted" style="margin-top:8px">Try it with pretend viewers:</div>
+      <div class="sim" id="simBtns"></div>
+      <div class="row" style="margin-top:8px"><input id="twitchCh" placeholder="Twitch channel to read" style="flex:1"><button class="sm" id="twitchBtn">Read chat</button><button class="sm ghost" id="twitchOff">Disconnect Twitch</button></div>
+    </div>
+
+    <div class="panel" id="voicePanel" data-lane-only="streamer">
+      <h2>Voices &amp; challenge packs</h2>
+      <div class="row"><select id="personaSel" style="flex:1"></select><label class="muted"><input type="checkbox" id="speakToggle" style="width:auto"> Read lines aloud</label></div>
+      <div class="row" style="margin-top:6px"><input id="sayText" placeholder="Something for the buddy to say" style="flex:1"><button class="sm" id="sayBtn">Say it</button><button class="sm ghost" id="personaStop">⏹ Stop persona</button></div>
+      <hr>
+      <div class="row"><select id="packSel" style="flex:1"></select><button class="sm" id="packStart">Start</button></div>
+      <div class="row" style="margin-top:6px"><button class="sm ghost" id="packExport">Export JSON</button><label class="sm ghost filebtn button">Import JSON<input type="file" id="packImport" accept=".json,application/json" hidden></label></div>
+      <div class="muted" id="packInfo" style="margin-top:6px"></div>
+    </div>
+
+    <div class="panel" data-modes="stream" id="sabPanel">
+      <h2>Cross-Stream Sabotage</h2>
+      <div class="row"><button class="sm" id="sabCreate">Open a room</button><input id="sabCode" class="secret-input" placeholder="6-digit code" maxlength="6" style="width:110px"><button class="peek-in" data-for="sabCode" type="button">Peek</button><button class="sm ghost" id="sabJoin">Join</button></div>
+      <input id="sabRelay" class="secret-input" placeholder="Relay URL: blank = this computer, or your https:// relay" style="margin-top:6px">
+      <div class="row" style="margin-top:6px"><select id="sabTrig" style="flex:1"></select><button class="sm warn" id="sabSend">Send to their world</button></div>
+      <div class="muted" id="sabInfo" style="margin-top:6px"></div>
+    </div>
+
+    <div class="panel" data-modes="stream" id="collabPanel">
+      <h2>Mega Collab SMP <span class="pill" id="collabPill">0 / 20 streamers</span></h2>
+      <div class="muted">Up to 20 streamers on your server. Guest Passes are always free. Each streamer's chat can buff or gift their own streamer, or send chaos to a rival streamer or team.</div>
+      <div class="row" style="margin-top:8px"><input id="cpLabel" placeholder="Guest streamer's name (optional)" style="flex:1"><button class="sm" id="cpNew">Make a free Guest Pass</button></div>
+      <details style="margin-top:8px"><summary>Joining with a Guest Pass?</summary>
+        <div class="row" style="margin-top:6px"><input id="cjCode" class="secret-input" placeholder="GP-XXXXXXXX" style="width:140px"><button class="peek-in" data-for="cjCode" type="button">Peek</button><input id="cjStreamer" placeholder="Your streamer name" style="flex:1"></div>
+        <div class="row" style="margin-top:6px"><input id="cjMc" class="secret-input" placeholder="Minecraft name (Bedrock: .Gamertag)" style="flex:1"><button class="peek-in" data-for="cjMc" type="button">Peek</button><select id="cjTeam"></select></div>
+        <div class="row" style="margin-top:6px"><input id="cjChannel" class="secret-input" placeholder="Twitch name or channel link (optional)" style="flex:1"><button class="peek-in" data-for="cjChannel" type="button">Peek</button><button class="sm" id="cjGo">Join the collab</button></div>
+      </details>
+      <div id="collabList" style="margin-top:8px"></div>
+      <div class="row" style="margin-top:8px"><select id="cfAction" style="flex:1"></select><select id="cfTarget" style="flex:1"></select><button class="sm warn" id="cfGo">Send</button></div>
+      <div class="row" style="margin-top:8px"><span class="muted">🛡️ Lag Shield, all chats combined: max</span><input id="lsMobs" type="number" min="0" max="200" style="width:64px"><span class="muted">mobs and</span><input id="lsBooms" type="number" min="0" max="50" style="width:56px"><span class="muted">explosions per</span><input id="lsWindow" type="number" min="1" max="600" style="width:56px"><span class="muted">s</span><button class="sm ghost" id="lsSave">Save</button></div>
+      <div class="muted" id="lsInfo"></div>
+      <h3 style="margin:12px 0 4px">Discord Auto-Whitelist</h3>
+      <div class="muted">Supporters type <b>!join TheirMinecraftName</b> in your members channel (one name each, and <b>!leave</b> to step out). When the supporter role ends, their spot goes too.</div>
+      <div class="row" style="margin-top:6px"><input id="wlName" class="secret-input" placeholder="Add a name yourself (Bedrock: .Gamertag)" style="flex:1"><button class="peek-in" data-for="wlName" type="button">Peek</button><button class="sm ghost" id="wlAdd">Add</button></div>
+      <div id="wlTable" style="margin-top:6px"></div>
+      <div class="muted" id="collabInfo" style="margin-top:6px"></div>
+    </div>
+
+    <div class="panel" data-modes="stream" id="camPanel">
+      <h2>Cameraman &amp; thumbnails</h2>
+      <div class="row"><input id="camTarget" placeholder="Player or landmark" style="flex:1"><button class="sm" id="camGo">Orbit</button><button class="sm ghost" id="camStop">Stop</button></div>
+      <div class="row" style="margin-top:6px"><input id="thumbLabel" value="Epic moment" style="flex:1"><button class="sm" id="thumbSnap">Snap</button><button class="sm ghost" id="markBtn">Mark highlight</button></div>
+      <div class="muted" id="camInfo" style="margin-top:6px"></div>
+      <div class="thumbs" id="thumbs"></div>
+    </div>
+
+    <div class="panel" data-modes="stream family" id="judgePanel">
+      <h2>Build-Battle Judge</h2>
+      <div class="row"><input id="jTheme" value="Treehouse" style="flex:1"><button class="sm ghost" id="jRound">New round</button></div>
+      <div class="row" style="margin-top:6px"><input id="jBuilder" value="" placeholder="Builder name" style="flex:1"><label class="sm ghost filebtn button">📷 Photo<input type="file" id="jFile" accept="image/png,image/jpeg,image/webp" hidden></label><button class="sm" id="jScore">Judge it</button></div>
+      <div class="muted" id="jFileName"></div>
+      <ol class="board" id="jBoard"></ol>
+      <button class="sm warn" id="jCrown">Crown the winner 🎆</button>
+      <div class="muted" id="jInfo" style="margin-top:6px"></div>
+    </div>
+  </aside>
+</main>
+
+<dialog class="modal" id="exportDlg">
+  <h3 style="margin-top:0">Export challenge pack</h3>
+  <div class="muted">Add a credit so friends know who made it (both optional).</div>
+  <input id="expBy" maxlength="40" placeholder="Created by (your name or channel)">
+  <input id="expUrl" maxlength="200" placeholder="Channel link, like https://twitch.tv/yourname">
+  <div class="row" style="margin-top:8px"><button class="sm ghost" id="expCancel">Cancel</button><button class="sm" id="expGo">Export JSON</button></div>
+  <div class="muted" id="expInfo"></div>
+</dialog>
+
+<dialog class="modal" id="nudgeDlg">
+  <h3 style="margin-top:0">🎉 That's a wrap</h3>
+  <p id="nudgeMsg"></p>
+  <div class="row"><button class="sm" id="chipIn">Chip In</button><button class="sm ghost" id="nudgeOk">All good for now</button></div>
+</dialog>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode: just don't remember */ } };
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Secrets Hidden (Safe for OBS): wrap anything private so Streamer Mode can mask it behind •••••• [Peek].
+const sec = (v) => '<span class="secret"><span class="sv">' + esc(v) + '</span><span class="sm">••••••</span><button class="peek" type="button">Peek</button></span>';
+let S = null, mode = 'family';
+
+async function api(path, body) {
+  const r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ ok: false, error: 'Bad response' }));
+  // v0.9.1: never show a bare "OK" (the HTTP status text) as an error: use the real reason Minecraft gave.
+  if (!r.ok || j.ok === false) throw new Error(j.error || (Array.isArray(j.errors) && j.errors.length ? 'Minecraft refused part of that: ' + j.errors[0] : '') || j.message || (r.ok ? 'That did not fully work this time.' : (r.statusText && r.statusText !== 'OK' ? r.statusText : 'HTTP ' + r.status)));
+  return j;
+}
+const trig = (trigger, by) => api('/api/trigger', { trigger, by: by || 'You' });
+// v0.9.0: plain-English confirmations (no raw JSON under the Try It buttons).
+const RAIN_HINT = ' (Deserts & badlands stay dry in Minecraft.)';
+const plain = (r) => { if (!r || typeof r !== 'object') return 'Done!'; if (r.label && r.ok !== false) return '✔ ' + r.label + ' done.'; if (r.ok === false) return r.error || 'That did not work this time.'; if (r.players && r.players.all) return 'Players online: ' + (r.players.all.join(', ') || 'nobody'); if (r.pgSafe !== undefined) return 'PG-Safe is ' + (r.pgSafe ? 'ON' : 'OFF') + '.'; if (r.mode) return 'Done: ' + r.mode + '.'; return 'Done!'; };
+// L6 (Round 5): ONE badge per result: a red ✖ when it failed (ok: false), a single ✔ when it worked (never "✔ ✔").
+const tryBadge = (r) => { const ok = !(r && typeof r === 'object' && r.ok === false); return { ok, text: (ok ? '✔ ' : '✖ ') + String(fmt(r)).replace(/^\s*[✔✖]\s*/u, '') }; };
+const fmt = (r) => r.message ? r.message + (r.ms !== undefined ? ' (' + r.ms + ' ms, ' + (r.aiCalls || 0) + ' AI calls)' : '') + ((r.ran === 'rain' || r.requested === 'rain' || r.weather === 'rain') ? RAIN_HINT : '') : r.reason || r.line || r.text || r.what || r.undone && ('Undid ' + r.undone) || r.goal && ('Agenda: ' + r.goal) || r.fired !== undefined && (r.fired ? r.what : 'Not bored yet (' + r.quietMinutes + ' min quiet)') || r.key || plain(r);
+
+const TRIG_OPTS = [['fireworks', 'Fireworks'], ['loot_drop', 'Loot drop'], ['rain', 'Rain'], ['clear_weather', 'Clear weather'], ['night', 'Night'], ['day', 'Day'], ['speed_boost', 'Speed boost'], ['skin_swap', 'Skin swap'], ['skin_reset', 'Skin reset'], ['fort_timer', 'Fort timer'], ['heal_all', 'Heal all'], ['pg_confetti', 'PG confetti'], ['creeper', 'Creeper (PG swaps it)']];
+
+const CARDS = [
+  { m: 'family stream', icon: '🎆', title: 'Fireworks show', desc: 'Instant and free: runs locally with 0 AI calls.', run: () => trig('fireworks') },
+  { m: 'family', icon: '🌅', title: 'Day / night / weather', desc: 'Change the time or weather in one tap.', f: [{ k: 't', sel: [['day', 'Sunrise'], ['night', 'Night'], ['rain', 'Rain'], ['clear_weather', 'Clear skies']] }], run: (v) => trig(v.t) },
+  { m: 'family stream', icon: '🐾', title: 'Adopt-a-Pet', desc: 'Name a pet. It spawns and the AI roleplays as it.', f: [{ k: 'pet_name', ph: 'Pet name', val: 'Biscuit' }, { k: 'mob', sel: [['cat', 'Cat'], ['wolf', 'Wolf'], ['parrot', 'Parrot'], ['axolotl', 'Axolotl'], ['fox', 'Fox'], ['panda', 'Panda']] }], run: (v) => api('/api/pet', v) },
+  { m: 'family stream', icon: '🏡', title: 'Build a Cosy Cottage', desc: 'A proper little home: door, glass windows, a pitched roof and lanterns inside and out. Undo is one click away.', f: [{ k: 'npcs', sel: [['no', 'Just the house'], ['yes', 'Move NPCs In!']] }], run: (v) => api('/api/blueprint', { blueprint: 'cottage', moveNpcsIn: v.npcs === 'yes' }) },
+  { m: 'family budget stream', icon: '📐', title: 'Free Blueprint Library', desc: '12 blueprints × 9 styles × 3 sizes, $0 and offline. Clears trees, adds a foundation on bumpy ground, always undoable and PG-Safe checked.', f: [{ k: 'blueprint', sel: [['cottage', 'Cosy Cottage'], ['cabin', 'Log Cabin'], ['castle', 'Mini Castle'], ['tower', 'Lookout Tower'], ['treehouse', 'Treehouse'], ['bridge', 'Lantern Bridge'], ['fountain', 'Town Fountain'], ['garden', 'Flower Garden'], ['statue', 'Hero Statue'], ['secret_base', 'Secret Base'], ['market_stall', 'Market Stall'], ['village_square', 'Village Square']] }, { k: 'style', sel: [['oak', 'Oak'], ['spruce', 'Spruce'], ['birch', 'Birch'], ['cherry', 'Cherry Blossom'], ['stone', 'Stone Keep'], ['sandstone', 'Desert Sandstone'], ['deepslate', 'Dark Deepslate'], ['neon', 'Neon Glow'], ['quartz', 'Shiny Quartz']] }, { k: 'size', sel: [['medium', 'Medium'], ['small', 'Small'], ['large', 'Large']] }, { k: 'npcs', sel: [['no', 'No NPCs'], ['yes', 'Move NPCs In!']] }], run: (v) => api('/api/blueprint', { blueprint: v.blueprint, style: v.style, size: v.size, moveNpcsIn: v.npcs === 'yes' }) },
+  { m: 'family stream', icon: '🏃', title: 'Parkour Sprint course', desc: 'A floating, colourful jump course right in front of you, with a lit start and finish.', run: () => api('/api/arena', { kind: 'parkour' }) },
+  { m: 'family stream', icon: '🌋', title: 'Floor Is Lava arena', desc: 'Glowing PRETEND lava (no real lava or fire) with safe islands to hop between.', run: () => api('/api/arena', { kind: 'floor_is_lava' }) },
+  { m: 'family stream', icon: '🐔', title: 'Lucky Drop Chaos', desc: 'A flock of chickens and colourful fireworks pop up right in front of you.', run: () => api('/api/arena', { kind: 'lucky_drop' }) },
+  { m: 'family stream', icon: '🗺️', title: 'Treasure Hunt', desc: 'A real chest hides nearby with a gold marker and a flare. Warmer / colder hints guide you ($0; the AI writes riddles if it is on).', run: () => api('/api/arena', { kind: 'treasure_hunt' }) },
+  { m: 'family', icon: '📺', title: '"Previously on..."', desc: 'A 20-second recap of what happened, with grudges and inside jokes.', run: () => api('/api/recap', { announce: true }) },
+  { m: 'family stream', icon: '🎭', title: 'Subtle prank', desc: 'Harmless and undoable: cryptic sign, trapdoor swap or a surprise chest.', f: [{ k: 'type', sel: [['cryptic_sign', 'Cryptic sign'], ['door_swap', 'Trapdoor swap'], ['chest_nudge', 'Surprise chest']] }], run: (v) => api('/api/prank', v) },
+  { m: 'family budget stream', demo: true, icon: '👋', title: 'Simulate a friend joining', desc: 'Demo only: watch the Collab Guest Pass spot a visitor with zero setup.', f: [{ k: 'name', ph: 'Visitor name (blank = random)' }], run: (v) => api('/api/demo/join', v) },
+  { m: 'budget', icon: '💎', title: 'Loot drop', desc: 'Free trigger: 0 AI calls, saved to your meter.', run: () => trig('loot_drop') },
+  { m: 'budget', icon: '⚡', title: 'Speed boost', desc: 'Everyone zooms for 30 seconds. Costs nothing.', run: () => trig('speed_boost') },
+  { m: 'budget', icon: '❤️', title: 'Heal everyone', desc: 'Instant heal and snack. Costs nothing.', run: () => trig('heal_all') },
+  { m: 'budget', icon: '💬', title: 'Chat → Fast brain', desc: 'Chat and movement go to the free brain (e.g. Gemini Flash free).', run: () => api('/api/route', { task: 'chat' }) },
+  { m: 'budget stream', icon: '🏗️', title: 'Build → Smart brain', desc: 'Big builds and strategy use the smart brain, within your daily cap.', run: () => api('/api/route', { task: 'build', estTokensIn: 2000, estTokensOut: 800 }) },
+  { m: 'budget', demo: true, icon: '📈', title: 'Test Eco-Mode (demo)', desc: 'Jump the meter to 80%: replies get shorter instead of cutting out.', f: [{ k: 'ratio', sel: [['0.8', 'Set to 80%'], ['1', 'Set to 100% (hard stop)'], ['0', 'Reset to 0%']] }], run: (v) => api('/api/budget/simulate', { ratio: Number(v.ratio) }) },
+  { m: 'budget family', icon: '🌦️', title: 'Real-world weather sync', desc: 'Map real weather to the game. Pick one to try it.', f: [{ k: 'condition', sel: [['rain', 'Rainy'], ['sunny', 'Sunny'], ['thunderstorm', 'Thunderstorm']] }], run: (v) => api('/api/weather', v) },
+  { m: 'stream', icon: '🙋', title: 'Viewer triggers a chaos event', desc: 'Shows "Name triggered X!" on the OBS overlay. Free, 0 AI calls.', f: [{ k: 'by', ph: 'Viewer name', val: 'CoolViewer42' }, { k: 'trigger', sel: TRIG_OPTS }], run: (v) => trig(v.trigger, v.by) },
+  { m: 'stream', icon: '🚂', title: 'Hype Train +10', desc: 'Adds likes to the goal bar. Hit the goal and fireworks fire.', run: () => api('/api/hype', { action: 'add', amount: 10 }) },
+  { m: 'stream', icon: '🎁', title: 'Hype goal setup', desc: 'Set the goal label and target.', f: [{ k: 'label', ph: 'Goal label', val: 'Spawn the boss' }, { k: 'target', ph: 'Target', val: '50', num: true }], run: (v) => api('/api/hype', { action: 'configure', ...v }) },
+  { m: 'stream', icon: '🕵️', title: 'Secret agenda', desc: 'The AI picks a hidden goal. Reveal it at the end of the stream.', f: [{ k: 'action', sel: [['start', 'Start (hidden)'], ['reveal', 'Reveal it!']] }], run: (v) => api('/api/agenda', v) },
+  { m: 'stream', icon: '😴', title: 'Boredom Detector', desc: 'If quiet for a few minutes the AI stirs things up. Fire it now to test.', run: () => api('/api/boredom/check', { force: true }) },
+  { m: 'stream family', icon: '🧠', title: 'Add a grudge / joke', desc: 'Saved to world memory and used in the recap.', f: [{ k: 'player', ph: 'Player', val: 'Mike' }, { k: 'text', ph: 'What happened?', val: 'stole the last cake' }], run: (v) => api('/api/grudge', v) },
+  { m: 'stream', icon: '🏰', title: 'Fort timer', desc: 'Starts a 5-minute challenge timer (shows on the overlay).', run: () => trig('fort_timer') },
+  { m: 'stream', demo: true, icon: '💬', title: 'Simulate chat', desc: 'Demo only: a fake player says something (counts as activity).', run: () => api('/api/demo/chat', {}) },
+  { m: 'stream', icon: '📺', title: 'OBS overlay URL', desc: 'Add as an OBS Browser Source (1920×1080, transparent).', run: async () => { const u = location.origin + '/overlay'; try { await navigator.clipboard.writeText(u); } catch {} return { message: 'Copied: ' + u, ms: 0, aiCalls: 0 }; } },
+];
+const INTRO = {
+  family: ['Family / Mates Mode', 'The simple view for playing together. <b>PG-Safe</b> keeps it friendly. Free forever: bring your own key (a free Gemini key works), up to 2 bots.'],
+  budget: ['Budget / Everyday Mode', 'Built around <b>$0 Gemini</b> and <b>Zero-Credit Triggers</b>. Watch the spend meter: at 80% Eco-Mode stretches your budget, at 100% AI pauses but triggers still work.'],
+  stream: ['Streamer Live Mode', 'Big buttons for your second screen. Add <code>/overlay.html</code> to OBS for the Hype Train, status pill and trigger toasts.'],
+};
+
+function renderCards() {
+  const box = $('#cards'); box.innerHTML = '';
+  const realLink = !!(S && S.connection && S.connection.mode !== 'demo' && !S.dryRun); // v0.9.0: hide Demo-only cards on a real server
+  for (const c of CARDS.filter((c) => c.m.split(' ').includes(mode) && !(c.demo && realLink))) {
+    const el = document.createElement('div'); el.className = 'card';
+    el.innerHTML = '<h3>' + c.icon + ' ' + esc(c.title) + '</h3><p>' + esc(c.desc) + '</p>';
+    const vals = {};
+    for (const f of c.f || []) {
+      let inp;
+      if (f.sel) { inp = document.createElement('select'); for (const [v, l] of f.sel) inp.add(new Option(l, v)); }
+      else { inp = document.createElement('input'); inp.placeholder = f.ph || ''; inp.value = f.val || ''; inp.maxLength = 40; }
+      inp.addEventListener('input', () => (vals[f.k] = f.num ? Number(inp.value) : inp.value)); vals[f.k] = f.num ? Number(inp.value) : inp.value;
+      el.append(inp);
+    }
+    const btn = document.createElement('button'); btn.className = 'try'; btn.textContent = 'Try It';
+    const res = document.createElement('div'); res.className = 'res';
+    btn.onclick = async () => {
+      btn.disabled = true; res.className = 'res'; res.textContent = '...';
+      try { const b = tryBadge(await c.run({ ...vals })); res.className = b.ok ? 'res' : 'res err'; res.textContent = b.text; } catch (e) { res.className = 'res err'; res.textContent = '✖ ' + e.message; }
+      btn.disabled = false;
+    };
+    el.append(btn, res); box.append(el);
+  }
+}
+
+function setMode(m, push) {
+  mode = m; document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.mode === m));
+  $('#intro').innerHTML = '<b>' + INTRO[m][0] + '</b><br>' + INTRO[m][1];
+  document.querySelectorAll('[data-modes]').forEach((e) => (e.hidden = !e.dataset.modes.split(' ').includes(m) || (!!e.dataset.laneOnly && !!window.__LANE && e.dataset.laneOnly !== window.__LANE)));
+  renderCards();
+  if (push) api('/api/mode', { uiMode: m }).catch(() => {});
+}
+document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => setMode(t.dataset.mode, true)));
+// H3 (Round 5): actions guarded by the Parent PIN (PG-Safe OFF, spend meter reset, raising the spend cap) ask for it
+// when the server says it is needed, then try once more with it. A PIN is never stored in the page.
+async function withPin(call) {
+  try { return await call(); }
+  catch (e) {
+    if (!/Parent PIN/i.test(e.message) || /Too many/i.test(e.message)) throw e;
+    const pin = prompt(e.message + ' Type the Parent PIN:');
+    if (!pin) throw e;
+    return call(pin.trim());
+  }
+}
+$('#meterReset').onclick = () => { if (!confirm('Reset today\'s REAL spend meter to $0.00?')) return; withPin((pin) => api('/api/budget/reset', { confirm: true, ...(pin ? { pin } : {}) })).then(() => { $('#meterResetRes').textContent = '✔ Meter reset.'; }).catch((e) => { $('#meterResetRes').textContent = '✖ ' + e.message; }); };
+$('#pg').onclick = () => { const on = !$('#pg').classList.contains('on'); withPin((pin) => api('/api/pg', { enabled: on, ...(pin ? { pin } : {}) })).catch((e) => alert(e.message)); };
+$('#undoBtn').onclick = async () => { try { const r = await api('/api/undo', {}); $('#undoInfo').textContent = '✔ Undid ' + r.undone; } catch (e) { $('#undoInfo').textContent = e.message; } };
+$('#keyBtn').onclick = () => api('/api/license/starting-out', {}).catch(alert);
+$('#licActivate').onclick = async () => { const k = $('#licKeyIn').value.trim(); if (!k) return note('#licKey', 'Paste your key first.', true); try { await api('/api/license/activate', { key: k }); $('#licKeyIn').value = ''; note('#licKey', '✔ Key activated. Thank you!'); } catch (e) { note('#licKey', '✖ ' + e.message, true); } };
+
+function render(s) {
+  S = s;
+  if (s.uiMode !== mode && !render.once) setMode(s.uiMode, false); render.once = true;
+  const c = s.connection;
+  $('#conn').innerHTML = c.mode === 'rcon' ? '🟢 Live RCON ' + sec(c.host + ':' + c.port) : c.mode === 'disconnected' ? '🔴 Not connected to Minecraft (retrying every 10 s)' : '🟡 Demo / Sandbox';
+  $('#conn').className = 'badge ' + (c.mode === 'rcon' ? 'live' : c.mode === 'disconnected' ? 'off' : 'demo'); $('#conn').title = c.lastError || '';
+  $('#pg').classList.toggle('on', s.pgSafe); $('#pgState').textContent = s.pgSafe ? 'ON' : 'OFF';
+  const b = s.budget;
+  $('#spendTxt').textContent = '$' + b.spendUsd.toFixed(2) + ' / $' + b.capUsd.toFixed(2);
+  $('#meter').className = 'meter ' + (b.hardStop ? 'paused' : b.ecoMode ? 'eco' : '');
+  $('#meterFill').style.width = Math.min(100, b.pct) + '%'; $('#meterMark').style.left = b.ecoThresholdPct + '%';
+  const pill = $('#meterPill'); pill.textContent = b.hardStop ? 'Paused (cap reached)' : b.ecoMode ? 'Eco-Mode ON' : 'Normal'; pill.className = 'pill ' + (b.hardStop ? 'bad' : b.ecoMode ? 'warn' : 'ok');
+  $('#meterNote').textContent = b.hardStop ? 'AI paused for today. Zero-Credit Instant Triggers still work!' : b.ecoMode ? 'Eco-Mode: shorter replies and slower polling instead of cutting out.' : 'Eco-Mode starts at ' + b.ecoThresholdPct + '% of the daily cap.';
+  $('#mCalls').textContent = b.calls; $('#mBrains').textContent = b.byBrain.fast + '/' + b.byBrain.smart; $('#mZero').textContent = b.zeroCreditCalls;
+  $('#mSaved').textContent = b.zeroCreditCalls ? 'Roughly $' + b.savedUsdEstimate.toFixed(3) + ' saved by running ' + b.zeroCreditCalls + ' actions locally.' : 'Instant triggers never call an AI.';
+  $('#undoInfo').textContent = s.undoAvailable + ' undo' + (s.undoAvailable === 1 ? '' : 's') + ' available (keeps last 5)';
+  $('#undoBtn').disabled = !s.undoAvailable;
+  $('#hist').innerHTML = s.history.slice().reverse().map((h) => '<li><span>' + esc(h.label) + '</span><span class="muted">' + esc(h.kind) + '</span></li>').join('');
+  const pl = s.players.detail || [];
+  $('#players').innerHTML = pl.length ? pl.map((p) => '<li><span>' + esc(p.display) + (p.bedrock ? ' <span class="muted">(Bedrock)</span>' : '') + '</span><span class="pill ' + (p.bot ? '' : p.guest ? 'ok' : 'warn') + '">' + (p.bot ? '🤖 bot' : p.guest ? '🎟️ guest' : '👑 host') + '</span></li>').join('') : '<li class="muted">Nobody online</li>';
+  const h = s.hype; $('#hypeLabel').textContent = h.label; $('#hypeTxt').textContent = h.current + ' / ' + h.target + ' ' + h.unit + ' · goals hit: ' + h.completedGoals; $('#hypeFill').style.width = h.pct + '%';
+  $('#challengeTxt').textContent = s.challenge ? '⏱ Challenge: ' + s.challenge.label : (s.agenda.active ? '🕵️ A secret agenda is active...' : s.agenda.revealed ? '🕵️ Revealed: ' + s.agenda.goal : '');
+  const l = s.license;
+  $('#licEdition').textContent = { 'pro-trial': 'Streamer Pro trial (' + l.trialDaysLeft + ' days left)', 'pro-trial-ended': 'Streamer Pro trial ended', 'pro-starting-out': 'Starting Out key', pro: 'Streamer Pro' }[l.edition] || l.edition;
+  $('#licPill').textContent = { 'pro-trial': 'Trial', 'pro-trial-ended': 'Trial ended', 'pro-starting-out': 'Starting Out', pro: 'Pro' }[l.edition] || ''; $('#licPill').className = 'pill ' + (l.edition === 'pro-trial-ended' ? 'warn' : 'ok');
+  $('#licText').textContent = 'Home & Mates: free forever, up to ' + l.freeEdition.maxBots + ' bots. Streamer Pro: 30-day free trial, then A$' + l.streamerPro.priceMonthlyAud + '/month or A$' + l.streamerPro.priceLifetimeAud + ' lifetime.';
+  $('#licBanner').hidden = !l.banner || window.licDismissed === true; $('#licBannerText').textContent = l.banner || '';
+  $('#keyBtn').hidden = l.hasKey; $('#licEnter').hidden = l.edition === 'pro'; $('#licKey').textContent = l.key ? 'Your key: ' + l.key + ' (full key saved in data/license.json)' : '';
+  (window.renderHooks || []).forEach((fn) => { try { fn(s); } catch (e) { console.warn(e); } });
+  $('#feed').innerHTML = s.recent.slice().reverse().map((a) => '<li><time>' + new Date(a.ts).toLocaleTimeString() + '</time>' + esc(a.msg || a.type) + '</li>').join('') || '<li class="muted">Press a Try It button...</li>';
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  setMode('family', false);
+  const es = new EventSource('/api/events');
+  es.addEventListener('state', (e) => render(JSON.parse(e.data)));
+  es.addEventListener('activity', (e) => { const a = JSON.parse(e.data); (window.activityHooks || []).forEach((fn) => fn(a)); });
+  es.onerror = () => { $('#conn').textContent = '🔴 Reconnecting...'; };
+});
+</script>
+<script>
+// Stage 2 + 3 panels
+window.renderHooks = window.renderHooks || []; window.activityHooks = window.activityHooks || [];
+const tool = (name, body) => api('/api/tools/' + name, body || {});
+const fileB64 = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(file); });
+const note = (id, t, err) => { const el = $(id); el.textContent = t; el.style.color = err ? 'var(--bad)' : ''; };
+const safe = (id, fn) => async (...a) => { try { await fn(...a); } catch (e) { note(id, '✖ ' + e.message, true); } };
+
+CARDS.push(
+  { m: 'stream', icon: '🗳️', title: 'Chat builds it', desc: 'Viewers suggest a build and vote. The winner gets built, with undo ready.', f: [{ k: 'act', sel: [['propose', 'Suggest a giant duck'], ['propose2', 'Suggest a watchtower'], ['vote', 'Vote for idea #1'], ['build', 'Build the winner']] }],
+    run: (v) => v.act === 'build' ? tool('chat_builds_it', { action: 'build' }) : v.act === 'vote' ? tool('chat_builds_it', { action: 'vote', id: 1, by: 'Viewer' + Math.floor(Math.random() * 999) }) : tool('chat_builds_it', { action: 'propose', preset: v.act === 'propose' ? 'giant_duck' : 'watchtower', by: 'Viewer' + Math.floor(Math.random() * 999) }) },
+  { m: 'stream family', icon: '🗝️', title: 'Dungeon Master', desc: 'Hides a riddle chest, or sends a wave (bouncy slimes when PG is on).', f: [{ k: 'action', sel: [['riddle', 'Hide a riddle chest'], ['wave', 'Send a wave'], ['pace', 'What should happen next?']] }], run: (v) => tool('dungeon_master', v) },
+  { m: 'stream family', icon: '🏚️', title: 'Between-episodes mystery', desc: 'Leaves a little ruin with a clue out in the world, so next time starts with a hook.', run: () => tool('mystery', { action: 'drop', kind: 'ruin' }) },
+  { m: 'stream', icon: '⚔️', title: 'Bot squad battle', desc: 'Puts your bots into teams with a shared mission and scoreboard.', f: [{ k: 'mode', sel: [['3v3_fort_wars', '3v3 Fort Wars'], ['1v5_hunters', '1v5 Hunters'], ['2v2_build_race', '2v2 Build Race']] }], run: (v) => tool('squads', { action: 'create', mode: v.mode, bots: ['BuddyBot', 'HelperBot', 'Helper_1', 'Helper_2'] }).then((r) => ({ message: (r.softNotice ? r.softNotice + ' ' : '') + 'Mission: ' + r.mission, ms: 0, aiCalls: 0 })) },
+  { m: 'budget', icon: '🤖', title: 'Ask the AI for real', desc: 'Sends a real prompt through the cheap-or-smart router. No key yet? You get an offline reply.', f: [{ k: 'prompt', ph: 'Ask your buddy...', val: 'What should we build next?' }], run: (v) => api('/api/route', { task: 'chat', prompt: v.prompt }).then((r) => ({ message: (r.reply || r.error || r.reason) + ' (' + (r.provider || 'none') + ')', ms: 0, aiCalls: r.allowed ? 1 : 0 })) },
+  { m: 'family budget', icon: '🎒', title: 'Peek at a hotbar', desc: "See what's in someone's hands right now.", f: [{ k: 'player', ph: 'Player name', val: '' }], run: (v) => tool('hotbar_peek', v).then((r) => ({ message: (r.slots || r.hotbar).map((i) => (i.slot + 1) + ': ' + (i.empty || !i.id ? 'empty' : i.count + ' ' + i.id.replace(/_/g, ' '))).join(' · '), ms: 0, aiCalls: 0 })) },
+  { m: 'family budget stream', icon: '📍', title: 'Remember this spot', desc: 'Saves the spot where you are standing (base, bunker, loot spot) so the AI can find it again.', f: [{ k: 'name', ph: 'Name', val: 'Our base' }, { k: 'kind', sel: [['base', 'Base'], ['bunker', 'Bunker'], ['loot', 'Loot spot'], ['waypoint', 'Waypoint']] }], run: (v) => tool('landmark', { action: 'save', ...v }).then((r) => ({ message: 'Saved ' + r.landmark.name + ' at ' + [r.landmark.x, r.landmark.y, r.landmark.z].join(', ') + (r.from ? ' (where ' + r.from + ' is standing)' : ''), ms: 0, aiCalls: 0 })) },
+);
+const _fmt = fmt;
+
+// Starter worlds
+let packsLoaded = false;
+async function loadWorldPacks() {
+  const r = await api('/api/world-packs'); const box = $('#worldPacks'); box.innerHTML = '';
+  const icons = { family_flat: '🏡', fort_battle: '🏰', streamer_stage: '🎤', mega_collab: '🤝' };
+  for (const p of r.packs.filter((x) => !window.LANE_WORLDS || window.LANE_WORLDS.includes(x.id))) {
+    const el = document.createElement('div'); el.className = 'card';
+    el.innerHTML = '<h3>' + (icons[p.id] || '🧱') + ' ' + esc(p.name) + '</h3><p>' + esc(p.description) + '</p><div class="muted">' + esc(p.size) + ' blocks · undo-ready</div>';
+    const b = document.createElement('button'); b.className = 'try'; b.textContent = 'Build it next to me'; const res = document.createElement('div'); res.className = 'res';
+    b.onclick = async () => { b.disabled = true; res.className = 'res'; res.textContent = 'Building... (big one, give it a moment)'; try { const x = await api('/api/world-packs', { pack: p.id }); res.textContent = '✔ Built with ' + x.commands + ' commands (' + x.blocks.toLocaleString() + ' blocks). Undo puts it all back.'; } catch (e) { res.className = 'res err'; res.textContent = '✖ ' + e.message; } b.disabled = false; };
+    el.append(b, res);
+    if (p.id === 'streamer_stage') { const fw = document.createElement('button'); fw.className = 'sm ghost'; fw.textContent = '🎆 Light the firework perimeter'; fw.onclick = () => api('/api/world-packs/fireworks', {}).then(() => (res.textContent = '✔ Fireworks!')).catch((e) => (res.textContent = '✖ ' + e.message)); el.append(fw); }
+    box.append(el);
+  }
+}
+
+// Control deck
+const SIMS = [
+  ['Twitch: !fireworks', 'twitch', { tags: { 'display-name': 'CoolViewer42' }, command: 'PRIVMSG', trailing: '!fireworks' }],
+  ['Twitch: 300 bits', 'twitch', { tags: { 'display-name': 'Mike', bits: '300' }, command: 'PRIVMSG', trailing: 'Cheer300 go!' }],
+  ['YouTube: $5 Super Chat', 'youtube', { snippet: { type: 'superChatEvent', superChatDetails: { amountMicros: 5000000, currency: 'USD', userComment: 'spawn something!' } }, authorDetails: { displayName: 'Jess' } }],
+  ['TikTok: 25 likes', 'tiktok', { event: 'like', data: { uniqueId: 'blocky_fan', likeCount: 25 } }],
+  ['TikTok: gift', 'tiktok', { event: 'gift', data: { uniqueId: 'big_fan', giftName: 'Galaxy', diamondCount: 1000, repeatCount: 1 } }],
+  ['Streamlabs: $20 tip', 'streamlabs', { type: 'donation', message: [{ name: 'Uncle Dave', amount: 20, currency: 'USD', message: 'chaos time' }] }],
+  ['StreamElements: new sub', 'streamelements', { type: 'subscriber', data: { username: 'Kayla', tier: '1000' } }],
+  ['Chat: !build duck', 'twitch', { tags: { 'display-name': 'Viewer' + Math.floor(Math.random() * 99) }, command: 'PRIVMSG', trailing: '!build duck' }],
+];
+for (const [label, platform, payload] of SIMS) {
+  const b = document.createElement('button'); b.className = 'sm ghost'; b.textContent = label;
+  b.onclick = safe('#deckInfo', async () => { const p = JSON.parse(JSON.stringify(payload)); if (p.tags) p.tags['display-name'] = p.tags['display-name'].replace(/\d+$/, '') + (platform === 'twitch' ? Math.floor(Math.random() * 999) : ''); const r = await api('/api/stream/' + platform, p); const it = r.items[0] || {}; note('#deckInfo', label + ' → ' + (it.status || 'ignored') + (it.action ? ' (' + it.action.kind + (it.action.trigger ? ': ' + it.action.trigger : '') + ')' : '')); });
+  $('#simBtns').append(b);
+}
+let paused = false;
+$('#panicBtn').onclick = safe('#deckInfo', () => api(paused ? '/api/deck/resume' : '/api/deck/pause', {}));
+$('#deckCancel').onclick = safe('#deckInfo', async () => { const r = await api('/api/deck/cancel', {}); note('#deckInfo', 'Dropped ' + r.cancelled + ' held action(s).'); });
+$('#deckStop').onclick = safe('#deckInfo', async () => { const r = await api('/api/deck/stop', {}); note('#deckInfo', 'Emergency stop: paused and dropped ' + r.cancelled + '.'); });
+$('#twitchBtn').onclick = safe('#deckInfo', async () => { const r = await tool('twitch_connect', { action: 'connect', channel: $('#twitchCh').value }); note('#deckInfo', 'Listening to #' + r.channel + ' (read-only)...'); });
+
+// Voices + packs
+$('#personaSel').onchange = safe('#packInfo', () => tool('persona', { action: 'set', persona: $('#personaSel').value }));
+$('#sayBtn').onclick = safe('#packInfo', () => tool('persona', { action: 'speak', text: $('#sayText').value || 'Hello builders!' }));
+$('#personaStop').onclick = safe('#packInfo', async () => { const st = await api('/api/packs'); if (st.activePersona) await api('/api/packs/run', { id: st.activePersona, action: 'stop' }); await tool('persona', { action: 'set', persona: 'builder_buddy' }); note('#packInfo', '✔ Persona stopped: back to the normal buddy.'); loadChallengePacks().catch(() => {}); });
+$('#speakToggle').checked = lsGet('speak') === '1';
+$('#speakToggle').onchange = () => window.setVoice($('#speakToggle').checked, true);
+window.activityHooks.push((a) => {
+  if (a.type !== 'speech' || lsGet('speak') !== '1') return;
+  window.sabSpeak(a.text, { rate: a.voice?.rate || 1, pitch: a.voice?.pitch || 1 });
+});
+$('#packStart').onclick = safe('#packInfo', async () => { const r = await tool('challenge_pack', { action: 'start', id: $('#packSel').value }); note('#packInfo', '▶ ' + r.name + ': ' + (r.rules || []).join(' ')); });
+$('#packExport').onclick = safe('#packInfo', async () => {
+  const r = await tool('challenge_pack', { action: 'export', id: $('#packSel').value });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.json], { type: 'application/json' })); a.download = r.id + '.json'; a.click(); note('#packInfo', 'Saved ' + r.id + '.json. Share it with a friend!');
+});
+async function loadChallengePacks() {
+  const [p, v] = await Promise.all([tool('challenge_pack', { action: 'list' }), api('/api/personas')]);
+  $('#packSel').innerHTML = p.packs.map((x) => '<option value="' + esc(x.id) + '">' + esc(x.name) + (x.builtin ? '' : ' (imported)') + '</option>').join('');
+  $('#personaSel').innerHTML = v.personas.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === v.current ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('');
+}
+
+// Sabotage
+$('#sabTrig').innerHTML = TRIG_OPTS.filter(([id]) => id !== 'skin_reset').map(([v, l]) => '<option value="' + v + '">' + l + '</option>').join('');
+$('#sabCreate').onclick = safe('#sabInfo', async () => { const r = await tool('sabotage', { action: 'create', relay_url: $('#sabRelay').value || undefined }); $('#sabInfo').innerHTML = 'Room ' + sec(r.code) + ' is open. Read the code out to the other streamer.'; });
+$('#sabJoin').onclick = safe('#sabInfo', async () => { const r = await tool('sabotage', { action: 'join', code: $('#sabCode').value.trim(), relay_url: $('#sabRelay').value || undefined }); $('#sabInfo').innerHTML = 'Joined room ' + sec(r.code) + '. Say hi!'; });
+$('#sabSend').onclick = safe('#sabInfo', async () => { const r = await tool('sabotage', { action: 'send', trigger: $('#sabTrig').value, by: 'You' }); note('#sabInfo', 'Sent ' + r.trigger + ' across!'); });
+
+// Cameraman + thumbnails
+$('#camGo').onclick = safe('#camInfo', async () => { const r = await tool('cameraman_orbit', { target: $('#camTarget').value || undefined, durationSec: 12 }); note('#camInfo', 'Orbiting ' + r.target.label + ' (' + r.keyframes + ' keyframes). Path saved for ReplayMod/Flashback.'); });
+$('#camStop').onclick = safe('#camInfo', () => tool('cameraman_orbit', { stop: true }));
+$('#thumbSnap').onclick = safe('#camInfo', async () => { await tool('thumbnail', { action: 'snap', label: $('#thumbLabel').value }); note('#camInfo', 'Snapped!'); });
+$('#markBtn').onclick = safe('#camInfo', async () => { const r = await api('/api/obs/marker', { label: $('#thumbLabel').value }); note('#camInfo', 'Marked ' + r.timecode + '. ' + r.note); });
+
+// Judge
+let judgeImg = null;
+$('#jFile').onchange = async (e) => { const f = e.target.files[0]; judgeImg = f ? await fileB64(f) : null; $('#jFileName').textContent = f ? '📷 ' + f.name : ''; };
+$('#jRound').onclick = safe('#jInfo', async () => { await tool('build_judge', { action: 'start_round', theme: $('#jTheme').value }); note('#jInfo', 'New round: ' + $('#jTheme').value); });
+$('#jScore').onclick = safe('#jInfo', async () => { const r = await api('/api/judge', { builder: $('#jBuilder').value, theme: $('#jTheme').value, image_base64: judgeImg || undefined }); note('#jInfo', r.entry.builder + ': ' + r.entry.total + '/30. "' + r.entry.roast + '"' + (r.note ? ' (' + r.note + ')' : '')); });
+$('#jCrown').onclick = safe('#jInfo', async () => { const r = await tool('build_judge', { action: 'crown' }); note('#jInfo', '🏆 ' + r.winner.builder + ' wins!'); });
+
+window.renderHooks.push((s) => {
+  const x = s.s23; if (!x) return;
+  if (!packsLoaded) { packsLoaded = true; loadWorldPacks().catch(() => {}); loadChallengePacks().catch(() => {}); }
+  paused = x.deck.paused;
+  const pb = $('#panicBtn'); pb.textContent = paused ? '▶ RESUME (' + x.deck.held + ' held)' : '⏸ PAUSE EVERYTHING'; pb.classList.toggle('paused', paused);
+  $('#deckQueue').innerHTML = x.deck.queue.slice(0, 6).map((q) => '<li><span>' + esc(q.user) + ' <span class="muted">' + esc(q.platform) + ' ' + esc(q.type) + '</span></span><span class="pill ' + (q.status === 'done' ? 'ok' : q.status === 'queued' ? 'warn' : q.status === 'cancelled' ? 'bad' : '') + '">' + esc(q.action) + ' · ' + esc(q.status) + '</span></li>').join('') || '<li class="muted">Nothing incoming yet</li>';
+  const sb = x.sabotage; $('#sabInfo').textContent = sb.inRoom ? (sb.role === 'host' ? 'Hosting' : 'Joined') + ' room ' + sb.code + ' · ' + (sb.members.length || 1) + ' in room · sent ' + sb.stats.sent + ', received ' + sb.stats.received : $('#sabInfo').textContent;
+  $('#thumbs').innerHTML = (x.thumbnails || []).map((t) => '<a href="' + esc(t.url) + '" target="_blank" title="' + esc(t.label) + '"><img src="' + esc(t.url) + '" alt="' + esc(t.label) + '"></a>').join('');
+  $('#jBoard').innerHTML = x.judge.leaderboard.map((e) => '<li><b>' + esc(e.builder) + '</b> ' + e.total + '/30 <span class="muted">(' + e.creativity + '/' + e.detail + '/' + e.theme + ')</span></li>').join('') || '<li class="muted">No entries yet. Theme: ' + esc(x.judge.theme) + '</li>';
+});
+</script>
+<script>
+// Safe $0 status pill, first-60-seconds banner, connection helper, viral moment and "What Would Tonight Cost?"
+const money = (n) => '$' + Number(n || 0).toFixed(2);
+function paintStatus(st) {
+  if (!st || !st.pill) return;
+  const el = $('#aiPill'); el.textContent = st.pill.label; el.className = 'sp ' + (st.pill.tone || 'safe'); el.title = st.pill.hint || '';
+  $('#heroSpend').textContent = money(st.spend.usd);
+  $('#demoHero').hidden = !st.demo || lsGet('heroHidden') === '1';
+}
+window.renderHooks.push((s) => paintStatus(s.status));
+api('/api/status').then(paintStatus).catch(() => {});
+
+function flash(el) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2500); }
+function heroBtn(id, fn) {
+  $(id).onclick = async () => {
+    const b = $(id), out = $('#heroRes'); b.disabled = true; out.className = 'muted'; out.textContent = '...';
+    try { out.textContent = '✔ ' + await fn(); } catch (e) { out.className = 'muted err'; out.textContent = '✖ ' + e.message; }
+    b.disabled = false;
+  };
+}
+heroBtn('#heroFlat', async () => { await api('/api/world-packs', { pack: 'family_flat' }); return 'Family Flat built next to you. Undo is one click away. Cost: $0.00'; });
+heroBtn('#heroFire', async () => fmt(await trig('fireworks')) + ' Cost: $0.00');
+heroBtn('#heroPoll', async () => { const live = S && S.connection && S.connection.mode === 'rcon'; if (live && !confirm('This is connected to a REAL Minecraft server. The winning chaos event will really happen there. Continue?')) return 'Cancelled.'; const r = await api('/api/demo/chaos-poll', live ? { confirmLive: true } : {}); return 'Chaos Poll: ' + r.winner.label + ' won with ' + r.winner.votes + ' of ' + r.totalVotes + ' votes. AI calls: ' + r.aiCalls + ', cost ' + r.spend.display; });
+$('#heroConnect').onclick = () => { const d = $('#connPanel'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+$('#heroHide').onclick = () => { lsSet('heroHidden', '1'); $('#demoHero').hidden = true; };
+
+// AI brain (Ollama is opt-in and local-only)
+const ollCall = (action) => api('/api/ai/ollama', { action });
+$('#ollDetect').onclick = async () => { note('#ollInfo', 'Looking...'); try { const r = await ollCall('detect'); note('#ollInfo', r.found ? '✔ Found Ollama at ' + r.baseUrl + (r.models.length ? ' with ' + r.models.slice(0, 4).join(', ') : ' (no models downloaded yet)') : '✖ ' + (r.error || 'Ollama not found.')); paintStatus({ pill: r.pill, spend: { usd: S ? S.budget.spendUsd : 0 }, demo: S ? S.status.demo : true }); } catch (e) { note('#ollInfo', '✖ ' + e.message, true); } };
+$('#ollUse').onclick = async () => { try { const r = await ollCall('enable'); note('#ollInfo', '✔ Using Ollama' + (r.model ? ' (' + r.model + ')' : '') + '. Replies cost $0.'); } catch (e) { note('#ollInfo', '✖ ' + e.message, true); } };
+$('#ollOff').onclick = async () => { try { await ollCall('disable'); note('#ollInfo', 'Back to Safe $0 Mode (or your key, if you set one).'); } catch (e) { note('#ollInfo', '✖ ' + e.message, true); } };
+window.renderHooks.push((s) => { const k = s.status && s.status.envKeysIgnored; $('#envInfo').textContent = k && k.length ? 'Ignoring ' + k.join(', ') + ' found on this PC (Safe $0 Mode). To use it, set ai.allowEnvKeyFallback to true in config.json.' : ''; });
+
+// Connection helper
+function snippet() {
+  const host = $('#cHost').value.trim() || '127.0.0.1', port = Number($('#cPort').value) || 25575;
+  $('#cSnip').innerHTML = esc(JSON.stringify({ demoMode: false, rcon: { host: '__HOST__', port, password: 'YOUR_RCON_PASSWORD' } }, null, 2)).replace('__HOST__', sec(host));
+}
+['#cHost', '#cPort'].forEach((id) => $(id).addEventListener('input', snippet)); snippet();
+$('#cTest').onclick = async () => {
+  const b = $('#cTest'); b.disabled = true; note('#cRes', 'Testing...');
+  try { const r = await api('/api/connection/test', { host: $('#cHost').value, port: Number($('#cPort').value), password: $('#cPass').value }); note('#cRes', (r.reachable ? '✔ ' : '✖ ') + r.message, !r.reachable); }
+  catch (e) { note('#cRes', '✖ ' + e.message, true); }
+  b.disabled = false;
+};
+
+// 30-second viral moment
+function markStep(n) { const li = document.querySelector('#viralSteps li[data-n="' + n + '"]'); if (li) li.classList.add('done'); if (n === 5) { flash($('#heroSpend')); flash($('#meterPanel')); } }
+window.activityHooks.push((a) => { if (a.type === 'demo' && a.step) markStep(a.step); });
+$('#viralBtn').onclick = async () => {
+  const body = { paceMs: 700 };
+  if (S && S.connection && S.connection.mode === 'rcon') {
+    if (!confirm('This is connected to a REAL Minecraft server. The viral moment will spawn a creeper and fireworks there. Continue?')) return;
+    body.confirmLive = true;
+  }
+  document.querySelectorAll('#viralSteps li').forEach((li) => li.classList.remove('done'));
+  const b = $('#viralBtn'); b.disabled = true; note('#viralRes', 'Rolling...');
+  try { const r = await api('/api/demo/viral-moment', body); r.steps.forEach((s) => s.ok && markStep(s.n)); note('#viralRes', '✔ Done in ' + (r.totalMs / 1000).toFixed(1) + 's. AI calls: ' + r.aiCalls + '. Spend: ' + r.spend.display); }
+  catch (e) { note('#viralRes', '✖ ' + e.message, true); }
+  b.disabled = false;
+};
+
+// ---------------------------------------------------------------- v0.5: Secrets Hidden, Check My Server, Discord, credits, End Session
+let secretsOn = lsGet('secretsHidden') !== '0'; // default ON
+function applySecrets() {
+  const on = secretsOn; // v0.8: Secrets Hidden works in every tab and both lanes (safety is never gated)
+  document.body.classList.toggle('secrets-on', on);
+  $('#secrets').classList.toggle('on', secretsOn); $('#secretsState').textContent = secretsOn ? 'ON' : 'OFF';
+  document.querySelectorAll('.secret-input').forEach((i) => { if (!i.dataset.peeked) i.type = on ? 'password' : (i.dataset.type || 'text'); });
+  document.querySelectorAll('.peek-in').forEach((b) => { const i = document.getElementById(b.dataset.for); b.textContent = i && i.dataset.peeked ? 'Hide' : 'Peek'; });
+}
+window.applySecrets = applySecrets;
+$('#secrets').onclick = (e) => { e.preventDefault(); secretsOn = !secretsOn; lsSet('secretsHidden', secretsOn ? '1' : '0'); api('/api/secrets', { hidden: secretsOn }).catch(() => {}); document.querySelectorAll('.secret.peeked').forEach((x) => x.classList.remove('peeked')); document.querySelectorAll('.secret-input').forEach((i) => delete i.dataset.peeked); applySecrets(); };
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.peek'); if (b) { const s = b.closest('.secret'); s.classList.toggle('peeked'); b.textContent = s.classList.contains('peeked') ? 'Hide' : 'Peek'; return; }
+  const p = e.target.closest && e.target.closest('.peek-in'); if (p) { const i = document.getElementById(p.dataset.for); if (!i) return; if (i.dataset.peeked) { delete i.dataset.peeked; } else { i.dataset.peeked = '1'; i.type = i.dataset.type || 'text'; } applySecrets(); }
+});
+const _setMode = setMode; setMode = (m, push) => { _setMode(m, push); applySecrets(); };
+applySecrets();
+window.renderHooks.push((s) => {
+  const sb = s.s23 && s.s23.sabotage; if (sb && sb.inRoom) $('#sabInfo').innerHTML = (sb.role === 'host' ? 'Hosting' : 'Joined') + ' room ' + sec(sb.code) + ' · ' + (sb.members.length || 1) + ' in room · sent ' + sb.stats.sent + ', received ' + sb.stats.received;
+});
+
+// Where is the world? + Check My Server
+const whereNow = () => ($('#whereOnline').checked ? 'online' : 'pc');
+function paintWhere() { const on = whereNow() === 'online'; $('#stepsPc').hidden = on; $('#stepsOnline').hidden = !on; $('#doctorWrap').hidden = on; if (on && $('#cHost').value === '127.0.0.1') $('#cHost').value = ''; if (!on && !$('#cHost').value) $('#cHost').value = '127.0.0.1'; snippet(); }
+$('#wherePc').onchange = paintWhere; $('#whereOnline').onchange = paintWhere;
+let doctorExpanded = false;
+window.renderHooks.push((s) => { const live = s.connection && s.connection.mode === 'rcon'; $('#doctorOk').hidden = !live || doctorExpanded; $('#doctorBox').hidden = live && !doctorExpanded; });
+$('#doctorOk').onclick = (e) => { e.preventDefault(); doctorExpanded = true; $('#doctorOk').hidden = true; $('#doctorBox').hidden = false; };
+$('#dCheck').onclick = async () => {
+  const b = $('#dCheck'); b.disabled = true; note('#dRes', 'Having a look...'); $('#dFix').hidden = true;
+  try {
+    const r = await api('/api/server-doctor/check', { folder: $('#dFolder').value, where: whereNow(), host: $('#cHost').value || undefined, port: Number($('#cPort').value) || undefined, password: $('#cPass').value || undefined });
+    const extra = (r.problems || []).filter((p) => !['rcon-off', 'weak-password'].includes(p.code)).map((p) => p.message).join(' ');
+    note('#dRes', (r.allGood ? '✔ ' : '') + r.headline + (extra ? ' ' + extra : '') + (r.plugins && r.plugins.geyser ? ' (GeyserMC found' + (r.plugins.floodgate ? ' with Floodgate' : '') + ': Xbox / Switch / iPad players can join.)' : ''), !r.allGood && !r.canFix && r.found === false);
+    $('#dFix').hidden = !r.canFix;
+  } catch (e) { note('#dRes', '✖ ' + e.message, true); }
+  b.disabled = false;
+};
+$('#dFix').onclick = async () => {
+  const b = $('#dFix'); b.disabled = true;
+  try { const r = await api('/api/server-doctor/fix', { folder: $('#dFolder').value }); note('#dRes', '✔ ' + r.message + (r.next ? ' ' + r.next : '')); $('#dFix').hidden = true; if (r.rcon) { $('#cPort').value = r.rcon.port; $('#cPass').value = r.rcon.password; snippet(); } }
+  catch (e) { note('#dRes', '✖ ' + e.message, true); }
+  b.disabled = false;
+};
+
+// Discord
+window.renderHooks.push((s) => {
+  const d = s.s23 && s.s23.discord; if (!d) return;
+  $('#dcInfo').innerHTML = d.webhook ? '✔ Webhook saved ' + sec(d.webhookMasked) + ' · posted ' + d.stats.posted + (d.lastError ? ' · ' + esc(d.lastError) : '') : 'No webhook yet (Server Settings → Integrations → Webhooks → Copy Webhook URL).';
+  if (!window.dcInit) { window.dcInit = true; $('#dcRecaps').checked = d.autoPost.recaps; $('#dcJudge').checked = d.autoPost.judge; $('#dcThumbs').checked = d.autoPost.thumbnails; }
+  const bt = d.bot; $('#dcBotInfo').innerHTML = 'Bot: ' + esc(bt.state) + (bt.user ? ' as ' + esc(bt.user) : '') + (bt.tokenSet ? ' · token ' + sec(bt.tokenMasked) : ' · no token set') + ' · channels: ' + bt.allowedChannels + ' · supporter role: ' + (bt.paidRoleSet ? 'set' : 'not set') + (bt.lastError ? '<br>' + esc(bt.lastError) : '');
+});
+$('#dcSave').onclick = async () => { try { const r = await api('/api/discord/webhook', { url: $('#dcHook').value.trim() }); $('#dcHook').value = ''; note('#dcInfo', r.webhook ? '✔ Saved. Press Test to say hi in the channel.' : 'Webhook removed.'); } catch (e) { note('#dcInfo', '✖ ' + e.message, true); } };
+$('#dcTest').onclick = async () => { try { await api('/api/discord/test', {}); note('#dcInfo', '✔ Sent a hello to your Discord channel.'); } catch (e) { note('#dcInfo', '✖ ' + e.message, true); } };
+['#dcRecaps', '#dcJudge', '#dcThumbs'].forEach((id) => ($(id).onchange = () => api('/api/discord/autopost', { recaps: $('#dcRecaps').checked, judge: $('#dcJudge').checked, thumbnails: $('#dcThumbs').checked }).catch(() => {})));
+$('#dcBotOn').onclick = async () => { try { await api('/api/discord/bot', { action: 'connect' }); note('#dcBotInfo', 'Connecting...'); } catch (e) { note('#dcBotInfo', '✖ ' + e.message, true); } };
+$('#dcBotOff').onclick = async () => { try { await api('/api/discord/bot', { action: 'disconnect' }); } catch (e) { note('#dcBotInfo', '✖ ' + e.message, true); } };
+
+// Challenge pack credits (export modal + credit line)
+let packCache = [];
+function creditHtml(p) { if (!p || (!p.createdBy && !p.channelUrl)) return ''; return '<span class="credit">Pack by ' + esc(p.createdBy || 'a creator') + (p.channelUrl ? ' · <a href="' + esc(p.channelUrl) + '" target="_blank" rel="noopener noreferrer">channel</a>' : '') + '</span>'; }
+const _loadChallengePacks = loadChallengePacks; loadChallengePacks = async () => { await _loadChallengePacks(); try { packCache = (await tool('challenge_pack', { action: 'list' })).packs; $('#packSel').querySelectorAll('option').forEach((o) => { const p = packCache.find((x) => x.id === o.value); if (p && p.createdBy) o.textContent += ' · by ' + p.createdBy; }); } catch {} };
+$('#packSel').addEventListener('change', () => { const p = packCache.find((x) => x.id === $('#packSel').value); $('#packInfo').innerHTML = creditHtml(p); });
+$('#packExport').onclick = () => { $('#expInfo').textContent = ''; if ($('#exportDlg').showModal) $('#exportDlg').showModal(); else $('#exportDlg').setAttribute('open', ''); };
+$('#expCancel').onclick = () => $('#exportDlg').close();
+$('#expGo').onclick = async () => {
+  try {
+    const r = await tool('challenge_pack', { action: 'export', id: $('#packSel').value, createdBy: $('#expBy').value.trim() || undefined, channelUrl: $('#expUrl').value.trim() || undefined });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.json], { type: 'application/json' })); a.download = r.id + '.json'; a.click();
+    $('#exportDlg').close(); note('#packInfo', 'Saved ' + r.id + '.json. Share it with a friend!');
+  } catch (e) { note('#expInfo', '✖ ' + e.message, true); }
+};
+$('#packImport').onchange = safe('#packInfo', async (e) => { const f = e.target.files[0]; if (!f) return; const r = await tool('challenge_pack', { action: 'import', json: await f.text() }); $('#packInfo').innerHTML = 'Imported "' + esc(r.pack.name) + '"' + (r.pack.createdBy || r.pack.channelUrl ? ' · ' + creditHtml(r.pack) : ''); e.target.value = ''; loadChallengePacks(); });
+
+// Streamer Pro reminder + End Session gratitude nudge
+let chipUrl = null;
+function chipIn() { if (chipUrl) window.open(chipUrl, '_blank', 'noopener'); else { $('#licPanel').scrollIntoView({ behavior: 'smooth', block: 'center' }); flash($('#licPanel')); } }
+$('#licChip').onclick = chipIn;
+$('#licContinue').onclick = () => { window.licDismissed = true; $('#licBanner').hidden = true; };
+$('#endBtn').onclick = async () => {
+  const b = $('#endBtn'); b.disabled = true;
+  try {
+    const r = await api('/api/session/end', {}); chipUrl = r.chipInUrl || null;
+    if (r.showNudge) { $('#nudgeMsg').textContent = r.message; if ($('#nudgeDlg').showModal) $('#nudgeDlg').showModal(); else $('#nudgeDlg').setAttribute('open', ''); }
+    else { b.textContent = 'Session ended ✓'; setTimeout(() => (b.textContent = 'End Session'), 2500); }
+  } catch (e) { alert(e.message); }
+  b.disabled = false;
+};
+$('#chipIn').onclick = () => { $('#nudgeDlg').close(); chipIn(); };
+$('#nudgeOk').onclick = () => $('#nudgeDlg').close();
+
+// Mega Collab SMP + Discord Auto-Whitelist
+const TEAM_DOT = { red: '🔴', blue: '🔵', green: '🟢', gold: '🟡', purple: '🟣', aqua: '🩵', orange: '🟠', white: '⚪' };
+let collabKey = '', shieldInit = false;
+function fillSelect(sel, items) { const el = $(sel), cur = el.value; el.innerHTML = items.map(([v, l]) => '<option value="' + esc(v) + '">' + esc(l) + '</option>').join(''); if (items.some(([v]) => v === cur)) el.value = cur; }
+window.renderHooks.push((s) => {
+  const c = s.s23 && s.s23.collab; if (!c) return;
+  const joined = c.passes.filter((p) => p.redeemed);
+  $('#collabPill').textContent = joined.length + ' / ' + c.maxGuests + ' streamers';
+  $('#collabList').innerHTML = c.passes.length ? '<table class="mini"><tr><th>Streamer</th><th>Team</th><th>Minecraft</th><th>Pass</th><th></th></tr>' + c.passes.map((p) => '<tr><td>' + esc(p.streamer || p.label) + (p.redeemed ? '' : ' <span class="muted">(waiting)</span>') + '</td><td>' + (p.team ? TEAM_DOT[p.team] + ' ' + esc(p.teamLabel) : '') + '</td><td>' + (p.mcName ? sec(p.mcName) : '') + '</td><td>' + sec(p.code) + '</td><td><button class="sm ghost" data-collab-rm="' + esc(p.code) + '">Remove</button></td></tr>').join('') + '</table>' : '<span class="muted">No guests yet. Make a Guest Pass and send the code to a friend.</span>';
+  const key = JSON.stringify([c.actions.length, c.teams.map((t) => t.members.join(',')), joined.map((p) => p.code)]);
+  if (key !== collabKey) {
+    collabKey = key;
+    fillSelect('#cfAction', c.actions.map((a) => [a.id, a.emoji + ' ' + a.label + ' (' + a.kind + ')']));
+    fillSelect('#cfTarget', c.teams.map((t) => ['team:' + t.id, TEAM_DOT[t.id] + ' Team ' + t.label + (t.members.length ? ' (' + t.members.length + ')' : '')]).concat(joined.map((p) => ['code:' + p.code, '🎮 ' + (p.streamer || p.label)])));
+    if (!$('#cjTeam').options.length) fillSelect('#cjTeam', c.teams.map((t) => [t.id, TEAM_DOT[t.id] + ' ' + t.label]));
+  }
+  const sh = c.shield; if (!shieldInit) { shieldInit = true; $('#lsMobs').value = sh.maxMobs; $('#lsBooms').value = sh.maxExplosions; $('#lsWindow').value = Math.round(sh.windowMs / 1000); }
+  $('#lsInfo').textContent = 'Right now: ' + sh.used.mobs + ' / ' + sh.maxMobs + ' mobs, ' + sh.used.explosions + ' / ' + sh.maxExplosions + ' explosions in the last ' + Math.round(sh.windowMs / 1000) + 's · swapped for fireworks so far: ' + sh.stats.downgraded;
+  const w = s.s23.whitelist;
+  if (w) $('#wlTable').innerHTML = w.members.length ? '<table class="mini"><tr><th>Member</th><th>Minecraft</th><th>Edition</th><th></th></tr>' + w.members.map((m) => '<tr><td>' + sec(m.discordName) + '</td><td>' + sec(m.name) + '</td><td>' + (m.edition === 'bedrock' ? 'Bedrock' : 'Java') + '</td><td><button class="sm ghost" data-wl-rm="' + esc(m.name) + '">Remove</button></td></tr>').join('') + '</table><div class="muted">' + w.count + ' of ' + w.max + ' spots used</div>' : '<span class="muted">Nobody on the auto-whitelist yet.</span>';
+});
+$('#cpNew').onclick = safe('#collabInfo', async () => { const r = await api('/api/collab/pass', { label: $('#cpLabel').value.trim() || undefined }); $('#cpLabel').value = ''; $('#collabInfo').innerHTML = '✔ Guest Pass ' + sec(r.code) + ' is ready (free). Send it to your guest privately.'; });
+$('#cjGo').onclick = safe('#collabInfo', async () => { const r = await api('/api/collab/redeem', { code: $('#cjCode').value.trim(), streamer: $('#cjStreamer').value.trim(), mcName: $('#cjMc').value.trim(), team: $('#cjTeam').value, channel: $('#cjChannel').value.trim() || undefined }); note('#collabInfo', '✔ Welcome to the collab, ' + r.guest.streamer + '! ' + r.tip); });
+$('#cfGo').onclick = safe('#collabInfo', async () => { const [kind, val] = $('#cfTarget').value.split(':'); const r = await api('/api/collab/fire', { collabAction: $('#cfAction').value, ...(kind === 'team' ? { targetTeam: val } : { targetCode: val }) }); note('#collabInfo', r.status === 'queued' ? '⏸ Paused: it will fire when you resume.' : r.result && r.result.downgraded ? '🛡️ The Lag Shield swapped it for fireworks to keep the server smooth.' : '✔ Sent!'); });
+$('#lsSave').onclick = safe('#lsInfo', async () => { await api('/api/collab/shield', { maxMobs: Number($('#lsMobs').value), maxExplosions: Number($('#lsBooms').value), windowMs: Number($('#lsWindow').value) * 1000 }); note('#lsInfo', '✔ Lag Shield saved.'); });
+$('#wlAdd').onclick = safe('#collabInfo', async () => { const r = await api('/api/whitelist/add', { name: $('#wlName').value.trim() }); $('#wlName').value = ''; note('#collabInfo', r.message); });
+document.addEventListener('click', async (e) => {
+  const rm = e.target.closest && e.target.closest('[data-collab-rm]'); if (rm) { if (confirm('Remove this streamer from the collab?')) try { await api('/api/collab/remove', { code: rm.dataset.collabRm }); } catch (er) { note('#collabInfo', '✖ ' + er.message, true); } return; }
+  const wl = e.target.closest && e.target.closest('[data-wl-rm]'); if (wl) { if (confirm('Take this name off the whitelist?')) try { const r = await api('/api/whitelist/remove', { name: wl.dataset.wlRm }); note('#collabInfo', r.message); } catch (er) { note('#collabInfo', '✖ ' + er.message, true); } }
+});
+
+// What Would Tonight Cost?
+let simPreset = 'family_night', simLast = null, simTimer = null, simLiveCap = null;
+function paintSimFrame(j, f, final) {
+  const scale = Math.max(j.plain.totalUsd, j.bridge.totalUsd, j.capUsd) * 1.03 || 1;
+  $('#simPlain').style.width = Math.min(100, (f.plainUsd / scale) * 100) + '%';
+  $('#simBridge').style.width = Math.min(100, (f.bridgeUsd / scale) * 100) + '%';
+  $('#simBridge').classList.toggle('eco', f.bridgeMode !== 'normal');
+  $('#simPlainTxt').textContent = money(f.plainUsd); $('#simBridgeTxt').textContent = money(f.bridgeUsd);
+  $('#simClock').textContent = final ? '2:00 into the session. Done.' : 'Session clock ' + f.clock;
+  const t = final ? 9999 : f.min;
+  $('#calEco').classList.toggle('on', j.bridge.ecoModeAtMin === null || j.bridge.ecoModeAtMin === undefined ? final : t >= j.bridge.ecoModeAtMin);
+  $('#calCap').classList.toggle('on', !j.bridge.hardCapHit ? final : t >= j.bridge.hardCapAtMin);
+}
+function paintSim(j) {
+  simLast = j; clearInterval(simTimer);
+  const pct = (v) => Math.min(100, (v / (Math.max(j.plain.totalUsd, j.bridge.totalUsd, j.capUsd) * 1.03 || 1)) * 100) + '%';
+  $('#simCapMarkP').style.left = pct(j.capUsd); $('#simCapMarkB').style.left = pct(j.capUsd);
+  $('#calEco').textContent = j.bridge.ecoModeAtClock ? '⚡ 80% Eco-Mode at ' + j.bridge.ecoModeAtClock + ': replies get shorter instead of cutting out.' : '⚡ 80% Eco-Mode never needed tonight: you stay under 80% of your cap.';
+  $('#calCap').textContent = j.bridge.hardCapHit ? '🛡️ 100% Hard Cap at ' + j.bridge.hardCapAtClock + ': Safe $0 Mode takes over, ' + j.bridge.triggersContinued + ' more instant triggers still fire and the game never crashes.' : '🛡️ The hard cap was never reached. If it were, Safe $0 Mode would take over and triggers would keep going.';
+  $('#simSummary').textContent = j.summary + ' (Plain ' + money(j.plain.totalUsd) + ' vs Bridge ' + money(j.bridge.totalUsd) + ', ' + j.savedPct + '% saved.)';
+  const L = (n, x) => n + ': ' + money(x.totalUsd) + ', ' + (x.calls !== undefined ? x.calls : x.aiCalls) + ' AI calls, ' + x.tokensIn.toLocaleString() + ' tokens in, ' + x.tokensOut.toLocaleString() + ' tokens out';
+  $('#simRaw').textContent = [L('Plain AI Mode', j.plain), L('Simple AI Bridge', j.bridge), 'Zero-Credit triggers run free: ' + j.bridge.zeroCreditCalls, 'Safe $0 replies: ' + j.bridge.safeZeroReplies, 'Prices: ' + j.provider + ' (estimates)', j.note].join(String.fromCharCode(10));
+  $('#calEco').classList.remove('on'); $('#calCap').classList.remove('on');
+  const frames = j.timeline; let i = 0;
+  simTimer = setInterval(() => { if (i >= frames.length) { clearInterval(simTimer); paintSimFrame(j, { plainUsd: j.plain.totalUsd, bridgeUsd: j.bridge.totalUsd, bridgeMode: 'normal' }, true); return; } paintSimFrame(j, frames[i++], false); }, 90);
+}
+async function runSim() {
+  try { paintSim(await api('/api/demo/spend-sim', { preset: simPreset, capUsd: Number($('#simCap').value), provider: $('#simProv').value })); note('#simApplyRes', ''); }
+  catch (e) { note('#simSummary', '✖ ' + e.message, true); }
+}
+(async () => {
+  try {
+    const m = await api('/api/demo/spend-sim');
+    $('#simPresets').innerHTML = m.presets.map((p) => '<button class="tab' + (p.id === simPreset ? ' active' : '') + '" data-p="' + esc(p.id) + '">' + esc(p.short) + '</button>').join('');
+    $('#simCap').innerHTML = m.caps.map((c) => '<option value="' + c + '"' + (c === m.currentCapUsd ? ' selected' : '') + '>' + money(c) + '</option>').join('');
+    simLiveCap = Number(m.currentCapUsd) || 0;
+    if (!m.caps.includes(m.currentCapUsd)) {
+      // A custom cap (e.g. $3) gets its own entry so the list always shows the real live cap, never a silent $1.
+      const o = document.createElement('option'); o.value = String(m.currentCapUsd); o.textContent = money(m.currentCapUsd) + ' (current)';
+      $('#simCap').appendChild(o);
+    }
+    $('#simCap').value = String(m.currentCapUsd);
+    if ($('#simCap').selectedIndex < 0) $('#simCap').selectedIndex = 0;
+    $('#simPresets').querySelectorAll('button').forEach((b) => (b.onclick = () => { simPreset = b.dataset.p; $('#simPresets').querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b)); runSim(); }));
+    runSim();
+  } catch (e) { note('#simSummary', '✖ ' + e.message, true); }
+})();
+$('#simCap').onchange = runSim; $('#simProv').onchange = runSim; $('#simRun').onclick = runSim;
+$('#simApply').onclick = async () => {
+  const pick = Number($('#simCap').value);
+  let live = simLiveCap; try { live = Number((await api('/api/demo/spend-sim')).currentCapUsd) || 0; } catch { /* use the last known cap */ }
+  const warn = live === 0 && pick > 0 ? ' Your cap is $0.00 right now (Safe $0 Mode: no paid AI calls), so this would allow paid AI calls up to ' + money(pick) + ' a day.' : '';
+  if (!confirm('Change your REAL daily AI spend cap from ' + money(live) + ' to ' + money(pick) + '?' + warn + ' Continue?')) { note('#simApplyRes', 'Cancelled. Your live cap is still ' + money(live) + '.'); return; }
+  try { const r = await withPin((pin) => api('/api/demo/spend-sim/apply', { capUsd: pick, confirm: true, ...(pin ? { pin } : {}) })); simLiveCap = Number(r.capUsd) || 0; note('#simApplyRes', '✔ Live cap is now ' + money(r.capUsd) + (r.capUsd > 0 ? '. Eco-Mode starts at 80% of it.' : ' (Safe $0 Mode: no paid AI calls).')); }
+  catch (e) { note('#simApplyRes', '✖ ' + e.message, true); }
+};
+
+// ---------------------------------------------------------------- v0.7: first launch, vibes, Go-Live Check, OBS, Stream Deck, Dry-Run, AI prompt
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch { /* fall back below */ }
+  const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch { ok = false; } ta.remove(); return ok;
+}
+let VIBE_LIST = [];
+async function useVibe(id, where) { const r = await api('/api/presets/apply', { id }); note(where, '✔ ' + r.name + ' is set. Safe $0 is on and your saved keys are untouched.'); setMode(r.uiMode, true); loadPreflight(); }
+async function loadVibes() {
+  const r = await api('/api/presets'); VIBE_LIST = r.vibes;
+  $('#obVibes').innerHTML = r.vibes.map((v) => '<button class="vibe" data-vibe="' + esc(v.id) + '"><b>' + esc(v.emoji + ' ' + v.name) + '</b>' + esc(v.blurb) + '</button>').join('');
+  $('#vibeSel').innerHTML = r.vibes.map((v) => '<option value="' + esc(v.id) + '"' + (v.id === r.current ? ' selected' : '') + '>' + esc(v.emoji + ' ' + v.name) + '</option>').join('');
+}
+$('#obVibes').onclick = safe('#obRes', async (e) => { const b = e.target.closest('[data-vibe]'); if (!b) return; await useVibe(b.dataset.vibe, '#obRes'); $('#onboard').hidden = true; });
+$('#obSkip').onclick = safe('#obRes', async () => { await api('/api/onboarding/complete', { via: 'skip' }); $('#onboard').hidden = true; });
+$('#obDry').onclick = safe('#obRes', async () => { await api('/api/dryrun', { on: true }); note('#obRes', '🧪 Dry-Run Preview is on: try the triggers, overlays and starter worlds. Nothing touches a server.'); });
+$('#obConnect').onclick = () => { $('#connPanel').open = true; $('#connPanel').scrollIntoView({ behavior: 'smooth' }); };
+$('#vibeGo').onclick = safe('#plRes', () => useVibe($('#vibeSel').value, '#plRes'));
+async function loadPreflight() {
+  const r = await api('/api/preflight');
+  $('#plHead').textContent = r.headline;
+  $('#plList').innerHTML = r.items.map((i) => '<div class="pf ' + i.status + '"><span class="st">' + (i.ok ? '🟢' : '🟠') + '</span><span class="lt"><b>' + esc(i.label) + '</b><br><span class="muted">' + esc(i.detail) + '</span></span>' +
+    (i.fix ? '<button class="sm warn" data-fix="' + esc(i.id) + '">Fix: ' + esc(i.fix) + '</button>' : '') + '</div>').join('');
+}
+$('#plList').onclick = safe('#plRes', async (e) => { const b = e.target.closest('[data-fix]'); if (!b) return; const r = await api('/api/preflight/fix', { id: b.dataset.fix }); note('#plRes', '✔ Fixed. ' + (r.note || r.headline)); loadPreflight(); });
+$('#plRefresh').onclick = safe('#plRes', loadPreflight);
+async function loadObs() {
+  const r = await api('/api/overlays');
+  $('#obsList').innerHTML = r.overlays.map((o) => '<div class="copyrow"><span class="lt"><b>' + esc(o.name) + '</b> · ' + o.width + '×' + o.height + '<br><code>' + esc(o.url) + '</code></span><button class="sm ghost" data-copy="' + esc(o.url) + '">Copy URL</button></div>').join('');
+}
+$('#obsTest').onclick = safe('#obsRes', async () => { await api('/api/overlay/test', {}); note('#obsRes', '✔ Sent a test alert, a caption and a scoreboard flash to your overlays.'); });
+let SD = null;
+const SD_LABEL = { pause: '⏸ Pause', resume: '▶ Resume', 'toggle-pause': '⏯ Pause / resume', undo: '↩ Undo last build', 'toggle-secrets': '🙈 Hide / show secrets', 'test-alert': '🎉 Test alert' };
+async function loadDeck() {
+  SD = await api('/api/streamdeck');
+  const row = (l, u) => '<div class="copyrow"><span class="lt"><b>' + esc(l) + '</b><br>' + sec(u) + '</span><button class="sm ghost" data-copy="' + esc(u) + '">Copy</button></div>';
+  $('#sdList').innerHTML = SD.links.controls.map((c) => row(SD_LABEL[c.action] || c.action, c.url)).join('') +
+    '<details><summary class="muted">Triggers and starter worlds</summary>' + SD.links.triggers.concat(SD.links.worlds).map((c) => row(c.action, c.url)).join('') + '</details>';
+  $('#sdCheat').innerHTML = SD.actions.map((a) => '<div><code>/api/streamdeck/' + esc(a.id) + '?token=…</code> · ' + esc(a.label) + '</div>').join('') + '<div>GET or POST both work. You can also send the token in an <code>x-streamdeck-token</code> header.</div>';
+  applySecrets();
+}
+const sdUrl = (a) => SD && (SD.links.controls.find((c) => c.action === a) || {}).url;
+document.addEventListener('click', async (e) => {
+  const c = e.target.closest && e.target.closest('[data-copy]'); if (c) { const ok = await copyText(c.dataset.copy); c.textContent = ok ? '✔ Copied' : 'Copy failed'; setTimeout(() => (c.textContent = c.dataset.copy.includes('/streamdeck/') ? 'Copy' : 'Copy URL'), 1500); return; }
+  const d = e.target.closest && e.target.closest('[data-sd]'); if (d) { const u = sdUrl(d.dataset.sd); if (u && await copyText(u)) { d.textContent = '✔ Copied'; setTimeout(() => (d.textContent = d.dataset.label), 1500); } }
+});
+$('#sdRotate').onclick = safe('#sdRes', async () => { await api('/api/streamdeck/rotate', {}); await loadDeck(); note('#sdRes', '✔ New token. Copy your buttons again.'); });
+$('#aiPromptBtn').onclick = safe('#aiPromptRes', async () => { const r = await api('/api/ai-prompt'); const ok = await copyText(r.prompt); note('#aiPromptRes', ok ? '✔ Copied. Paste it into Grok, ChatGPT or Claude.' : 'Could not copy: your browser blocked it.'); });
+$('#dryBadge').onclick = safe('#obRes', () => api('/api/dryrun', { on: !(S && S.dryRun) }));
+let preflightTimer = null;
+window.renderHooks.push((s) => {
+  if (typeof s.onboardingComplete === 'boolean') $('#onboard').hidden = s.onboardingComplete;
+  if (typeof s.secretsHidden === 'boolean' && s.secretsHidden !== secretsOn) { secretsOn = s.secretsHidden; lsSet('secretsHidden', secretsOn ? '1' : '0'); applySecrets(); }
+  $('#dryBadge').classList.toggle('off', !s.dryRun); $('#dryBadge').textContent = s.dryRun ? '🧪 Dry-Run ON' : '🧪 Dry-Run off';
+  if (mode === 'stream') { clearTimeout(preflightTimer); preflightTimer = setTimeout(() => loadPreflight().catch(() => {}), 400); }
+});
+loadVibes().catch(() => {}); loadObs().catch(() => {}); loadDeck().catch(() => {});
+// ---------------------------------------------------------------- v0.8: lanes, Normal-Person Words, Add-On Packs, phone remote, Peace-of-Mind
+let LANE = 'home', LANE_INFO = null;
+const WORD_ORIG = new WeakMap();
+let HOME_WORDS = [];
+function swapWords(root) {
+  if (LANE !== 'home' || !HOME_WORDS.length) return;
+  const w = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement && /^(SCRIPT|STYLE|CODE|PRE|TEXTAREA)$/.test(n.parentElement.tagName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  const hits = []; let n; while ((n = w.nextNode())) if (HOME_WORDS.some(([a]) => n.nodeValue.includes(a))) hits.push(n);
+  for (const t of hits) { if (!WORD_ORIG.has(t)) WORD_ORIG.set(t, t.nodeValue); let v = t.nodeValue; for (const [a, b] of HOME_WORDS) v = v.split(a).join(b); t.nodeValue = v; }
+}
+function unswapWords() {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) if (WORD_ORIG.has(n)) { n.nodeValue = WORD_ORIG.get(n); WORD_ORIG.delete(n); }
+}
+new MutationObserver((list) => { if (LANE !== 'home') return; for (const m of list) for (const node of m.addedNodes) if (node.nodeType === 1 || node.nodeType === 3) swapWords(node.nodeType === 1 ? node : node.parentElement || document.body); }).observe(document.body, { childList: true, subtree: true });
+function applyLane(info) {
+  LANE_INFO = info; LANE = info.lane; window.__LANE = LANE; window.LANE_WORLDS = info.worlds;
+  HOME_WORDS = Object.entries(info.words || {}).sort((a, b) => b[0].length - a[0].length);
+  document.querySelectorAll('#laneSwitch [data-lane], #obLanes [data-lane]').forEach((b) => b.classList.toggle('active', b.dataset.lane === LANE));
+  document.querySelectorAll('[data-lane-only]').forEach((e) => (e.hidden = e.dataset.laneOnly !== LANE));
+  if (LANE === 'home' && mode === 'stream') setMode(info.uiMode && info.uiMode !== 'stream' ? info.uiMode : 'family', false);
+  if (LANE === 'home') swapWords(); else unswapWords();
+  // v0.8.1 polish: the Home & Mates lane says plain "Secrets Hidden" with no streaming / OBS wording.
+  const secHome = LANE === 'home', secEl = $('#secrets');
+  $('#secretsLabel').textContent = secHome ? 'Secrets Hidden' : 'Secrets Hidden (Safe for OBS)';
+  $('#secretsHint').textContent = secHome ? 'Hides your server address, passwords, API keys and room codes from anyone looking at this screen.' : "Hides your server address, passwords, API keys, and room codes so chat can't peek if you drag this onto stream.";
+  secEl.title = secHome ? 'Secrets Hidden' : 'Secrets Hidden (Safe for OBS)';
+  loadWorldPacks().catch(() => {});
+}
+async function pickLane(lane, where) {
+  const r = await api('/api/lane', { lane });
+  applyLane(r); setMode(r.uiMode, false);
+  if (where) note(where, '✔ ' + r.emoji + ' ' + r.name + (r.lane === 'home' ? ': streaming bits tucked away. Safety stays on.' : ': stream tools unlocked. Safety stays on.'));
+}
+$('#laneSwitch').onclick = safe('#obRes', (e) => { const b = e.target.closest('[data-lane]'); if (b) return pickLane(b.dataset.lane); });
+$('#obLanes').onclick = safe('#obRes', (e) => { const b = e.target.closest('[data-lane]'); if (b) return pickLane(b.dataset.lane, '#obRes'); });
+const _setModeLane = setMode; setMode = (m, push) => { if (m === 'stream' && LANE === 'home' && push) { pickLane('streamer').catch(() => {}); return; } _setModeLane(m, push); if (LANE === 'home') swapWords(); };
+window.renderHooks.push((s) => { if (s.lane && s.lane !== LANE) api('/api/lane').then(applyLane).catch(() => {}); });
+
+// Free Add-On Packs shelf
+// v0.9.1: clear start / stop messages for mini-games (who plays, what was built, what was tidied up).
+function packNote(p, res) {
+  if (res.line) return '✔ ' + p.name + ': "' + res.line + '"';
+  if (res.started) {
+    const teams = Object.entries(res.teams || {}).filter(([, n]) => n.length).map(([c, n]) => c + ': ' + n.join(', ')).join(' | ');
+    const who = res.aiBuddies ? ' (' + res.people + ' player' + (res.people === 1 ? '' : 's') + ' + ' + res.aiBuddies + ' AI buddy' + (res.aiBuddies === 1 ? '' : ' avatars') + ')' : '';
+    const a = res.arena, built = a ? (a.ok === false ? ' ⚠️ Arena: ' + (a.error || (a.errors && a.errors[0]) || 'part of it did not build') + '.' : ' ' + (a.message || '')) : '';
+    return '✔ ' + res.name + ' started' + who + (teams ? '. Teams: ' + teams : '') + '.' + built + ' Press Stop any time to end it and tidy up.';
+  }
+  if (res.stopped) {
+    const c = res.cleaned || {}, score = res.result && res.result.score ? ' Final score: Red ' + res.result.score.red + ' - Blue ' + res.result.score.blue + '.' : '';
+    const bits = [c.teams ? c.teams + ' teams' : '', c.mobs ? c.mobs + ' mobs' : '', (c.effects || []).length ? 'effects' : '', (c.scoreboards || []).length ? 'scoreboards' : ''].filter(Boolean);
+    return '✔ ' + (res.name || 'Mini-game') + ' stopped.' + score + ' Tidied up' + (bits.length ? ': ' + bits.join(', ') : '') + '.';
+  }
+  return '✔ Done.';
+}
+async function loadPacks() {
+  const r = await api('/api/packs'); const box = $('#packShelf'); box.innerHTML = '';
+  for (const p of r.packs) {
+    const el = document.createElement('div'); el.className = 'card';
+    const credit = p.creator ? 'by ' + esc(p.creator.name) + (p.creator.url ? ' · <a href="' + esc(p.creator.url) + '" target="_blank" rel="noopener noreferrer">link</a>' : '') : '';
+    const isGame = p.kind === 'minigame', on = isGame ? r.active && r.active.id === p.id : r.activePersona === p.id;
+    el.innerHTML = '<h3>' + (isGame ? '🎮 ' : '🎭 ') + esc(p.name) + '</h3><p>' + esc(p.description) + '</p><div class="by">' + credit + (p.builtin ? ' · built-in' : ' · imported') + (isGame ? ' · ' + Math.round(p.durationSec / 60) + ' min' + (p.teams ? ' · ' + p.teams + ' teams' : '') : '') + '</div>';
+    const row = document.createElement('div'); row.className = 'row';
+    const play = document.createElement('button'); play.className = 'try'; play.textContent = on ? (isGame ? '⏹ Stop' : '⏹ Stop persona') : (isGame ? '▶ Play' : '✨ Activate');
+    play.onclick = safe('#packRes', async () => { const res = await api('/api/packs/run', { id: p.id, action: on ? 'stop' : 'start' }); note('#packRes', packNote(p, res)); loadPacks(); });
+    const exp = document.createElement('button'); exp.className = 'sm ghost'; exp.textContent = '📤 Export';
+    exp.onclick = safe('#packRes', async () => { const res = await fetch('/api/packs/export/' + encodeURIComponent(p.id)); const txt = await res.text(); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = p.id + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); note('#packRes', '✔ Saved ' + p.id + '.json (creator credit kept).'); });
+    row.append(play, exp);
+    if (!isGame && on) { const ban = document.createElement('button'); ban.className = 'sm ghost'; ban.textContent = '💬 Say something'; ban.onclick = safe('#packRes', async () => { const res = await api('/api/packs/run', { id: p.id, action: 'banter' }); note('#packRes', '💬 ' + res.line); }); row.append(ban); }
+    if (!p.builtin) { const del = document.createElement('button'); del.className = 'sm ghost'; del.textContent = '🗑 Remove'; del.onclick = safe('#packRes', async () => { const res = await fetch('/api/packs/' + encodeURIComponent(p.id), { method: 'DELETE' }); const j = await res.json(); if (!j.ok) throw new Error(j.error); note('#packRes', '✔ Removed.'); loadPacks(); }); row.append(del); }
+    el.append(row); box.append(el);
+  }
+  if (r.problems.length) note('#packRes', '⚠️ Skipped ' + r.problems.length + ' pack file(s): ' + r.problems.map((x) => x.file + ' (' + x.error + ')').join('; '), true);
+}
+$('#packFile').onchange = safe('#packRes', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 32768) throw new Error('That file is bigger than 32 KB, so it is not a pack.'); const r = await api('/api/packs/import', { json: await f.text() }); note('#packRes', '✔ Imported "' + r.name + '" by ' + r.creator.name + '. It was checked first: packs can only use safe, built-in actions.'); loadPacks(); });
+$('#packSkip').onclick = safe('#packRes', async () => { const r = await api('/api/packs/run', { action: 'finish' }); note('#packRes', r.stopped ? '✔ Finished and tidied up.' : 'No mini-game is running.'); loadPacks(); });
+window.activityHooks = window.activityHooks || []; window.activityHooks.push((a) => { if (a.type === 'addon') loadPacks().catch(() => {}); });
+
+// Phone / Tablet Remote
+async function loadRemote() {
+  const r = await api('/api/lan-remote');
+  $('#remoteToggle').textContent = r.enabled ? 'Switch off' : 'Switch on';
+  $('#remoteInfo').innerHTML = r.enabled
+    ? '<div>On your phone (same Wi-Fi), open:</div>' + (r.urls.length ? r.urls.map((u) => '<div><code>' + sec(u) + '</code></div>').join('') : '<div class="muted">No home Wi-Fi address found on this computer.</div>') + '<div style="margin-top:6px">PIN: <span class="pinbox">' + sec(r.pin) + '</span></div>' + (r.restartNeeded ? '<div class="muted" style="color:var(--warn)">Restart Simple AI Bridge so phones can reach it.</div>' : '')
+    : '<div class="muted">Off. Simple AI Bridge only answers this computer. (Try the remote here first: <code>' + esc(r.localUrl) + '</code>)</div>' + (r.restartNeeded ? '<div class="muted" style="color:var(--warn)">Restart Simple AI Bridge to finish switching it off.</div>' : '');
+  applySecrets();
+}
+$('#remoteToggle').onclick = safe('#remoteRes', async () => { const cur = $('#remoteToggle').textContent === 'Switch off'; const r = await api('/api/lan-remote/enable', { on: !cur }); note('#remoteRes', r.enabled ? '✔ Switched on. Restart Simple AI Bridge, then open the address on your phone.' : '✔ Switched off. Restart to go back to this-computer-only.'); loadRemote(); });
+$('#remotePin').onclick = safe('#remoteRes', async () => { await api('/api/lan-remote/rotate-pin', {}); note('#remoteRes', '✔ New PIN. Any phone that was signed in needs the new one.'); loadRemote(); });
+
+// Peace-of-Mind Safety Card
+async function loadSafety() {
+  const r = await api('/api/safety-status');
+  $('#safeLines').innerHTML = r.lines.map((l) => '<li>' + esc(l) + '</li>').join('');
+  $('#safeDelete').textContent = r.deleteNote;
+  $('#safeBadge').textContent = '🛡️ Local Only · Nothing Installed' + (r.outsideWebsites ? ' · ' + r.outsideWebsites + ' outside site' + (r.outsideWebsites === 1 ? '' : 's') : ' · 0 outside sites');
+}
+$('#safeBadge').onclick = () => { $('#safetyPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); loadSafety().catch(() => {}); };
+$('#safeVerify').onclick = safe('#safeRes', async () => { note('#safeRes', 'Checking every file…'); const r = await api('/api/safety-verify'); note('#safeRes', r.message, !r.allGood); });
+$('#safeDebug').onclick = safe('#safeRes', async () => { const r = await api('/api/debug-report'); const ok = await copyText(r.report); note('#safeRes', ok ? '✔ Copied. Keys, passwords, tokens, IP addresses and your user name were removed, so it is safe to paste into a bug report.' : 'Could not copy: your browser blocked it.'); });
+$('#safeAsk').onclick = safe('#safeRes', async () => { const r = await api('/api/safety-prompt'); const ok = await copyText(r.prompt); note('#safeRes', ok ? '✔ Copied a ready-made question. Paste it into Grok, ChatGPT or Claude along with the project link or the llms.txt file.' : 'Could not copy: your browser blocked it.'); });
+async function stopAll() {
+  if (!confirm('Turn Simple AI Bridge off completely? Your Minecraft world keeps running. Double-click the launcher to start it again.')) return;
+  try { await api('/api/shutdown', {}); } catch { /* it may already be off */ }
+  document.body.innerHTML = '<div style="max-width:560px;margin:15vh auto;padding:24px;text-align:center;font:18px/1.5 system-ui,sans-serif"><h1>⏹️ Simple AI Bridge is off</h1><p>Nothing is running in the background, and the launcher window closes by itself. You can close this tab.</p><p style="opacity:.7">To use it again, double-click the launcher.</p></div>';
+}
+$('#stopBtn').onclick = stopAll; $('#stopBtn2').onclick = stopAll;
+window.renderHooks.push(() => { clearTimeout(window.safeTimer); window.safeTimer = setTimeout(() => loadSafety().catch(() => {}), 800); });
+api('/api/lane').then(applyLane).catch(() => {}); loadPacks().catch(() => {}); loadRemote().catch(() => {}); loadSafety().catch(() => {});
+
+// World Notebook (v0.8.1): plain notes any connected AI can read
+async function loadNotes() {
+  const r = await api('/api/notes');
+  $('#noteList').innerHTML = r.notes.length ? r.notes.slice().reverse().map((n) => '<li><span><b>' + esc(n.subject) + ':</b> ' + esc(n.text) + ' <span class="muted">(' + esc(n.by) + ')</span></span><button class="sm ghost" data-note-rm="' + esc(n.id) + '">Forget</button></li>').join('') : '<li class="muted">No notes yet. Example: "Sam" + "loves redstone".</li>';
+  $('#noteRes').textContent = r.count + ' of ' + r.max + ' notes';
+}
+$('#noteAdd').onclick = safe('#noteRes', async () => { const r = await api('/api/notes', { subject: $('#noteSubj').value, text: $('#noteText').value, by: 'You' }); $('#noteText').value = ''; await loadNotes(); note('#noteRes', '✔ ' + (r.updated ? 'Updated' : 'Saved') + ' (' + r.count + ' of ' + r.max + ')'); });
+$('#noteList').onclick = safe('#noteRes', async (e) => { const b = e.target.closest('[data-note-rm]'); if (!b) return; await api('/api/notes/forget', { id: b.dataset.noteRm }); await loadNotes(); });
+$('#noteClear').onclick = safe('#noteRes', async () => { if (!confirm('Forget every note in the World Notebook?')) return; await api('/api/notes/clear', { confirm: true }); await loadNotes(); });
+$('#noteBrief').onclick = safe('#noteRes', async () => { const r = await api('/api/world-brief'); const ok = await copyText(r.text); note('#noteRes', ok ? '✔ Copied the World Brief (' + r.estTokens + ' tokens). Paste it into any AI to catch it up.' : 'Could not copy: your browser blocked it.'); });
+window.activityHooks.push((a) => { if (a.type === 'notes') loadNotes().catch(() => {});
+
+// $0 Local Learning (v0.9.2): shared one-line lessons for every connected AI, with backups and a clear-before-delete warning
+async function loadLessons() {
+  const r = await api('/api/lessons'), tp = $('#lessonTopic').value;
+  const items = r.lessons.filter((l) => !tp || l.topic === tp);
+  $('#lessonList').innerHTML = items.length ? items.map((l) => '<li><span>' + (l.outcome === 'failed' ? '❌ ' : '✅ ') + '<b>' + esc(l.topic) + ':</b> ' + esc(l.text) + ' <span class="muted">(' + esc(l.learnedBy || 'squad') + (l.times > 1 ? ', x' + l.times : '') + ')</span></span></li>').join('') : '<li class="muted">No lessons yet. AI companions save them with the remember_lesson tool.</li>';
+  $('#lessonRes').textContent = r.total + ' of ' + r.max + ' lessons (shared with every connected AI, $0)';
+}
+$('#lessonRefresh').onclick = safe('#lessonRes', loadLessons);
+$('#lessonTopic').onchange = () => loadLessons().catch(() => {});
+$('#lessonImport').onclick = () => $('#lessonFile').click();
+$('#lessonFile').onchange = safe('#lessonRes', async () => {
+  const f = $('#lessonFile').files[0]; $('#lessonFile').value = ''; if (!f) return;
+  if (f.size > 64 * 1024) throw new Error('That file is bigger than 64 KB.');
+  const r = await api('/api/lessons/import', { json: await f.text() }); await loadLessons();
+  note('#lessonRes', '✔ Imported ' + r.added + ' new, merged ' + r.merged + (r.skipped ? ', skipped ' + r.skipped + ' that could not be used' : '') + ' (' + r.count + ' of ' + r.max + ')');
+});
+$('#lessonClear').onclick = safe('#lessonRes', async () => {
+  if (!confirm('⚠️ Clear ALL lessons?\n\nThis wipes everything your AI companions have learned (for every connected AI) and cannot be undone.\n\nTip: press Cancel, then click "Download (.json)" first to save a free backup you can import later.')) return;
+  const r = await fetch('/api/lessons', { method: 'DELETE' }); const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) throw new Error(j.error || 'Could not clear the lessons.');
+  await loadLessons(); note('#lessonRes', '✔ Cleared ' + j.cleared + ' lessons.');
+});
+window.activityHooks.push((a) => { if (a.type === 'lessons') loadLessons().catch(() => {}); });
+loadLessons().catch(() => {}); });
+loadNotes().catch(() => {});
+
+// Connect My AI (v0.8.1): ready-made MCP settings for Claude Desktop and Cursor
+let CONNECT_AI = null;
+async function loadConnectAi() { CONNECT_AI = await api('/api/connect-ai'); $('#caSteps').innerHTML = CONNECT_AI.steps.map((x) => '<li>' + esc(x) + '</li>').join(''); $('#caRes').textContent = CONNECT_AI.toolCount + ' tools · ' + CONNECT_AI.mcpUrl; }
+$('#caClaude').onclick = safe('#caRes', async () => { if (!CONNECT_AI) await loadConnectAi(); const ok = await copyText(JSON.stringify(CONNECT_AI.claudeDesktop, null, 2)); note('#caRes', ok ? '✔ Copied. Paste it into Claude Desktop → Settings → Developer → Edit Config, then restart Claude Desktop.' : 'Could not copy: your browser blocked it.'); });
+$('#caCursor').onclick = safe('#caRes', async () => { if (!CONNECT_AI) await loadConnectAi(); const ok = await copyText(JSON.stringify(CONNECT_AI.cursor, null, 2)); note('#caRes', ok ? '✔ Copied. Paste it into Cursor → Settings → MCP (or .cursor/mcp.json).' : 'Could not copy: your browser blocked it.'); });
+loadConnectAi().catch(() => {});
+
+// ---------------- v0.9.0 UI: free offline voice, lived-in NPCs, chat gate, named undo, rescue, support info ----------------
+(() => {
+  // Free browser voice ($0). ALWAYS an on-device voice (localService === true): cloud voices can be blocked by ad-blockers
+  // like AdGuard and don't work offline. Voices load late in some browsers, so we listen for voiceschanged and re-fetch on click.
+  let VOICES = [];
+  const loadVoices = () => { try { VOICES = 'speechSynthesis' in window ? speechSynthesis.getVoices() : []; } catch { VOICES = []; } return VOICES; };
+  if ('speechSynthesis' in window) { loadVoices(); try { speechSynthesis.addEventListener('voiceschanged', loadVoices); } catch { speechSynthesis.onvoiceschanged = loadVoices; } }
+  const localVoice = () => { const local = loadVoices().filter((v) => v.localService === true); return local.find((v) => /^en/i.test(v.lang) && v.default) || local.find((v) => /^en/i.test(v.lang)) || local[0] || null; };
+  window.sabSpeak = (text, o = {}) => {
+    if (!('speechSynthesis' in window)) return { ok: false, why: 'This browser has no speech.' };
+    const v = localVoice(); if (!v) return { ok: false, why: 'No offline voice found on this computer (cloud voices are never used).' };
+    speechSynthesis.cancel(); // never pile up or overlap lines
+    const u = new SpeechSynthesisUtterance(String(text).slice(0, 300)); u.voice = v; u.lang = v.lang; u.rate = o.rate || 1; u.pitch = o.pitch || 1; speechSynthesis.speak(u);
+    return { ok: true, voice: v.name };
+  };
+  const paintVoice = () => { const on = lsGet('speak') === '1'; $('#voiceBtn').textContent = on ? '🔊 Voice ON' : '🔈 Voice OFF'; $('#voiceBtn').classList.toggle('on', on); if ($('#speakToggle')) $('#speakToggle').checked = on; };
+  window.setVoice = (on, say) => { lsSet('speak', on ? '1' : '0'); paintVoice(); if (on && say) window.sabSpeak('Voice is on.'); if (!on && 'speechSynthesis' in window) speechSynthesis.cancel(); };
+  $('#voiceBtn').onclick = () => window.setVoice(lsGet('speak') !== '1', true);
+  paintVoice();
+  document.querySelectorAll('.testVoice').forEach((b) => (b.onclick = () => { const r = window.sabSpeak('Voice check! Simple AI Bridge can talk, for free, right on this computer.'); b.textContent = r.ok ? '🔊 Heard it? (' + r.voice + ')' : '🔇 ' + r.why; }));
+  // Ollama helpers (nothing is downloaded for you)
+  document.querySelectorAll('.copyPull').forEach((b) => (b.onclick = async () => { const ok = await copyText('ollama pull llama3.2:3b'); b.textContent = ok ? 'Copied ✔' : 'Copy failed'; }));
+  document.querySelectorAll('.recheckOll').forEach((b) => (b.onclick = async () => { const out = b.closest('.aicard').querySelector('.ollRecheckRes'); out.textContent = 'Looking...'; try { const r = await api('/api/ai/ollama', { action: 'detect' }); out.textContent = r.found ? '✔ Ollama found' + (r.models && r.models.length ? ': ' + r.models.slice(0, 3).join(', ') : ' (no models yet: run the pull command)') : '✖ Not found yet. Start Ollama, then Re-check.'; } catch (e) { out.textContent = '✖ ' + e.message; } }));
+  // World tools
+  const wt = (msg, bad) => note('#wtRes', msg, bad);
+  $('#rescueBtn').onclick = async () => { try { wt('✔ ' + (await api('/api/rescue', {})).message); } catch (e) { wt('✖ ' + e.message, true); } };
+  $('#sunnyBtn').onclick = async () => { try { wt('✔ ' + (await api('/api/sunny', {})).message); } catch (e) { wt('✖ ' + e.message, true); } };
+  $('#supportBtn').onclick = async () => { try { const r = await api('/api/support-info'); const ok = await copyText(r.text); wt(ok ? '✔ Copied (keys, passwords, tokens and local IPs removed). Paste it wherever you ask for help.' : r.text); } catch (e) { wt('✖ ' + e.message, true); } };
+  $('#verCheck').onclick = async () => { try { const r = await api('/api/version-check', {}); $('#verRes').textContent = r.version ? 'Minecraft ' + r.version + ' (signs use ' + (r.signFormat === 'json' ? '1.20 JSON' : '1.21.5+ text') + ')' : 'Version not reported: using the 1.21.5+ sign format.'; } catch (e) { $('#verRes').textContent = '✖ ' + e.message; } };
+  // NPCs
+  const nr = (msg, bad) => note('#npcRes', msg, bad);
+  const showPeaceful = (r) => { $('#peacefulRow').hidden = !(r && r.hint); if (r && r.hint) $('#peacefulTxt').textContent = r.hint; };
+  $('#npcLife').onclick = async () => { try { const r = await api('/api/npcs', { action: 'bring_to_life' }); nr('✔ ' + r.message); } catch (e) { nr('✖ ' + e.message, true); } };
+  $('#npcClear').onclick = async () => { try { await api('/api/npcs', { action: 'clear' }); nr('✔ Cleared every SAB NPC. Your own pets and villagers are untouched.'); } catch (e) { nr('✖ ' + e.message, true); } };
+  $('#npcLiving').onchange = async () => { try { const r = await api('/api/npcs', { action: 'living_world', on: $('#npcLiving').checked }); nr(r.livingWorld ? '✔ Living World on: a gentle moment every few minutes.' : 'Living World off.'); } catch (e) { nr('✖ ' + e.message, true); } };
+  $('#chaosGo').onclick = async () => { try { const r = await api('/api/npcs', { action: 'chaos', squad: $('#chaosSquad').value, pin: $('#chaosPin').value }); showPeaceful(r); nr('⚔️ ' + r.message); } catch (e) { nr('✖ ' + e.message, true); } };
+  $('#pinSet').onclick = async () => { try { const r = await api('/api/parent-pin', { pin: $('#pinNew').value, oldPin: $('#pinOld').value }); $('#pinNew').value = ''; $('#pinOld').value = ''; nr(r.parentPin ? '✔ Parent PIN set.' : 'Parent PIN removed.'); } catch (e) { nr('✖ ' + e.message, true); } };
+  $('#easyBtn').onclick = async () => { try { const r = await api('/api/difficulty', { level: 'easy' }); $('#peacefulRow').hidden = true; nr('✔ ' + r.message); } catch (e) { nr('✖ ' + e.message, true); } };
+  // Host picker
+  $('#hostSel').onchange = async () => { try { await api('/api/host', { name: $('#hostSel').value }); } catch (e) { alert(e.message); } };
+  // Creator Control Deck: the one No-Surprise Gate
+  $('#chatGate').onchange = async () => { try { await api('/api/deck/chat-triggers', { enabled: $('#chatGate').checked }); } catch (e) { $('#chatGate').checked = !$('#chatGate').checked; note('#deckInfo', '✖ ' + e.message, true); } };
+  $('#twitchOff').onclick = safe('#deckInfo', async () => { await tool('twitch_connect', { action: 'disconnect' }); note('#deckInfo', 'Twitch chat disconnected.'); });
+  $('#deckStop').onclick = safe('#deckInfo', async () => { const r = await api('/api/deck/stop', {}); note('#deckInfo', '🛑 Emergency stop: paused, dropped ' + r.cancelled + ' held' + (r.disconnected && r.disconnected.length ? ', disconnected ' + r.disconnected.join(' and ') : '') + '.'); });
+  // Streamer Pro "Try It" demos get a real in-game payoff
+  const wowAfter = (id, kind) => { const b = document.getElementById(id); if (!b) return; b.addEventListener('click', () => setTimeout(() => api('/api/wow', { kind }).catch(() => {}), 400)); };
+  [['camGo', 'cameraman'], ['jScore', 'judge'], ['jCrown', 'judge']].forEach(([id, k]) => wowAfter(id, k));
+  let connWasLive = null, userOpened = false;
+  $('#connSummary').addEventListener('click', () => { userOpened = !$('#connPanel').open; });
+  window.renderHooks.push((s) => {
+    // Named Undo
+    $('#undoBtn').textContent = s.undoLabel ? '↩ ' + s.undoLabel : '↩ Undo last build';
+    $('#rescueBtn').title = s.lastBuild ? 'Teleport back to ' + s.lastBuild : 'Pop back onto safe ground';
+    // Collapse the connection card once the game link is on (click the title to edit)
+    const live = s.connection && s.connection.mode === 'rcon';
+    if (live !== connWasLive) { connWasLive = live; $('#connSummary').textContent = live ? '🟢 Minecraft Game Link on — click to edit settings' : '🔌 Connect to My Real Minecraft World'; if (live && !userOpened) $('#connPanel').open = false; renderCards(); }
+    // NPCs
+    const n = s.npcs || {}; $('#npcPill').textContent = (n.count || 0) + ' NPC' + (n.count === 1 ? '' : 's'); $('#npcLiving').checked = !!n.livingWorld; $('#chaosBox').hidden = !!s.pgSafe;
+    // Host picker (2+ real players)
+    const real = (s.players && s.players.real) || [];
+    $('#hostPick').hidden = !(s.players && s.players.picker);
+    if (!$('#hostPick').hidden) { const sel = $('#hostSel'), want = real.join('|') + '#' + s.players.host; if (sel.dataset.k !== want) { sel.dataset.k = want; sel.innerHTML = ''; for (const r of real) sel.add(new Option(r, r, false, r === s.players.host)); } }
+    // Chat gate
+    $('#chatGate').checked = !!s.allowChatTriggers;
+  });
+  window.activityHooks.push((a) => { if (a.type === 'deck' && a.hint) $('#gateHint').textContent = a.msg; });
+})();
+</script>
+</body>
+</html>

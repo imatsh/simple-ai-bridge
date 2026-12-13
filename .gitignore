@@ -1,0 +1,9 @@
+node_modules/
+companion/node_modules/
+config.json
+data/
+.env
+*.log
+backups/
+dist-release/
+.DS_Store

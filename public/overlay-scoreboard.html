@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simple AI Bridge: Mega Collab scoreboard</title>
+<!--
+  OBS Browser Source: http://localhost:3850/overlay/scoreboard  (500 x 700, transparent background)
+  What it does: shows the Mega Collab teams live: team colours, streamers, buffs and gifts received, and sabotage hits.
+  A row flashes whenever something lands on that team. Pure local HTML/CSS + Server-Sent Events. Nothing from the internet.
+-->
+<style>
+  html, body { margin:0; width:100%; height:100%; background:transparent !important; overflow:hidden; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:#fff; }
+  .board { position:fixed; inset:12px; background:rgba(15,20,32,.82); border:2px solid #5eead4; border-radius:20px; padding:14px 16px; box-sizing:border-box; display:flex; flex-direction:column; gap:8px; }
+  h1 { margin:0 0 4px; font-size:26px; text-align:center; text-shadow:0 2px 4px #000; }
+  .team { display:grid; grid-template-columns:14px 1fr auto; gap:10px; align-items:center; background:rgba(255,255,255,.06); border-left:8px solid var(--c); border-radius:12px; padding:7px 12px; transition:background .3s; }
+  .team.flash { animation:flash .5s 3; }
+  .team .dot { width:14px; height:14px; border-radius:50%; background:var(--c); box-shadow:0 0 8px var(--c); }
+  .name { font-weight:800; font-size:19px; } .who { font-size:13px; opacity:.8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:250px; }
+  .nums { font-weight:800; font-size:17px; white-space:nowrap; } .nums span { margin-left:8px; }
+  .foot { margin-top:auto; text-align:center; font-size:14px; opacity:.85; }
+  @keyframes flash { 50% { background:var(--c); color:#000; } }
+</style>
+</head>
+<body>
+<div class="board"><h1>🤝 Mega Collab</h1><div id="teams"></div><div class="foot" id="foot">Waiting for the bridge…</div></div>
+<script>
+const $ = (s) => document.getElementById(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const HEX = { red: '#ef4444', blue: '#3b82f6', green: '#84cc16', gold: '#facc15', purple: '#a855f7', aqua: '#38bdf8', orange: '#fb923c', white: '#f8fafc' };
+let last = '';
+function render(s) {
+  const c = (s.s23 && s.s23.collab) || s.collab; if (!c || !c.teams) return;
+  const key = JSON.stringify(c.teams); if (key === last) return; last = key;
+  $('teams').innerHTML = c.teams.map((t) => {
+    const sc = t.score || {};
+    return '<div class="team" id="t-' + esc(t.id) + '" style="--c:' + (HEX[t.id] || '#5eead4') + '"><span class="dot"></span><div><div class="name">' + esc(t.label) + '</div><div class="who">' +
+      esc((t.members || []).join(', ') || 'open slot') + '</div></div><div class="nums"><span title="buffs and gifts received">⚡' + ((sc.buffs || 0) + (sc.gifts || 0)) + '</span><span title="sabotage hits">💥' + (sc.hits || 0) + '</span><span title="turned into fireworks by the Lag Shield">🛡️' + (sc.shielded || 0) + '</span></div></div>';
+  }).join('');
+  const sh = c.shield || {};
+  $('foot').textContent = '🛡️ Lag Shield: max ' + (sh.maxMobs ?? '?') + ' mobs, ' + (sh.maxExplosions ?? '?') + ' booms per ' + Math.round((sh.windowMs || 0) / 1000) + 's';
+}
+function flash(team) { const el = $('t-' + team); if (!el) return; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+const es = new EventSource('/api/events');
+es.addEventListener('state', (e) => render(JSON.parse(e.data)));
+es.addEventListener('activity', (e) => { const a = JSON.parse(e.data); if (a.type === 'collab' && a.team) flash(a.team); });
+</script>
+</body>
+</html>

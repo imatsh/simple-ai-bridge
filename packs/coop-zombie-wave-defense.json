@@ -1,0 +1,148 @@
+{
+  "format": "simple-ai-bridge-addon-pack",
+  "id": "coop-zombie-wave-defense",
+  "name": "Zombie Wave Defense",
+  "kind": "minigame",
+  "version": "1.1.0",
+  "description": "Everyone on one team: a starter barricade ring appears around you. Make it stronger, then hold off four waves of zombies until sunrise. Nobody loses their stuff.",
+  "creator": {
+    "name": "Simple AI Bridge"
+  },
+  "lane": "both",
+  "tags": [
+    "co-op",
+    "everyone",
+    "fort"
+  ],
+  "howToPlay": [
+    "Everyone is on the same team. A cobblestone and oak barricade ring with a gate is built around you.",
+    "You get 90 seconds to make the fort stronger. Waves arrive from outside the ring, each a little bigger.",
+    "keepInventory is on for the game. With PG-Safe on, zombies come as tiny bouncy slimes (you get a heads-up).",
+    "Survive until sunrise for victory fireworks. Leftover mobs are cleared and it turns day when the game ends."
+  ],
+  "game": {
+    "teams": 0,
+    "minPlayers": 1,
+    "durationSec": 420,
+    "winLine": "The sun is up and the fort held! Brilliant defending, team!",
+    "steps": [
+      {
+        "at": 0,
+        "title": "Zombie Wave Defense",
+        "subtitle": "Strengthen the fort: 90 seconds!"
+      },
+      {
+        "at": 0,
+        "give": {
+          "item": "cobblestone",
+          "count": 16
+        }
+      },
+      {
+        "at": 0,
+        "give": {
+          "item": "oak_planks",
+          "count": 16
+        }
+      },
+      {
+        "at": 0,
+        "give": {
+          "item": "wooden_sword",
+          "count": 1
+        }
+      },
+      {
+        "at": 0,
+        "give": {
+          "item": "shield",
+          "count": 1
+        }
+      },
+      {
+        "at": 0,
+        "give": {
+          "item": "bread",
+          "count": 4
+        }
+      },
+      {
+        "at": 90,
+        "time": "night"
+      },
+      {
+        "at": 90,
+        "title": "Wave 1",
+        "subtitle": "Here they come!"
+      },
+      {
+        "at": 92,
+        "summon": {
+          "entity": "zombie",
+          "count": 3
+        }
+      },
+      {
+        "at": 170,
+        "effect": {
+          "name": "regeneration",
+          "seconds": 10,
+          "level": 1
+        }
+      },
+      {
+        "at": 175,
+        "title": "Wave 2"
+      },
+      {
+        "at": 177,
+        "summon": {
+          "entity": "zombie",
+          "count": 4
+        }
+      },
+      {
+        "at": 255,
+        "effect": {
+          "name": "regeneration",
+          "seconds": 10,
+          "level": 1
+        }
+      },
+      {
+        "at": 260,
+        "title": "Wave 3"
+      },
+      {
+        "at": 262,
+        "summon": {
+          "entity": "husk",
+          "count": 4
+        }
+      },
+      {
+        "at": 330,
+        "effect": {
+          "name": "regeneration",
+          "seconds": 10,
+          "level": 1
+        }
+      },
+      {
+        "at": 335,
+        "title": "Final wave!"
+      },
+      {
+        "at": 337,
+        "summon": {
+          "entity": "zombie",
+          "count": 5
+        }
+      },
+      {
+        "at": 410,
+        "time": "day"
+      }
+    ]
+  }
+}

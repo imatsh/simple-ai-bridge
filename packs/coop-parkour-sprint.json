@@ -1,0 +1,72 @@
+{
+  "format": "simple-ai-bridge-addon-pack",
+  "id": "coop-parkour-sprint",
+  "name": "Parkour Sprint",
+  "kind": "minigame",
+  "version": "1.2.0",
+  "description": "A floating rainbow course of 10 pads appears in front of you. Walk up the starter step onto Pad 1 and race to the emerald Finish Pad: the referee spots the winner and times everyone.",
+  "creator": {
+    "name": "Simple AI Bridge"
+  },
+  "lane": "both",
+  "tags": [
+    "race",
+    "everyone"
+  ],
+  "howToPlay": [
+    "Walk along the gold path and up the starter step onto Pad 1.",
+    "Jump pad to pad (they climb up to 4 blocks high) and land on the emerald Finish Pad.",
+    "The referee spots everyone who lands on the Finish Pad: the first one wins (with fireworks), everyone gets their time.",
+    "The course is built for normal vanilla jumps: no Jump Boost is ever given. Later rounds add speed or slow falling as a bonus.",
+    "AI buddies can race too: the exact pad list is in the game result (see docs/AI-PARKOUR-SKILL.md)."
+  ],
+  "game": {
+    "teams": 0,
+    "minPlayers": 1,
+    "durationSec": 300,
+    "winLine": "Sprint over! Check chat for everyone's finish times. Great running!",
+    "steps": [
+      {
+        "at": 0,
+        "title": "Parkour Sprint!",
+        "subtitle": "Race to the emerald Finish Pad"
+      },
+      {
+        "at": 5,
+        "say": "Normal jumps only for the first 2 minutes. First onto the emerald Finish Pad wins!"
+      },
+      {
+        "at": 120,
+        "effect": {
+          "name": "slow_falling",
+          "seconds": 60,
+          "level": 0
+        }
+      },
+      {
+        "at": 120,
+        "actionbar": "Bonus: floaty mode! Keep racing"
+      },
+      {
+        "at": 180,
+        "effect": {
+          "name": "speed",
+          "seconds": 60,
+          "level": 0
+        }
+      },
+      {
+        "at": 180,
+        "actionbar": "Bonus: a little extra speed"
+      },
+      {
+        "at": 180,
+        "sound": "block.note_block.pling"
+      },
+      {
+        "at": 240,
+        "say": "Last minute: one final run to the Finish Pad!"
+      }
+    ]
+  }
+}

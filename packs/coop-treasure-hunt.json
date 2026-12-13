@@ -1,0 +1,93 @@
+{
+  "format": "simple-ai-bridge-addon-pack",
+  "id": "coop-treasure-hunt",
+  "name": "Kid-Safe Treasure Hunt Race",
+  "kind": "minigame",
+  "version": "1.1.0",
+  "description": "Three hidden treasure chests in a row. Follow the firework flare and your own warmer / colder hints: whoever reaches a chest first scores it. Friendly, no fighting.",
+  "creator": {
+    "name": "Simple AI Bridge"
+  },
+  "lane": "both",
+  "tags": [
+    "everyone",
+    "kids",
+    "explore"
+  ],
+  "howToPlay": [
+    "A treasure chest is hidden 8 to 14 blocks away, under a gold block marker and a firework flare.",
+    "Your action bar tells you Warmer, Colder or Red hot as you move. Everyone gets their own hints.",
+    "Reach the chest first (within 2 blocks) to score it. The next chest is hidden near the finder: 3 chests in all.",
+    "Most chests found is the Treasure Champion. Everyone gets a compass and night vision."
+  ],
+  "game": {
+    "teams": 0,
+    "minPlayers": 1,
+    "durationSec": 480,
+    "winLine": "Treasure hunt over! Every explorer gets a big cheer!",
+    "steps": [
+      {
+        "at": 0,
+        "title": "Treasure Hunt!",
+        "subtitle": "3 hidden chests: follow the flare!"
+      },
+      {
+        "at": 0,
+        "give": {
+          "item": "compass",
+          "count": 1
+        }
+      },
+      {
+        "at": 0,
+        "effect": {
+          "name": "night_vision",
+          "seconds": 120,
+          "level": 0
+        }
+      },
+      {
+        "at": 5,
+        "say": "Watch your action bar: Warmer, Colder or Red hot! First to reach a chest scores it."
+      },
+      {
+        "at": 120,
+        "give": {
+          "item": "cookie",
+          "count": 2
+        }
+      },
+      {
+        "at": 120,
+        "actionbar": "Snack break! Keep hunting"
+      },
+      {
+        "at": 240,
+        "effect": {
+          "name": "speed",
+          "seconds": 60,
+          "level": 0
+        }
+      },
+      {
+        "at": 240,
+        "say": "Halfway! Speed boost for every hunter."
+      },
+      {
+        "at": 360,
+        "give": {
+          "item": "cookie",
+          "count": 2
+        }
+      },
+      {
+        "at": 420,
+        "say": "One minute left to find the treasure!"
+      },
+      {
+        "at": 470,
+        "sound": "ui.toast.challenge_complete"
+      }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "simple-ai-bridge-companion",
+  "version": "0.9.3",
+  "private": true,
+  "description": "Optional in-world Mineflayer AI squad companion for Simple AI Bridge (Free Roam, Follow Me, Bodyguard, Auto-Regroup, and Parkour).",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "mineflayer": "^4.25.0",
+    "mineflayer-pathfinder": "^2.4.5"
+  }
+}

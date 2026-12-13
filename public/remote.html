@@ -1,0 +1,114 @@
+<!doctype html>
+<!--
+  Simple AI Bridge: Phone / Tablet Remote (Home Wi-Fi).
+  What this page does: big touch buttons for iPhone, iPad, Android and Chromebook browsers. It talks ONLY to the
+  Simple AI Bridge on your own computer (relative /api/remote/... addresses), after you type the 6-digit PIN shown
+  on that computer. It loads nothing from the internet: no fonts, no CDNs, no trackers, no analytics.
+  It never sees API keys, passwords or tokens, and it has no "shut down" button.
+  No telemetry, no phone-homes, no npm packages: just this one plain file.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="referrer" content="no-referrer">
+<title>Simple AI Bridge Remote</title>
+<style>
+  :root { --bg:#0f1420; --panel:#182033; --panel2:#1f2a44; --text:#e8edf7; --muted:#97a3bd; --accent:#5eead4; --accent2:#a78bfa; --bad:#f87171; --warn:#fbbf24; --ok:#4ade80; --line:#2a3656; }
+  @media (prefers-color-scheme: light) { :root { --bg:#f2f5fb; --panel:#fff; --panel2:#eef2fa; --text:#16203a; --muted:#5a6785; --accent:#0d9488; --accent2:#7c3aed; --line:#d7deec; } }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); padding:max(14px, env(safe-area-inset-top)) 14px max(24px, env(safe-area-inset-bottom)); }
+  h1 { font-size:20px; margin:4px 0 2px; } .muted { color:var(--muted); font-size:14px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:14px; margin:12px 0; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 10px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:10px; }
+  button { font:inherit; min-height:64px; border-radius:16px; border:1px solid var(--line); background:var(--panel2); color:var(--text); padding:10px; font-weight:600; cursor:pointer; touch-action:manipulation; }
+  button:active { transform:scale(.97); } button:disabled { opacity:.5; }
+  button.big { width:100%; min-height:84px; font-size:22px; }
+  /* M6 (Round 5): WCAG contrast - white on #b91c1c is 6.5:1 and white on #5b21b6 is 8.6:1, in light and dark mode. */
+  .panic { background:#b91c1c; color:#ffffff; border-color:#b91c1c; }
+  .go { background:#5b21b6; color:#ffffff; border-color:#5b21b6; }
+  .warn { background:var(--warn); color:#222; border-color:var(--warn); }
+  input { font:inherit; font-size:32px; letter-spacing:.4em; text-align:center; width:100%; padding:14px; border-radius:16px; border:1px solid var(--line); background:var(--panel2); color:var(--text); }
+  #msg { min-height:24px; margin:8px 0; font-weight:600; } #msg.err { color:var(--bad); }
+  .row { display:flex; gap:10px; } .row > * { flex:1; }
+  .pill { display:inline-block; padding:3px 10px; border-radius:99px; background:var(--panel2); border:1px solid var(--line); font-size:13px; }
+</style>
+</head>
+<body>
+<h1>📱 Simple AI Bridge Remote</h1>
+<div class="muted" id="sub">Home Wi-Fi only · nothing loads from the internet</div>
+
+<section id="login" class="card" hidden>
+  <h2>Type the PIN from your computer</h2>
+  <div class="muted" style="margin-bottom:10px">You'll find it on the computer running Simple AI Bridge, in the <b>Phone / Tablet Remote</b> box.</div>
+  <input id="pin" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="6" aria-label="6-digit PIN" placeholder="••••••">
+  <button class="big go" id="pinGo" style="margin-top:12px">Unlock remote</button>
+</section>
+
+<section id="remote" hidden>
+  <div class="card">
+    <div class="row" style="align-items:center"><span class="pill" id="lanePill">Home &amp; Mates</span><span class="pill" id="statePill">Ready</span></div>
+    <div class="row" style="margin-top:12px"><button class="big panic" id="panic">🛑 Panic Pause</button></div>
+    <div class="row" style="margin-top:10px"><button class="warn" id="undo">↩ Undo Last Change</button><button id="resume">▶ Resume</button></div>
+  </div>
+  <div class="card"><h2>Free Co-Op Mini-Games</h2><div class="grid" id="games"></div><div class="row" style="margin-top:10px"><button id="gameStop">⏹ Stop the mini-game (tidies up)</button></div></div>
+  <div class="card"><h2>Zero-Credit Triggers (always free)</h2><div class="grid" id="triggers"></div></div>
+  <div class="card"><h2>Starter Worlds</h2><div class="grid" id="worlds"></div></div>
+  <div class="card" id="obsCard" hidden><h2>Streamer Pro</h2><button class="go" id="obsTest" style="width:100%">🎉 OBS Test Alert</button></div>
+  <button id="signOut" style="width:100%;min-height:48px">Sign this device out</button>
+</section>
+<div id="msg" role="status" aria-live="polite"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function say(t, err) { const m = $('#msg'); m.textContent = t || ''; m.className = err ? 'err' : ''; }
+async function call(path, body) {
+  const r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ ok: false, error: 'No answer from your computer.' }));
+  if (r.status === 401 && j.needPin) { show('login'); throw new Error(j.error); }
+  if (!r.ok || j.ok === false) throw new Error(j.error || 'Something went wrong.');
+  return j;
+}
+function show(which) { $('#login').hidden = which !== 'login'; $('#remote').hidden = which !== 'remote'; if (which === 'login') setTimeout(() => $('#pin').focus(), 50); }
+function render(s) {
+  $('#lanePill').textContent = s.lane === 'streamer' ? '🎥 Streamer Pro' : '🏡 Home & Mates';
+  $('#panic').textContent = s.lane === 'streamer' ? '🛑 Panic Pause' : '⏸ Pause everything'; // plain words at home
+  $('#statePill').textContent = s.paused ? '🛑 Paused' : s.activeGame ? '🎮 ' + s.activeGame.name : (s.dryRun ? '🧪 Dry-Run' : '✅ Ready');
+  $('#undo').disabled = !s.undoAvailable;
+  $('#games').innerHTML = s.minigames.map((g) => '<button data-game="' + esc(g.id) + '">' + esc(g.name) + '<br><span class="muted">' + Math.round(g.durationSec / 60) + ' min' + (g.teams ? ' · ' + g.teams + ' teams' : '') + '</span></button>').join('');
+  $('#triggers').innerHTML = s.triggers.map((t) => '<button data-trigger="' + esc(t.id) + '">' + esc((t.emoji || '') + ' ' + t.label) + '</button>').join('');
+  $('#worlds').innerHTML = s.worlds.map((w) => '<button data-world="' + esc(w.id) + '">🧱 ' + esc(w.name) + '</button>').join('');
+  $('#obsCard').hidden = !s.obsTestAlert;
+}
+async function refresh() { try { render(await call('/api/remote/state')); show('remote'); } catch (e) { if ($('#login').hidden) say(e.message, true); } }
+async function act(action, id, el) {
+  if (el) el.disabled = true; say('…');
+  try { const r = await call('/api/remote/action', { action, id }); say('✔ ' + r.message); render(r.state); }
+  catch (e) { say('✖ ' + e.message, true); }
+  if (el) el.disabled = false;
+}
+$('#pinGo').onclick = async () => {
+  const pin = $('#pin').value.replace(/\D/g, '');
+  if (pin.length !== 6) return say('The PIN is 6 numbers.', true);
+  try { await call('/api/remote/login', { pin }); $('#pin').value = ''; say('✔ Unlocked'); refresh(); } catch (e) { say('✖ ' + e.message, true); }
+};
+$('#pin').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#pinGo').click(); });
+$('#panic').onclick = (e) => act('panic-pause', '', e.currentTarget);
+$('#resume').onclick = (e) => act('resume', '', e.currentTarget);
+$('#undo').onclick = (e) => act('undo', '', e.currentTarget);
+$('#gameStop').onclick = (e) => act('game-stop', '', e.currentTarget);
+$('#obsTest').onclick = (e) => act('test-alert', '', e.currentTarget);
+$('#signOut').onclick = async () => { try { await call('/api/remote/logout', {}); } catch {} show('login'); say('Signed out.'); };
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('button[data-game],button[data-trigger],button[data-world]'); if (!b) return;
+  if (b.dataset.game) act('game-start', b.dataset.game, b); else if (b.dataset.trigger) act('trigger', b.dataset.trigger, b); else act('world', b.dataset.world, b);
+});
+(async () => { try { const w = await call('/api/remote/whoami'); if (w.signedIn) refresh(); else show('login'); } catch (e) { show('login'); } })();
+setInterval(() => { if (!$('#remote').hidden && !document.hidden) refresh(); }, 5000);
+</script>
+</body>
+</html>
