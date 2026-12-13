@@ -5,7 +5,7 @@
 # It is a plain text script you can read. "Stop & Close Completely" in the browser turns the bridge off and ends this script.
 # v0.9.0: on Node 20 only, it adds --experimental-websocket so Twitch chat, OBS and the Discord bot work there too.
 # On Node 22 and newer nothing extra is added (WebSocket is built in).
-cd "$(dirname "$0")" || exit 1
+cd "${0%/*}" 2>/dev/null || cd "$(dirname "$0")" || exit 1
 # A calm window: friendly title and a clean screen (only when this is a real terminal window).
 if [ -t 1 ]; then printf '\033]0;%s\007' 'Simple AI Bridge — Safe & Local'; printf '\033[2J\033[H'; fi
 
@@ -27,7 +27,7 @@ for f in server.mjs wait-for-bridge.mjs src/rcon.mjs; do
 done
 
 install_hint() {
-  if [ "$(uname -s)" = "Darwin" ]; then
+  if [ "$(uname -s 2>/dev/null || true)" = "Darwin" ]; then
     say "  On a Mac, the easiest way is Homebrew:   brew install node"
     say "  (No Homebrew? Download the LTS installer from https://nodejs.org/ instead.)"
   elif command -v apt-get >/dev/null 2>&1; then

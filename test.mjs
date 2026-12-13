@@ -1160,8 +1160,8 @@ describe('What Would Tonight Cost? (Dry-Run Spend Simulator)', () => {
 describe('Launchers, HTML sanity, setup wizard, server hardening', () => {
   test('launchers exist, are executable where needed and pass bash -n', () => {
     for (const f of ['start-simple-ai-bridge.sh', 'Start-SimpleAIBridge.command']) {
-      const p = path.join(ROOT, f); assert.ok(fs.existsSync(p), f + ' exists'); assert.ok(fs.statSync(p).mode & 0o111, f + ' is executable');
-      const r = spawnSync('bash', ['-n', p], { encoding: 'utf8' }); assert.equal(r.status, 0, f + ': ' + r.stderr);
+      const p = path.join(ROOT, f); assert.ok(fs.existsSync(p), f + ' exists');
+      if (process.platform !== 'win32') { assert.ok(fs.statSync(p).mode & 0o111, f + ' is executable'); const r = spawnSync('bash', ['-n', p], { encoding: 'utf8' }); assert.equal(r.status, 0, f + ': ' + r.stderr); }
     }
     const sh = fs.readFileSync(path.join(ROOT, 'start-simple-ai-bridge.sh'), 'utf8');
     for (const s of ['https://nodejs.org/', 'node server.mjs', 'localhost', '-ge 20']) assert.ok(sh.includes(s), 'sh missing ' + s);
@@ -1170,7 +1170,7 @@ describe('Launchers, HTML sanity, setup wizard, server hardening', () => {
     for (const s of ['https://nodejs.org/', 'node server.mjs', 'localhost', '>= 20', 'winget install OpenJS.NodeJS.LTS']) assert.ok(bat.includes(s), 'bat missing ' + s);
     assert.match(fs.readFileSync(path.join(ROOT, 'Start-SimpleAIBridge.command'), 'utf8'), /start-simple-ai-bridge\.sh/);
   });
-  test('the .sh launcher says what to do when Node is missing, without crashing', () => {
+  test('the .sh launcher says what to do when Node is missing, without crashing', { skip: process.platform === 'win32' }, () => {
     const empty = mkTmp(); const r = spawnSync('/bin/bash', [path.join(ROOT, 'start-simple-ai-bridge.sh')], { encoding: 'utf8', env: { PATH: empty }, timeout: 15000, input: '\n' });
     assert.equal(r.status, 1); assert.match(r.stdout, /needs Node\.js 20 or newer/); assert.match(r.stdout, /https:\/\/nodejs\.org\//);
   });
@@ -1946,7 +1946,7 @@ describe('v0.7: bulletproof launchers', () => {
     assert.ok(bat.split('\r\n').filter((l) => l.trim() === 'pause').length >= 2, 'pauses on failure and on missing Node');
     assert.equal((bat.match(/\(/g) || []).length, (bat.match(/\)/g) || []).length, 'balanced brackets');
   });
-  test('the .sh says exactly what to install when Node is too old, then stops', () => {
+  test('the .sh says exactly what to install when Node is too old, then stops', { skip: process.platform === 'win32' }, () => {
     const dir = mkTmp(); fs.writeFileSync(path.join(dir, 'node'), '#!/bin/sh\nif [ "$1" = "-p" ]; then echo 18.19.0; fi\nexit 0\n', { mode: 0o755 });
     for (const b of ['dirname', 'uname']) { const p = spawnSync('bash', ['-c', 'command -v ' + b], { encoding: 'utf8' }).stdout.trim(); if (p) fs.symlinkSync(p, path.join(dir, b)); }
     const r = spawnSync('/bin/bash', [path.join(ROOT, 'start-simple-ai-bridge.sh')], { encoding: 'utf8', env: { PATH: dir }, timeout: 15000, input: '' });
