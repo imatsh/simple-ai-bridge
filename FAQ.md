@@ -37,12 +37,12 @@ Each pack snapshots the land first, so **Undo last build** puts it back exactly.
 
 ## How does Streamer Pro work?
 - **Free Home & Mates**: free forever, bring your own key, up to 2 bots.
-- **Streamer Pro**: 30-day free trial, then A$5/month or A$80 lifetime; keys checked locally, never phones home.
+- **Streamer Pro**: 30-day free trial, then A$5/month (manual top-up — never auto-charges your card if you have the spare change) or A$80 lifetime with permanent private Discord room access and early access to new worlds/creations before other players; keys checked locally, never phones home.
 
 ## Free vs Pro?
 | | Free (Home & Mates) | Streamer Pro |
 |---|---|---|
-| Price | Free forever | 30 days free, then A$5/mo or A$80 lifetime |
+| Price | Free forever | 30 days free, then A$5/mo (manual top-up — never auto-charges) or A$80 lifetime (permanent private Discord room + early access to new worlds/creations) |
 | Triggers, undo, PG, guests, pets, pranks, starter worlds | Yes | Yes |
 | AI chat and voices | Yes | Yes |
 | Challenge packs, Dungeon Master, Between-Episodes Mystery, personas, Chat-Builds-It | No | Yes |
