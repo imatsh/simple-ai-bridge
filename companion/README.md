@@ -26,7 +26,9 @@ This optional companion runs alongside Simple AI Bridge in its own isolated fold
 - `POST /say` — `{ "bot": "Buddy1", "message": "Hello!" }`
 - `POST /stop` — stop all active pathfinding goals.
 
-> **Privacy & Safety:** Listens on `127.0.0.1` only, sends zero telemetry, and never touches the internet.
+> **Privacy & Safety:** Listens on `127.0.0.1` only, rejects browser `Origin` headers and non-loopback `Host` headers, requires `Content-Type: application/json` on `POST` calls, blocks `/` server commands on `/say`, supports optional `SQUAD_TOKEN` auth, sends zero telemetry, and never touches the internet.
+>
+> **Important `online-mode=false` Warning:** Offline mode disables Minecraft account checks so local bots can join. **Only** use `online-mode=false` on a private home/LAN server with **no port forwarding** to the internet, and do not op (`op`) the companion bots.
 
 ## For AI Agents
 

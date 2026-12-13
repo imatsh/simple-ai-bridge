@@ -1,7 +1,8 @@
 // Simple AI Bridge Optional Companion: In-World AI Squad (True Free Roam, Follow Me, Bodyguard, Auto-Regroup).
 // What this file does: logs 1-3 local Mineflayer buddy avatars into your local Minecraft Java server so you can
 // watch AIs roam, stumble, learn, guard you, and play mini-games alongside you.
-// What it never does: listens on 127.0.0.1 only, sends zero telemetry, makes zero outside network calls.
+// What it never does: listens on 127.0.0.1 only, rejects browser Origin headers and non-loopback Host headers,
+// requires application/json on POSTs, blocks slash (/commands) in /say, sends zero telemetry, makes zero outside network calls.
 const http = require('node:http');
 const mineflayer = require('mineflayer');
 const { pathfinder, Movements, goals } = require('mineflayer-pathfinder');
@@ -12,6 +13,7 @@ const HTTP_PORT  = Number(process.env.SQUAD_PORT || 3855);
 const HOST_NAME  = process.env.HOST_NAME  || 'Player1';
 const BOT_NAMES  = (process.env.SQUAD_BOTS || 'Buddy1,Buddy2,Buddy3').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 5);
 const BRIDGE_URL = process.env.BRIDGE_URL || 'http://127.0.0.1:3850';
+const SQUAD_TOKEN = (process.env.SQUAD_TOKEN || '').trim();
 
 const bots = new Map();
 let roamMode = 'free'; // 'free' (untethered wandering) | 'follow' (stick near host) | 'off'
@@ -117,8 +119,42 @@ function readJson(req) {
   });
 }
 
+function isLoopbackHost(hostHeader) {
+  if (!hostHeader || typeof hostHeader !== 'string') return false;
+  return /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(hostHeader.trim());
+}
+
 http.createServer(async (req, res) => {
   res.setHeader('Content-Type', 'application/json');
+  // Security guard: block browser cross-origin calls, DNS rebinding, and non-loopback clients
+  const remote = req.socket?.remoteAddress || '';
+  if (remote && remote !== '127.0.0.1' && remote !== '::1' && remote !== '::ffff:127.0.0.1') {
+    res.statusCode = 403;
+    return res.end(JSON.stringify({ ok: false, error: 'Loopback only' }));
+  }
+  if (req.headers.origin) {
+    res.statusCode = 403;
+    return res.end(JSON.stringify({ ok: false, error: 'Browser cross-origin requests are blocked' }));
+  }
+  if (!isLoopbackHost(req.headers.host)) {
+    res.statusCode = 403;
+    return res.end(JSON.stringify({ ok: false, error: 'Invalid Host header' }));
+  }
+  if (SQUAD_TOKEN) {
+    const auth = req.headers.authorization || '';
+    const hdr = req.headers['x-squad-token'] || '';
+    if (auth !== 'Bearer ' + SQUAD_TOKEN && hdr !== SQUAD_TOKEN) {
+      res.statusCode = 401;
+      return res.end(JSON.stringify({ ok: false, error: 'Unauthorized' }));
+    }
+  }
+  if (req.method === 'POST') {
+    const ct = String(req.headers['content-type'] || '').toLowerCase();
+    if (!ct.includes('application/json')) {
+      res.statusCode = 415;
+      return res.end(JSON.stringify({ ok: false, error: 'Content-Type must be application/json' }));
+    }
+  }
   const url = new URL(req.url, 'http://127.0.0.1');
   if (req.method === 'GET' && url.pathname === '/status') {
     const list = [...bots.values()].map((e) => ({
@@ -145,8 +181,17 @@ http.createServer(async (req, res) => {
     return res.end(JSON.stringify({ ok: true, moved: targets.length }));
   }
   if (req.method === 'POST' && url.pathname === '/say') {
+    const msg = String(body.message || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 180);
+    if (!msg) {
+      res.statusCode = 400;
+      return res.end(JSON.stringify({ ok: false, error: 'Message is required' }));
+    }
+    if (msg.startsWith('/')) {
+      res.statusCode = 400;
+      return res.end(JSON.stringify({ ok: false, error: 'Slash commands are blocked on /say' }));
+    }
     const e = bots.get(body.bot);
-    if (e?.connected && e.bot && body.message) e.bot.chat(String(body.message).slice(0, 180));
+    if (e?.connected && e.bot) e.bot.chat(msg);
     return res.end(JSON.stringify({ ok: true }));
   }
   if (req.method === 'POST' && url.pathname === '/stop') {

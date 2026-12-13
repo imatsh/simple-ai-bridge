@@ -316,9 +316,9 @@ Streamer Pro: 30-day free trial, then A$5/month or A$80 lifetime; keys checked l
 - **Coming Soon:**
   - One-click desktop installers (`.exe` / `.dmg`); today it runs from the launchers or `node server.mjs`.
   - A public hosted relay URL for Cross-Stream Sabotage (the Worker code and `wrangler.toml` are ready to self-host).
-  - A live online checkout for Pro keys (the trial and local keys work today).
+  - Online checkout for optional Pro keys (**nothing is for sale yet** — this is a 100% free open-source preview while we gather player feedback).
   - A live Geyser console (Xbox/Switch/iPad) end-to-end pass and live paid-key tests against Gemini / OpenAI.
-  - Windows and macOS launcher testing on real machines.
+  - macOS launcher testing on a real Mac (`Start-SimpleAIBridge.bat` is live-tested on Windows with Node 20).
 
 ## Quick FAQ
 - **Does it work with my free Gemini key?** Yes: put it in `config.json` (or opt in to a key already on your PC). Zero-Credit triggers mean whole sessions can run for $0.

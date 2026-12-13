@@ -15,6 +15,11 @@ if not exist "%~dp0server.mjs" goto nofiles
 if not exist "%~dp0wait-for-bridge.mjs" goto nofiles
 if not exist "%~dp0src\rcon.mjs" goto nofiles
 where node >nul 2>nul
+if errorlevel 1 (
+  if exist "%ProgramFiles%\nodejs\node.exe" set "PATH=%ProgramFiles%\nodejs;%PATH%"
+  if exist "%LOCALAPPDATA%\Programs\nodejs\node.exe" set "PATH=%LOCALAPPDATA%\Programs\nodejs;%PATH%"
+)
+where node >nul 2>nul
 if errorlevel 1 goto nonode
 node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 20 ? 0 : 1)" >nul 2>nul
 if errorlevel 1 goto oldnode
@@ -61,6 +66,7 @@ echo   (No winget? Download the LTS installer from https://nodejs.org/ instead.)
 echo   Then close this window and double-click this launcher again.
 echo.
 pause
+goto :eof
 :nofiles
 echo.
 echo   Please unzip the folder first.
