@@ -17,6 +17,14 @@ Built by a dad in Tasmania for his kids — and their future. **Zero npm depende
 | :---: | :---: |
 | ![First-Run Setup Screen](docs/media/01-first-run-safe-mode.png) | ![Peace-of-Mind Safety and Spend Controls](docs/media/02-peace-of-mind-safety.png) |
 
+### Built Live in Minecraft (1-Click Safe $0 Mode)
+
+![Streamer Chaos Stage built live in Minecraft](docs/media/in-game-chaos-stage.png)
+
+| Floor Is Lava Arena + Live AI Squad Bot | Streamer Chaos Stage & Build-Off Pit |
+| :---: | :---: |
+| ![Floor Is Lava Arena with live AI Squad bot](docs/media/in-game-floor-is-lava-squad.png) | ![Streamer Chaos Stage reverse angle and entrance arch](docs/media/in-game-stage-entrance.png) |
+
 > **Normal OS warning on first double-click:** Because this is a free, unsigned open-source script, **Windows SmartScreen** may say *"Windows protected your PC"* (click **More info → Run anyway**) and **macOS** may ask you to **right-click `Start-SimpleAIBridge.command` → Open** the first time. You can inspect every line of the launcher first, or click **🤖 Ask Your Own AI If This Is Safe** inside the dashboard.
 
 ## Your first 60 seconds

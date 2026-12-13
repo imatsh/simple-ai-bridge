@@ -1,9 +1,33 @@
-node_modules/
-companion/node_modules/
+# Simple AI Bridge: keep anything private or machine-specific out of git.
+
+# Your settings and secrets (RCON password, AI keys, Discord webhook / bot token)
 config.json
-data/
+config.*.json
+!config.example.json
 .env
+.env.*
+*.pem
+*.key
+
+# Runtime data: budget, licence, whitelist, collab passes, world memory, thumbnails, Discord settings
+data/
+
+# Check My Server backups and temp files
+*.bak
+*.bak.*
+server.properties.bak.*
+*.tmp
+
+# Logs
 *.log
-backups/
+logs/
+npm-debug.log*
+
+# Release builds (node scripts/build-release.mjs)
 dist-release/
+
+# Tools and OS clutter
+node_modules/
+.wrangler/
 .DS_Store
+Thumbs.db
