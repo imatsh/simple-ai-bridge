@@ -224,3 +224,9 @@ The test suite replaces network access with mocks. A guard fails the run if any 
     node setup.mjs --check
 
 The suite covers Safe $0 Mode, budget caps, RCON chunking and undo, Discord (mocked), SSRF guards, Mega Collab targeting, the Lag Shield, whitelist injection attempts, fuzzing, the zero-personal-info scanner over the docs, public/ and src/, and a guard that fails if any test tries to reach the internet.
+
+## Calm v1 shell
+
+- [public/calm.html](public/calm.html), [public/calm.css](public/calm.css) and [public/calm.js](public/calm.js): GET /calm. A 3-step setup, a home screen, and a parent screen. Choices stay in the browser tab.
+- [locales/en.json](locales/en.json), [locales/es.json](locales/es.json) and [locales/pt-BR.json](locales/pt-BR.json): GET /locales/<name>.json. The page reads only those files, on this computer.
+- The existing dashboard stays at /. This shell does not call Minecraft, Roblox, or any AI.

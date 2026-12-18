@@ -907,6 +907,17 @@ export async function createApp(opts = {}) {
         if (req.method === 'GET' && pathname === '/api/streamdeck') return json(res, 200, { ok: true, token: deckToken(), actions: STREAMDECK_ACTIONS, links: deckLinks() });
         if (req.method === 'POST' && pathname === '/api/streamdeck/rotate') { configFile.update({ streamDeckToken: newToken() }); emit('streamdeck', { msg: '🔑 New Stream Deck token: copy your buttons again (old links stopped working).' }); return json(res, 200, { ok: true, rotated: true, token: deckToken(), links: deckLinks() }); }
       }
+      // Calm v1 shell (UI gate): one local page plus the drop-in locale files. No outbound calls.
+      if ((pathname === '/calm' || pathname === '/calm/') && (req.method === 'GET' || req.method === 'HEAD')) return serveStatic(req, res, '/calm.html');
+      const localeFile = /^\/locales\/(en|es|pt-BR)\.json$/.exec(pathname);
+      if (localeFile && (req.method === 'GET' || req.method === 'HEAD')) {
+        const fp = path.join(ROOT, 'locales', localeFile[1] + '.json');
+        return fs.readFile(fp, (err, data) => {
+          if (err) return json(res, 404, { ok: false, error: 'Not found' });
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" });
+          res.end(req.method === 'HEAD' ? undefined : data);
+        });
+      }
       if (pathname.startsWith('/api/')) {
         const key = req.method + ' ' + pathname.replace(/\/+$/, '');
         const tm = /^\/api\/tools\/([a-z_]+)$/.exec(pathname);

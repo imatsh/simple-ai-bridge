@@ -4403,3 +4403,72 @@ describe('v0.9.3: live playtest polish + verified agent script + GitHub essentia
     assert.ok(cl.indexOf('## [0.9.3] - 2026-12-13') > 0 && cl.indexOf('## [0.9.3]') < cl.indexOf('## [0.9.2]'));
   });
 });
+
+// ------------------------------------------------------------------------------------------ Calm v1 UI shell
+describe('Calm v1 UI shell', () => {
+  const flat = (obj, prefix = '', out = {}) => {
+    for (const [k, v] of Object.entries(obj)) {
+      const key = prefix ? prefix + '.' + k : k;
+      if (v && typeof v === 'object' && !Array.isArray(v)) flat(v, key, out);
+      else out[key] = v;
+    }
+    return out;
+  };
+  test('locale files share one key set, stay non-empty, and pass the leak scan', () => {
+    const codes = ['en', 'es', 'pt-BR'];
+    const maps = {};
+    for (const code of codes) {
+      const rel = 'locales/' + code + '.json';
+      const text = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      assert.deepEqual(leakCheck(rel, text), [], rel);
+      maps[code] = flat(JSON.parse(text));
+      for (const [k, v] of Object.entries(maps[code])) {
+        assert.equal(typeof v, 'string', code + ' ' + k);
+        assert.ok(v.trim(), code + ' empty ' + k);
+      }
+    }
+    const keys = Object.keys(maps.en).sort();
+    assert.ok(keys.length > 40, 'locale looks incomplete');
+    for (const code of ['es', 'pt-BR']) assert.deepEqual(Object.keys(maps[code]).sort(), keys, code);
+    assert.notEqual(maps.es['step1.title'], maps.en['step1.title']);
+    assert.notEqual(maps['pt-BR']['step1.title'], maps.en['step1.title']);
+    const en = maps.en;
+    for (const s of ['Simple AI Bridge', 'Connect Any AI to Minecraft & Roblox', 'Simple AI by imatsh', 'PolyForm Small Business License 1.0.0', 'Kids & Family Safe', 'Adult / Unfiltered', 'Kids PII Scrubber', 'Play-Buddy-Only Guard', 'tries to block', 'kids-friendly', 'Ollama', 'LM Studio', 'Jan', 'Check Setup', 'Finish Setup', 'Start Bridge', 'Stop Bridge', 'Live Test', 'Test My Safety Rules', 'Flagged Only', 'Tag', 'Hide & Seek', 'Obby', 'Racing', 'Building']) assert.ok(Object.values(en).some((v) => v.includes(s)), 'missing ' + s);
+    const joined = JSON.stringify(maps);
+    assert.ok(!/user discretion advised/i.test(joined));
+    for (const rel of ['public/calm.html', 'public/calm.css', 'public/calm.js']) {
+      const text = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      assert.deepEqual(leakCheck(rel, text), [], rel);
+      assert.equal(inRelease(rel), true, rel);
+    }
+    for (const rel of ['locales/en.json', 'locales/es.json', 'locales/pt-BR.json']) assert.equal(inRelease(rel), true, rel);
+    const js = fs.readFileSync(path.join(ROOT, 'public/calm.js'), 'utf8');
+    assert.ok(!/\b(alert|confirm|prompt|window\.open)\s*\(/.test(js), 'no surprise dialogs');
+    assert.match(fs.readFileSync(path.join(ROOT, 'public/calm.css'), 'utf8'), /max-width:\s*680px/);
+  });
+  test('GET /calm and the locale JSON are served from this computer', async () => {
+    const t = await boot();
+    const page = await fetch(t.base + '/calm');
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get('content-type'), /text\/html/);
+    const html = await page.text();
+    assert.match(html, /id="app"/);
+    assert.match(html, /src="\/calm\.js"/);
+    assert.match(html, /href="\/calm\.css"/);
+    assert.equal((await fetch(t.base + '/calm/')).status, 200);
+    assert.equal((await fetch(t.base + '/calm.js')).status, 200);
+    assert.match((await fetch(t.base + '/calm.css')).headers.get('content-type'), /text\/css/);
+    for (const code of ['en', 'es', 'pt-BR']) {
+      const r = await fetch(t.base + '/locales/' + code + '.json');
+      assert.equal(r.status, 200, code);
+      assert.match(r.headers.get('content-type'), /json/);
+      const body = await r.json();
+      assert.equal(body.brand.name, 'Simple AI Bridge');
+    }
+    assert.equal((await fetch(t.base + '/locales/fr.json')).status, 404);
+    assert.equal((await fetch(t.base + '/locales/en.json.bak')).status, 404);
+    const head = await fetch(t.base + '/locales/en.json', { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.equal(Number(head.headers.get('content-length') || 0), 0);
+  });
+});

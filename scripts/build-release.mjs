@@ -61,7 +61,7 @@ export function leakCheck(name, text) {
 /** v0.8.3: the ONLY top-level files and folders that may go into the release zip (an explicit allowlist). */
 export const RELEASE_ROOT_FILES = ['.gitattributes', '.gitignore', 'CHANGELOG.md', 'FAQ.md', 'HELP.md', 'LICENSE', 'README.md', 'SECURITY.md', 'SETUP.md', 'Start-SimpleAIBridge.bat', 'Start-SimpleAIBridge.command',
   'config.example.json', 'llms.txt', 'mcp-stdio.mjs', 'package.json', 'server.mjs', 'setup.mjs', 'start-simple-ai-bridge.sh', 'test.mjs', 'wait-for-bridge.mjs'];
-export const RELEASE_DIRS = ['companion', 'docs', 'packs', 'public', 'relay', 'scripts', 'src'];
+export const RELEASE_DIRS = ['companion', 'docs', 'locales', 'packs', 'public', 'relay', 'scripts', 'src'];
 /** v0.8.4 (M3/N16): exact file-level allowlist so nested stray files inside src/ or public/ can NEVER ship. */
 export const RELEASE_FILES = new Set([
   ...RELEASE_ROOT_FILES,
@@ -69,6 +69,8 @@ export const RELEASE_FILES = new Set([
   'packs/coop-parkour-sprint.json', 'packs/coop-team-build-off.json', 'packs/coop-treasure-hunt.json', 'packs/coop-zombie-wave-defense.json',
   'packs/persona-dramatic-narrator.json', 'packs/persona-friendly-kids-builder.json', 'packs/persona-game-show-host.json',
   'packs/persona-grumpy-dwarf.json', 'packs/persona-tactical-commander.json',
+  'locales/en.json', 'locales/es.json', 'locales/pt-BR.json',
+  'public/calm.css', 'public/calm.html', 'public/calm.js',
   'public/index.html', 'public/overlay-scoreboard.html', 'public/overlay-subtitles.html', 'public/overlay.html', 'public/remote.html',
   'relay/cloudflare-worker.mjs', 'relay/wrangler.toml',
   'scripts/build-release.mjs',
