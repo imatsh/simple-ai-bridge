@@ -162,6 +162,8 @@
     "streamer": "Streamer Pro",
     "streamerHint": "Extras grátis para uma live. Escondidos na tela inicial.",
     "skillsHint": "Um arquivo de habilidade é só dados. Veja antes de carregar.",
+    "skillFile": "Arquivo de habilidade",
+    "skillPaste": "Ou cole o texto da habilidade",
     "preview": "Ver habilidade",
     "approve": "Aprovar habilidade"
   }

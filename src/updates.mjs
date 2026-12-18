@@ -11,7 +11,7 @@ export function updateSteps(current, latest) {
   ];
 }
 
-export async function checkForUpdates({ fetchImpl, current = '0.9.5', timeoutMs = 4000 } = {}) {
+export async function checkForUpdates({ fetchImpl, current = '1.0.0', timeoutMs = 4000 } = {}) {
   if (typeof fetchImpl !== 'function') return { ok: false, offline: true, current, message: 'Update check is not available right now.' };
   try {
     const res = await fetchImpl(RELEASE_URL, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'simple-ai-bridge' }, signal: AbortSignal.timeout(timeoutMs) });

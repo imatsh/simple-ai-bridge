@@ -2,7 +2,7 @@
 
 > Connect any AI (or none) to a Minecraft Java server, with Bedrock players joining through Geyser. Pure Node.js ES modules, zero npm dependencies, no telemetry. The web UI only listens on 127.0.0.1 by default. It starts in Safe $0 Mode: no key, nothing sent to any AI service.
 
-Version 0.9.5. Runtime: Node.js 20+ (22+ for the WebSocket features: Twitch chat, OBS, Discord bot). No install step, no build step.
+Version 1.0.0. Runtime: Node.js 20+ (22+ for the WebSocket features: Twitch chat, OBS, Discord bot). No install step, no build step.
 
 ## New in v0.9.3
 Live Paper 1.21.6 playtest + GitHub release polish, each with tests in the "v0.9.3" suite of test.mjs.

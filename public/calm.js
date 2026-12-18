@@ -135,7 +135,7 @@ function renderStep3() {
       ${choice('safety', 'adult', L.step3.adultTitle, L.step3.adultHint, state.safety === 'adult')}
     </div>
     <label class="field" for="pin"><span class="lbl">${esc(L.step3.pinLabel)}</span>
-      <input id="pin" type="text" inputmode="numeric" autocomplete="off" maxlength="4" value="${esc(state.pinDraft)}">
+      <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" value="${esc(state.pinDraft)}">
       <span class="hint">${esc(L.step3.pinHint)}</span>
     </label>`;
   return wizard(3, body, btn('primary', 'finish', 'check', L.step3.finish));
@@ -167,7 +167,7 @@ function renderGate() {
   const hasPin = !!state.pinSet;
   const primary = hasPin ? btn('primary', 'unlock', 'parent', L.parent.unlock) : btn('primary', 'home', 'back', L.parent.back);
   const back = hasPin ? btn('quiet', 'home', 'back', L.parent.back) : '<span></span>';
-  const field = hasPin ? `<label class="field" for="parent-pin"><span class="lbl">${esc(L.parent.pinLabel)}</span><input id="parent-pin" type="text" inputmode="numeric" autocomplete="off" maxlength="4" value="${esc(state.parentPinDraft)}"></label>` : '';
+  const field = hasPin ? `<label class="field" for="parent-pin"><span class="lbl">${esc(L.parent.pinLabel)}</span><input id="parent-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" value="${esc(state.parentPinDraft)}"></label>` : '';
   return `${header()}<main>
     <h1 id="page-title">${esc(L.parent.gateTitle)}</h1>
     <p class="lead">${esc(hasPin ? L.parent.gateLead : L.parent.pinMissing)}</p>
@@ -226,6 +226,8 @@ function renderParent() {
       ${toggleRow('streamer', L.parent.streamer, L.parent.streamerHint)}
       ${btn('quiet', 'forget', 'stop', L.parent.forget)}
       <p class="hint">${esc(L.parent.skillsHint)}</p>
+      <label class="field" for="skill-file"><span class="lbl">${esc(L.parent.skillFile)}</span><input id="skill-file" type="file" accept="application/json,.json"></label>
+      <label class="field" for="skill-paste"><span class="lbl">${esc(L.parent.skillPaste)}</span><textarea id="skill-paste">${esc(state.skillDraft || '')}</textarea></label>
       ${btn('quiet', 'preview-skill', 'check', L.parent.preview)}
       ${state.skillNote ? `<p class="note">${esc(state.skillNote)}</p>` : ''}
       ${state.skillReady ? btn('quiet', 'approve-skill', 'check', L.parent.approve) : ''}
@@ -443,6 +445,7 @@ app.addEventListener('input', (e) => {
     return;
   }
   if (t.id === 'blocklist') { state.blockText = t.value; return; }
+  if (t.id === 'skill-paste') { state.skillDraft = t.value; return; }
   if (t.dataset.profile && state.profiles[t.dataset.profile]) {
     state.profiles[t.dataset.profile][t.dataset.key] = t.type === 'range' ? Number(t.value) : t.value;
   }
@@ -460,6 +463,12 @@ app.addEventListener('change', (e) => {
     if (state.setupDone) pushSafety();
   }
   if (t.id === 'blocklist') { state.blockText = t.value; if (state.setupDone) pushSafety(); }
+  if (t.id === 'skill-paste') state.skillDraft = t.value;
+  if (t.id === 'skill-file' && t.files && t.files[0]) {
+    const reader = new FileReader();
+    reader.onload = () => { state.skillDraft = String(reader.result || ''); render(); };
+    reader.readAsText(t.files[0]);
+  }
 });
 async function boot() {
   try {

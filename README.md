@@ -10,7 +10,7 @@
 - **Play together across devices:** Works on PC (Java), plus Xbox, Switch, iPad, and phones when connected via Geyser.
 - **Built for Kid & Online Safety:** Runs privately on your own home computer — **no public servers with random strangers**, **no tracking or data collection**, a **Kid-Safe PG toggle**, and open-source code so any parent can paste this link into ChatGPT, Claude, Gemini, or Grok and ask *"Is this safe?"* before downloading.
 
-> **👉 [Visit the Friendly Overview Page](https://imatsh.github.io/simple-ai-bridge/) · [⬇ Download Free (v0.9.5 ZIP)](https://github.com/imatsh/simple-ai-bridge/releases/download/v0.9.5/Simple-AI-Bridge-v0.9.5.zip) · [Release Notes & Checksums](https://github.com/imatsh/simple-ai-bridge/releases/tag/v0.9.5)**
+> **👉 [Visit the Friendly Overview Page](https://imatsh.github.io/simple-ai-bridge/) · [⬇ Download Free (v1.0.0 ZIP)](https://github.com/imatsh/simple-ai-bridge/releases/download/v1.0.0/Simple-AI-Bridge-v1.0.0.zip) · [Release Notes & Checksums](https://github.com/imatsh/simple-ai-bridge/releases/tag/v1.0.0)**
 
 **Zero npm dependencies. Zero server bills. Five-minute setup. Starts in Safe $0 Mode: no key, nothing sent to any AI service, nothing that can cost money.**
 
@@ -243,7 +243,7 @@ After an independent blind stress test of v0.8.1, every finding is fixed and has
   - a big **Stop & Close Completely** button: turns the bridge off and the launcher window closes by itself.
   - **Copy Safe Debug Report** (keys, tokens, passwords, IP addresses and your user name are removed, so it's safe for a bug report) and **Ask Your Own AI If This Is Safe** (a ready-made question for Grok, ChatGPT or Claude).
   - **Calm launcher windows**: a friendly title (*Simple AI Bridge — Safe & Local*), a clean screen and three plain-English lines. Plain text launchers only: no hidden `.vbs` or `.exe` wrappers.
-- **1-command release builder**: `node scripts/build-release.mjs` makes a clean `Simple-AI-Bridge-v0.9.5.zip` (test suite included) plus `SHA256SUMS.txt` in `dist-release/`, leaving out `config.json`, `data/`, `.env`, backups, logs, `node_modules` and `.git`, and refusing to build if anything looks like a real key.
+- **1-command release builder**: `node scripts/build-release.mjs` makes a clean `Simple-AI-Bridge-v1.0.0.zip` (test suite included) plus `SHA256SUMS.txt` in `dist-release/`, leaving out `config.json`, `data/`, `.env`, backups, logs, `node_modules` and `.git`, and refusing to build if anything looks like a real key.
 - **Mobile-friendly dashboard**: bigger buttons and one-column cards on small screens.
 
 ## New in v0.7 ("Big-Streamer Out-of-the-Box")
@@ -318,7 +318,7 @@ Anything that talks MCP over HTTP POST (protocol 2025-06-18, 2025-03-26, 2024-11
 node setup.mjs          # friendly wizard: PC or rented server, RCON, cap, Safe $0 / Ollama, Discord; writes config.json
 node setup.mjs --check  # health check only
 node server.mjs         # or double-click a launcher
-npm test                # 369 automated tests (no network, no real AI)
+npm test                # 373 automated tests (no network, no real AI)
 node scripts/build-release.mjs   # optional: a clean release zip + SHA256SUMS.txt in dist-release/
 ```
 More in **SETUP.md** (real server, AI keys, OBS, relay), **FAQ.md** and **HELP.md**.
@@ -334,7 +334,7 @@ More in **SETUP.md** (real server, AI keys, OBS, relay), **FAQ.md** and **HELP.m
 
 ## What's Live vs Coming Soon
 
-- **Live in the code now (369/369 automated tests passing):** everything described above, including Safe $0 Mode, the status pill, the demo banner, `$0` Local Learning, the viral moment, the chaos poll, the spend simulator, the launchers, and the setup wizard. Live-playtested on Paper 1.21.6 and free local Ollama.
+- **Live in the code now (373/373 automated tests passing):** everything described above, including Safe $0 Mode, the status pill, the demo banner, `$0` Local Learning, the viral moment, the chaos poll, the spend simulator, the launchers, and the setup wizard. Live-playtested on Paper 1.21.6 and free local Ollama.
 - **Coming Soon:**
   - One-click desktop installers (`.exe` / `.dmg`); today it runs from the launchers or `node server.mjs`.
   - A public hosted relay URL for Cross-Stream Sabotage (the Worker code and `wrangler.toml` are ready to self-host).

@@ -120,22 +120,40 @@ local function buildFerrisWheel(parent)
   hub.Name = "FerrisHub"
   hub.Anchored = true
   hub.Parent = parent
+  local hubAtt = Instance.new("Attachment")
+  hubAtt.Name = "HubAttachment"
+  hubAtt.Parent = hub
   local wheel = Instance.new("Part")
   wheel.Name = "FerrisWheel"
   wheel.Anchored = false
   wheel.Parent = parent
+  local wheelAtt = Instance.new("Attachment")
+  wheelAtt.Name = "WheelAttachment"
+  wheelAtt.Parent = wheel
   local hinge = Instance.new("HingeConstraint")
+  hinge.Attachment0 = hubAtt
+  hinge.Attachment1 = wheelAtt
   hinge.ActuatorType = Enum.ActuatorType.Motor
   hinge.AngularVelocity = 0.35
+  hinge.MotorMaxTorque = 100000
   hinge.Parent = wheel
   for index = 1, 8 do
     local cabin = Instance.new("Part")
     cabin.Name = "Cabin"
     cabin.Anchored = false
     cabin.Parent = wheel
+    local weld = Instance.new("WeldConstraint")
+    weld.Part0 = wheel
+    weld.Part1 = cabin
+    weld.Parent = cabin
     local seat = Instance.new("Seat")
     seat.Name = "CabinSeat"
+    seat.Anchored = false
     seat.Parent = cabin
+    local seatWeld = Instance.new("WeldConstraint")
+    seatWeld.Part0 = cabin
+    seatWeld.Part1 = seat
+    seatWeld.Parent = seat
     claimOwner(cabin)
     claimOwner(seat)
   end

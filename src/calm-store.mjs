@@ -20,7 +20,7 @@ export function defaultCalm() {
       guest: { filter: 70, start: '20:00', end: '07:00' },
     },
     bots: { buddy: { filter: 80 } },
-    sessionMinutes: 45, bonusMinutes: 0, bridgeStartedAt: null, running: false,
+    sessionMinutes: 45, bonusMinutes: 0, playedMs: 0, dayKey: '', bridgeStartedAt: null, running: false,
     autoWipe: false, log: [], lowSpec: false, publicGuard: true, streamer: false,
   };
 }
@@ -62,19 +62,48 @@ export class CalmStore {
     const p = this.data.profiles[profile] || this.data.profiles.young;
     return inQuietHours(this.now(), p.start, p.end);
   }
+  dayStamp() {
+    const d = new Date(this.now());
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+  rollDay() {
+    const key = this.dayStamp();
+    if (this.data.dayKey === key) return;
+    this.data.dayKey = key;
+    this.data.playedMs = 0;
+    this.data.bonusMinutes = 0;
+    this.data.bridgeStartedAt = null;
+    this.data.running = false;
+    this.save();
+  }
+  elapsedMs() {
+    this.rollDay();
+    let ms = Number(this.data.playedMs) || 0;
+    if (this.data.running && this.data.bridgeStartedAt) ms += Math.max(0, this.now() - this.data.bridgeStartedAt);
+    return ms;
+  }
   minutesLeft() {
     const cap = (Number(this.data.sessionMinutes) || 0) + (Number(this.data.bonusMinutes) || 0);
-    if (!this.data.running || !this.data.bridgeStartedAt) return cap;
-    const used = Math.floor((this.now() - this.data.bridgeStartedAt) / 60000);
-    return Math.max(0, cap - used);
+    return Math.max(0, cap - Math.floor(this.elapsedMs() / 60000));
   }
-  sessionOver() { return this.data.running && this.minutesLeft() <= 0; }
-  addBonus(mins = 15) { this.data.bonusMinutes = (Number(this.data.bonusMinutes) || 0) + mins; this.save(); return this.minutesLeft(); }
+  sessionOver() { return this.elapsedMs() > 0 && this.minutesLeft() <= 0; }
+  addBonus(mins = 15) { this.rollDay(); this.data.bonusMinutes = (Number(this.data.bonusMinutes) || 0) + mins; this.save(); return this.minutesLeft(); }
+  resetTimer() {
+    this.rollDay();
+    this.data.playedMs = 0;
+    this.data.bonusMinutes = 0;
+    this.data.bridgeStartedAt = this.data.running ? this.now() : null;
+    this.save();
+    return this.minutesLeft();
+  }
   setRunning(on) {
-    this.data.running = !!on;
-    if (on) { if (!this.data.bridgeStartedAt) this.data.bridgeStartedAt = this.now(); }
-    else {
-      this.data.bridgeStartedAt = null; this.data.bonusMinutes = 0;
+    this.rollDay();
+    if (on) {
+      if (!this.data.running) { this.data.running = true; this.data.bridgeStartedAt = this.now(); }
+    } else if (this.data.running) {
+      if (this.data.bridgeStartedAt) this.data.playedMs = (Number(this.data.playedMs) || 0) + Math.max(0, this.now() - this.data.bridgeStartedAt);
+      this.data.running = false;
+      this.data.bridgeStartedAt = null;
       if (this.data.autoWipe) this.data.log = [];
     }
     this.save();

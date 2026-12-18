@@ -162,6 +162,8 @@
     "streamer": "Streamer Pro",
     "streamerHint": "Free extras for a live show. Hidden from the home screen.",
     "skillsHint": "A skill file is data only. Preview it before you load it.",
+    "skillFile": "Skill file",
+    "skillPaste": "Or paste the skill text",
     "preview": "Preview Skill",
     "approve": "Approve Skill"
   }

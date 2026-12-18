@@ -39,7 +39,7 @@ import { safeSupportInfo } from './src/support-info.mjs';
 import { createCalmApi } from './src/calm-api.mjs';
 import { safeLocalePath } from './src/locales-pack.mjs';
 
-export const VERSION = '0.9.5';
+export const VERSION = '1.0.0';
 /** Constant-time compare of two secrets (hashes first, so different lengths don't leak timing). */
 function secretMatches(given, expected) {
   if (typeof given !== 'string' || typeof expected !== 'string' || !given || !expected) return false;
@@ -83,7 +83,7 @@ export async function createApp(opts = {}) {
   const dataDir = opts.dataDir || process.env.DATA_DIR || path.join(ROOT, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
   const publicDir = path.join(ROOT, 'public');
-  const calmApi = createCalmApi({ dataDir, now, fetchImpl: appFetch, updateFetch: opts.updateFetch || null });
+  const calmApi = createCalmApi({ dataDir, now, fetchImpl: appFetch, updateFetch: opts.updateFetch || globalThis.fetch });
 
   const settings = new JsonStore(path.join(dataDir, 'settings.json'), { uiMode: config.uiMode, pgSafe: config.pgSafe, secretsHidden: true, safeZero: false, dryRun: false, vibe: null });
   // v0.8 lanes: "home" (Home & Mates, free) or "streamer" (Streamer Pro), saved as "lane" in config.json.
@@ -923,6 +923,7 @@ export async function createApp(opts = {}) {
         });
       }
       if (pathname.startsWith('/api/calm')) {
+        if (!isLoopbackIp(peer)) return json(res, 403, { ok: false, error: 'Parent controls only work on the computer running Simple AI Bridge.' });
         if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'POST') return json(res, 405, { ok: false, error: 'Method not allowed' });
         let body = {};
         if (req.method === 'POST') {

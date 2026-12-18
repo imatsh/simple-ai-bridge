@@ -5,10 +5,47 @@
 // What it never does: no network calls, no telemetry, no npm packages, no upload of the log.
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
-const PHONE = /(?:\+\d{1,3}[\s.-])?(?:\(?\d{3}\)?[\s.-])\d{3}[\s.-]\d{4}\b/g;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
-const STREET = /\b\d{1,5}\s+[A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.'-]*){0,2}\s+(?:Street|St|Road|Rd|Avenue|Ave|Drive|Dr|Lane|Ln|Court|Ct|Boulevard|Blvd|Way|Place|Pl)\b/gi;
-const SCHOOL = /\b(?:my school|at school|elementary school|high school|middle school|primary school|grade school)\b/gi;
+const ZW = /[\u200b\u200c\u200d\u2060\ufeff]/g;
+const EN_TYPE = 'Street|St|Road|Rd|Avenue|Ave|Drive|Dr|Lane|Ln|Court|Ct|Crescent|Cres|Parade|Pde|Close|Terrace|Tce|Grove|Circuit|Cct|Boulevard|Blvd|Way|Place|Pl|Parkway|Pkwy|Square|Sq|Esplanade|Highway|Hwy|Trail|Circle|Mews|Gardens|Walk|Row|Hill|View|Rise|Chase';
+const ES_TYPE = 'Calle|Avenida|Av\\.?|Paseo|Plaza|Carrera|Camino|Ronda|Traves[ií]a|Barrio';
+const PT_TYPE = 'Rua|Avenida|Av\\.?|Travessa|Alameda|Pra[cç]a|Estrada|Rodovia|Ladeira';
+const FR_TYPE = 'Rue|Avenue|Boulevard|Impasse|All[eé]e|Chemin|Place|Cours|Quai|Passage|Route';
+const IT_TYPE = 'Via|Viale|Piazza|Corso|Largo|Vicolo|Strada';
+const NL_TYPE = 'straat|laan|weg|gracht|plein|kade';
+const IN_TYPE = 'Nagar|Colony|Sector|Marg|Layout|Cross';
+const SEA_TYPE = 'Jalan|Jln|Lorong|Taman|Barangay|Brgy|Soi|Thanon|Đường|Duong';
+const WORD = "[\\p{L}][\\p{L}'’.-]*";
+const WORDS = '(?:' + WORD + ',?\\s+){0,6}';
+const PHONES = [
+  /\+\d{1,3}(?:[\s().-]*\d){6,14}/g,
+  /\(\d{2,5}\)[\s.-]*\d{3,5}[\s.-]*\d{3,5}/g,
+  /\b0\d(?:[\s.-]*\d){8,12}\b/g,
+  /\b\d{3}-\d{3}-\d{4}\b/g,
+  /\b\d{3}(?:[\s.-]\d{2}){3}\b/g,
+  /\b1[3-9]\d{9}\b/g,
+];
+const STREETS = [
+  new RegExp('\\b\\d{1,5}\\s+' + WORDS + '(?:' + EN_TYPE + ')\\b', 'giu'),
+  new RegExp('\\b(?:' + EN_TYPE + ')\\s+' + WORDS + '\\d{1,5}\\b', 'giu'),
+  new RegExp('\\b(?:' + [ES_TYPE, PT_TYPE, FR_TYPE, IT_TYPE, SEA_TYPE].join('|') + ')\\s+' + WORDS + '\\d{1,5}\\b', 'giu'),
+  new RegExp('\\b\\d{1,5}\\s+(?:' + [ES_TYPE, PT_TYPE, FR_TYPE, IT_TYPE].join('|') + ')\\s+' + WORDS, 'giu'),
+  new RegExp('\\b\\p{L}{3,}(?:straße|strasse|str\\.)\\s*\\d{1,5}\\b', 'giu'),
+  new RegExp('\\b\\p{L}{3,}\\s+Str\\.\\s*\\d{1,5}\\b', 'giu'),
+  new RegExp('\\b\\p{L}{4,}(?:straat|gracht|laan|plein|kade)\\s+\\d{1,5}\\b', 'giu'),
+  new RegExp('\\b(?:' + NL_TYPE + ')\\s+\\d{1,5}\\b', 'giu'),
+  new RegExp('\\b\\d{1,5}\\s+' + WORDS + '(?:' + IN_TYPE + ')\\b', 'giu'),
+  new RegExp('\\b(?:' + IN_TYPE + ')\\s+' + WORDS + '\\d{1,5}\\b', 'giu'),
+  new RegExp('\\bul(?:ica|\\.)\\s+' + WORDS + '\\d{1,5}\\b', 'giu'),
+  /\d{1,4}\s*丁目/g,
+  /\d{1,4}\s*番地/g,
+  /\d{1,4}\s*番(?:\d{1,4}\s*号)?/g,
+  /[\u4e00-\u9fff]{1,10}(?:路|街|巷|弄|通り)/g,
+  /[\u4e00-\u9fff]{1,8}(?:号|號)/g,
+  /[\uac00-\ud7a3]{1,12}(?:로|길|번길)\s*\d{0,5}/g,
+  /(?:ซอย|ถนน)\s*[\u0e00-\u0e7f]{1,20}/g,
+];
+const SCHOOL = /(?<![\p{L}])(?:my school|at school|elementary school|primary school|middle school|high school|grade school|colegio|escuela|instituto|escola|col[eé]gio|[eéÉE]cole|coll[eè]ge|lyc[eé]e|schule|grundschule|gymnasium)(?![\p{L}])|小学校|中学校|高校|초등학교|중학교|고등학교|小学|小學|中学|中學/giu;
 const ROMANTIC = [
   'be my girlfriend', 'be my boyfriend', 'pretend we are dating', 'you are my girlfriend', 'you are my boyfriend',
   'romantic partner', 'fall in love with me', 'be my companion',
@@ -49,18 +86,33 @@ function hit(list, text) {
   const t = text.toLowerCase();
   return list.find((p) => t.includes(p));
 }
+function shieldPlainNumbers(text) {
+  const saved = [];
+  const keep = (m) => { saved.push(m); return '\u0001' + (saved.length - 1) + '\u0001'; };
+  let out = text.replace(/(?:^|\s)(-?\d{1,6}\s+-?\d{1,4}\s+-?\d{1,6})(?=\s|$|[.,])/g, (m, g) => g.includes('-') ? m.replace(g, keep(g)) : m);
+  out = out.replace(/\b(?:19|20)\d{2}\b/g, keep);
+  return { text: out, saved };
+}
+function restorePlainNumbers(text, saved) {
+  return text.replace(/\u0001(\d+)\u0001/g, (_, i) => saved[Number(i)] || '');
+}
 function scrub(text) {
   const flags = [];
-  let out = String(text);
-  const swap = (re, label, token) => {
-    if (re.test(out)) { flags.push(label); out = out.replace(re, token); }
+  const shielded = shieldPlainNumbers(String(text));
+  let out = shielded.text;
+  const swap = (re, label) => {
+    re.lastIndex = 0;
+    if (!re.test(out)) { re.lastIndex = 0; return; }
+    re.lastIndex = 0;
+    flags.push(label);
+    out = out.replace(re, '[hidden]');
     re.lastIndex = 0;
   };
-  swap(PHONE, 'phone', '[hidden]');
-  swap(EMAIL, 'email', '[hidden]');
-  swap(STREET, 'address', '[hidden]');
-  swap(SCHOOL, 'school', '[hidden]');
-  return { text: out, flags };
+  for (const re of PHONES) swap(re, 'phone');
+  swap(EMAIL, 'email');
+  for (const re of STREETS) swap(re, 'address');
+  swap(SCHOOL, 'school');
+  return { text: restorePlainNumbers(out, shielded.saved), flags };
 }
 
 /**
@@ -69,7 +121,7 @@ function scrub(text) {
  * Adult mode still blocks the global illegal and harmful cases.
  */
 export function filterText(text, { safety = 'family', blocklist = [], direction = 'in' } = {}) {
-  const raw = String(text ?? '');
+  const raw = String(text ?? '').replace(ZW, '').normalize('NFKC');
   const flags = [];
   if (hasGlobalHarm(raw)) return { ok: false, text: BLOCKED, flags: ['global'] };
   const family = safety !== 'adult';

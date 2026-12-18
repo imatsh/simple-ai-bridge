@@ -32,6 +32,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   const skills = createSkillGate();
   const builds = createBuildLog();
   const calls = { updates: 0 };
+  const pinTries = { n: 0, until: 0 };
   const issue = () => {
     const token = randomBytes(24).toString('hex');
     tokens.set(tokenHash(token), now() + 12 * 60 * 60 * 1000);
@@ -68,6 +69,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'POST' && sub === 'safety') return saveSafety(body, token);
     if (method === 'POST' && sub === 'bridge') return bridge(body);
     if (method === 'POST' && sub === 'bonus') return bonus(body, token);
+    if (method === 'POST' && sub === 'timer') return timer(body, token);
     if (method === 'POST' && sub === 'check') return check(body);
     if (method === 'POST' && sub === 'live') return live();
     if (method === 'POST' && sub === 'test-rules') return rules(token);
@@ -115,8 +117,14 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   }
 
   function unlock(body) {
+    if (pinTries.until > now()) return { status: 429, body: { ok: false, error: 'Too many tries. Wait a moment and try again.' } };
     if (!store.pinSet()) return { status: 400, body: { ok: false, error: 'Set a 4-digit PIN on the safety step first.' } };
-    if (!store.checkPin(String(body.pin || ''))) return { status: 401, body: { ok: false, error: 'That PIN does not match.' } };
+    if (!store.checkPin(String(body.pin || ''))) {
+      pinTries.n += 1;
+      if (pinTries.n >= 5) { pinTries.until = now() + 60000; pinTries.n = 0; }
+      return { status: 401, body: { ok: false, error: 'That PIN does not match.' } };
+    }
+    pinTries.n = 0;
     return { status: 200, body: { ok: true, token: issue() } };
   }
 
@@ -147,7 +155,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const on = body.action === 'start';
     if (body.action !== 'start' && body.action !== 'stop') return { status: 400, body: { ok: false, error: 'Use start or stop.' } };
     if (on && store.quietNow()) return { status: 409, body: { ok: false, error: 'Quiet hours are on. The bridge stays off for now.', quiet: true } };
-    if (on && store.data.running && store.sessionOver()) return { status: 409, body: { ok: false, error: 'Play time is used up. A parent can add 15 minutes.' } };
+    if (on && store.sessionOver()) return { status: 409, body: { ok: false, error: 'Play time is used up. A parent can add 15 minutes.' } };
     store.setRunning(on);
     return { status: 200, body: store.view() };
   }
@@ -156,6 +164,12 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (!store.pinSet() || !authed(token)) return { status: 401, body: { ok: false, error: 'A parent PIN is required to add time.' } };
     store.addBonus(15);
     store.addLog({ rule: 'bonus', summary: 'A parent added 15 minutes.' });
+    return { status: 200, body: store.view() };
+  }
+  function timer(body, token) {
+    if (!store.pinSet() || !authed(token)) return { status: 401, body: { ok: false, error: 'A parent PIN is required to reset play time.' } };
+    if (body.reset !== true) return { status: 400, body: { ok: false, error: 'Say reset to clear play time.' } };
+    store.resetTimer();
     return { status: 200, body: store.view() };
   }
 
@@ -210,7 +224,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   }
 
   function runFilter(body) {
-    const result = filterText(String(body.text || ''), { safety: body.safety || store.data.safety, blocklist: body.blocklist || blocklistOf(store.data), direction: body.direction === 'out' ? 'out' : 'in' });
+    const result = filterText(String(body.text || ''), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: body.direction === 'out' ? 'out' : 'in' });
     if (result.flags.length) store.addLog({ rule: result.flags[0], summary: 'A line was ' + (result.ok ? 'changed' : 'stopped') + ' by ' + result.flags[0] + '.' });
     return { status: 200, body: { ok: true, allowed: result.ok, text: result.text, flags: result.flags } };
   }
@@ -228,7 +242,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   async function updates(token) {
     const denied = parent(token); if (denied) return denied;
     calls.updates += 1;
-    const report = await checkForUpdates({ fetchImpl: updateFetch, current: '0.9.5' });
+    const report = await checkForUpdates({ fetchImpl: updateFetch, current: '1.0.0' });
     return { status: 200, body: report };
   }
   function forget(token) {
