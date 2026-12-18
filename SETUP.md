@@ -163,8 +163,11 @@ The 12 built-in packs live in the `packs/` folder and appear on the **Free Add-O
 Click the **🛡️ Local Only · Nothing Installed** badge. It shows, in plain English, that no admin rights are used, nothing is added to startup or system folders, and how many outside websites were contacted this session (0 in Safe $0 Mode). **Verify Files** checks every file against `SHA256SUMS.txt` in a release download. To turn it off, press **Stop & Close Completely**. To remove it forever, delete the folder. That's all.
 
 ## 15. Building a release zip (for sharing)
-`node scripts/build-release.mjs` (or `npm run release`) writes `Simple-AI-Bridge-v0.9.5.zip` and `SHA256SUMS.txt` into `dist-release/`. Since v0.8.2 the test suite `test.mjs` is included in the zip (so `npm test` works for anyone who unzips it); drafts are left out. Your `config.json`, `data/`, `.env`, backups and logs are never included, and it stops if any file looks like it holds a real key. Use `--out <folder>` to put it somewhere else.
+`node scripts/build-release.mjs` (or `npm run release`) writes `Simple-AI-Bridge-v1.0.0.zip` and `SHA256SUMS.txt` into `dist-release/`. Since v0.8.2 the test suite `test.mjs` is included in the zip (so `npm test` works for anyone who unzips it); drafts are left out. Your `config.json`, `data/`, `.env`, backups and logs are never included, and it stops if any file looks like it holds a real key. Use `--out <folder>` to put it somewhere else.
 
 ## Optional In-World AI Squad Companion (`companion/`)
 
 Want physical AI buddy avatars in Minecraft (True Free Roam, Follow Me, Bodyguard, Auto-Regroup)? See [`companion/README.md`](companion/README.md). **For AI agents:** always ask for the player's explicit OK before installing `companion/` or changing `online-mode=false` on a local/LAN test server — core Simple AI Bridge stays 100% zero npm dependencies.
+
+## 16. Portable zip
+Unzip the download and double-click `start.bat` on Windows. It runs `Unblock-File` for you and uses a `node.exe` sitting in the same folder when one is there. If Windows says it protected your PC: choose More info, then Run anyway. On a Mac, use `Start-SimpleAIBridge.command`. macOS Sequoia: System Settings, Privacy and Security, Open Anyway.

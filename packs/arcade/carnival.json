@@ -1,0 +1,146 @@
+{
+  "format": "simple-ai-bridge-skill",
+  "id": "carnival-rides",
+  "title": "Carnival rides",
+  "kind": "build",
+  "games": [
+    "minecraft",
+    "roblox"
+  ],
+  "note": "Vanilla blocks stay on a square grid. Smooth spinning is in Roblox.",
+  "steps": [
+    {
+      "action": "place",
+      "x": 2,
+      "y": 4,
+      "z": 0,
+      "block": "oak_fence"
+    },
+    {
+      "action": "place",
+      "x": 2,
+      "y": 4,
+      "z": 2,
+      "block": "oak_fence"
+    },
+    {
+      "action": "place",
+      "x": 0,
+      "y": 4,
+      "z": 2,
+      "block": "oak_fence"
+    },
+    {
+      "action": "place",
+      "x": -2,
+      "y": 4,
+      "z": 2,
+      "block": "oak_fence"
+    },
+    {
+      "action": "place",
+      "x": -2,
+      "y": 4,
+      "z": 0,
+      "block": "oak_fence"
+    },
+    {
+      "action": "place",
+      "x": -2,
+      "y": 4,
+      "z": -2,
+      "block": "oak_fence"
+    },
+    {
+      "action": "place",
+      "x": 0,
+      "y": 4,
+      "z": -2,
+      "block": "oak_fence"
+    },
+    {
+      "action": "place",
+      "x": 2,
+      "y": 4,
+      "z": -2,
+      "block": "oak_fence"
+    },
+    {
+      "action": "place",
+      "x": 0,
+      "y": 6,
+      "z": 0,
+      "block": "sea_lantern"
+    },
+    {
+      "action": "place",
+      "x": 0,
+      "y": 1,
+      "z": 0,
+      "block": "powered_rail"
+    },
+    {
+      "action": "place",
+      "x": 1,
+      "y": 1,
+      "z": 0,
+      "block": "powered_rail"
+    },
+    {
+      "action": "place",
+      "x": 2,
+      "y": 1,
+      "z": 0,
+      "block": "powered_rail"
+    },
+    {
+      "action": "place",
+      "x": 3,
+      "y": 1,
+      "z": 0,
+      "block": "powered_rail"
+    },
+    {
+      "action": "place",
+      "x": 4,
+      "y": 1,
+      "z": 0,
+      "block": "powered_rail"
+    },
+    {
+      "action": "place",
+      "x": 5,
+      "y": 1,
+      "z": 0,
+      "block": "powered_rail"
+    },
+    {
+      "action": "place",
+      "x": 6,
+      "y": 1,
+      "z": 0,
+      "block": "rail"
+    },
+    {
+      "action": "place",
+      "x": 6,
+      "y": 1,
+      "z": 1,
+      "block": "rail"
+    },
+    {
+      "action": "place",
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "block": "redstone_block"
+    },
+    {
+      "action": "place",
+      "x": 1,
+      "y": 2,
+      "z": 0,
+      "block": "minecart"
+    }
+  ]
+}

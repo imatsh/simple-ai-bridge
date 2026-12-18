@@ -2,7 +2,7 @@
 
 > Connect any AI (or none) to a Minecraft Java server, with Bedrock players joining through Geyser. Pure Node.js ES modules, zero npm dependencies, no telemetry. The web UI only listens on 127.0.0.1 by default. It starts in Safe $0 Mode: no key, nothing sent to any AI service.
 
-Version 0.9.5. Runtime: Node.js 20+ (22+ for the WebSocket features: Twitch chat, OBS, Discord bot). No install step, no build step.
+Version 1.0.0. Runtime: Node.js 20+ (22+ for the WebSocket features: Twitch chat, OBS, Discord bot). No install step, no build step.
 
 ## New in v0.9.3
 Live Paper 1.21.6 playtest + GitHub release polish, each with tests in the "v0.9.3" suite of test.mjs.
@@ -224,3 +224,18 @@ The test suite replaces network access with mocks. A guard fails the run if any 
     node setup.mjs --check
 
 The suite covers Safe $0 Mode, budget caps, RCON chunking and undo, Discord (mocked), SSRF guards, Mega Collab targeting, the Lag Shield, whitelist injection attempts, fuzzing, the zero-personal-info scanner over the docs, public/ and src/, and a guard that fails if any test tries to reach the internet.
+
+## Calm v1 shell
+
+- [public/calm.html](public/calm.html), [public/calm.css](public/calm.css) and [public/calm.js](public/calm.js): GET / and GET /calm. The older dashboard stays at /index.html and is linked from the parent screen.
+- [locales/en.json](locales/en.json), [locales/es.json](locales/es.json) and [locales/pt-BR.json](locales/pt-BR.json): GET /locales/<name>.json. Any other safe name.json dropped in locales/ is served too. [src/locales-pack.mjs](src/locales-pack.mjs) checks key parity.
+- [src/calm-api.mjs](src/calm-api.mjs), [src/calm-store.mjs](src/calm-store.mjs), [src/calm-safety.mjs](src/calm-safety.mjs): setup, salted parent PIN, input and output filters, bedtime, play timer, local safety log. No upload.
+- [src/minecraft-lan.mjs](src/minecraft-lan.mjs): Open to LAN notes on UDP 224.0.2.60 port 4445, with a short timeout.
+- [src/roblox-cloud.mjs](src/roblox-cloud.mjs): Open Cloud messages capped at 1 KiB, MemoryStore TTL, backoff after HTTP 429. [roblox/SimpleAIBridge.luau](roblox/SimpleAIBridge.luau) and [roblox/starter.rbxlx](roblox/starter.rbxlx) filter AI lines and keep NPC chat in RAM for the visit.
+- [src/local-ai.mjs](src/local-ai.mjs): Ollama native /api/chat, Qwen3 think handling, and a local look for LM Studio and Jan.
+- [src/motion.mjs](src/motion.mjs), [src/skills.mjs](src/skills.mjs), [src/builds.mjs](src/builds.mjs), [src/catalog.mjs](src/catalog.mjs), [src/arcade.mjs](src/arcade.mjs): movement, data-only skills, undo, the $0 menu, and mini-games.
+- [src/carnival.mjs](src/carnival.mjs): Ferris wheel and minecart loop. Minecraft stays on a square grid. Roblox uses a HingeConstraint.
+- [src/voice-offline.mjs](src/voice-offline.mjs): optional voice, off unless a parent turns it on. No voice files are required.
+- [src/updates.mjs](src/updates.mjs): manual update check only, against api.github.com, and only after the parent button.
+- [src/home-guard.mjs](src/home-guard.mjs): public internet servers stay off unless a parent turns the guard off.
+- POST /api/calm/setup, /api/calm/unlock, /api/calm/safety, /api/calm/bridge, /api/calm/bonus, /api/calm/check, /api/calm/live, /api/calm/test-rules, /api/calm/filter, /api/calm/wipe-log. GET /api/calm/state, /api/calm/log, /api/calm/locales.

@@ -1,6 +1,6 @@
 {
   "name": "simple-ai-bridge",
-  "version": "0.9.5",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Simple AI Bridge — Connect Any AI to Minecraft",
@@ -14,5 +14,5 @@
     "test": "node test.mjs",
     "release": "node scripts/build-release.mjs"
   },
-  "license": "MIT"
+  "license": "PolyForm-Small-Business-1.0.0"
 }

@@ -12,4 +12,5 @@ if [ ! -f "$HERE/start-simple-ai-bridge.sh" ]; then
   printf '\n  start-simple-ai-bridge.sh is missing from this folder. Download Simple AI Bridge again and keep all files together.\n\n'
   printf 'Press Enter to close this window... '; read -r _; exit 1
 fi
+printf '  If macOS Sequoia blocks the first open: System Settings, Privacy and Security, Open Anyway.\n'
 exec bash "$HERE/start-simple-ai-bridge.sh"

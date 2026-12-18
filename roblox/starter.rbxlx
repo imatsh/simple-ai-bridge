@@ -1,0 +1,80 @@
+<roblox version="4">
+  <Item class="Script" referent="RBXSCRIPT1">
+    <Properties>
+      <string name="Name">SimpleAIBridge</string>
+      <ProtectedString name="Source"><![CDATA[-- Simple AI Bridge starter for a kids-friendly Roblox place.
+-- Visible AI badge, TextService:FilterStringAsync with fromUserId, TextChatService for player chat.
+-- NPC chat is session RAM only. Fail closed when the filter does not answer.
+
+local TextService = game:GetService("TextService")
+local TextChatService = game:GetService("TextChatService")
+local Players = game:GetService("Players")
+local FROM_USER_ID = 0
+local sessionChat = {}
+
+local function showAiBadge(parent)
+  local gui = Instance.new("BillboardGui")
+  gui.Name = "AIDisclosure"
+  gui.AlwaysOnTop = true
+  local label = Instance.new("TextLabel")
+  label.Text = "AI character"
+  label.Parent = gui
+  gui.Parent = parent
+end
+
+local function filterText(text, fromUserId)
+  local ok, result = pcall(function()
+    return TextService:FilterStringAsync(text, fromUserId)
+  end)
+  if not ok or result == nil then
+    return nil
+  end
+  local okRead, filtered = pcall(function()
+    return result:GetNonChatStringForBroadcastAsync()
+  end)
+  if not okRead or filtered == nil then
+    return nil
+  end
+  return filtered
+end
+
+Players.PlayerRemoving:Connect(function(player)
+  sessionChat[player.UserId] = nil
+end)
+
+local function buildFerrisWheel(parent)
+  local hub = Instance.new("Part")
+  hub.Anchored = true
+  hub.Parent = parent
+  local hubAtt = Instance.new("Attachment")
+  hubAtt.Parent = hub
+  local wheel = Instance.new("Part")
+  wheel.Name = "FerrisWheel"
+  wheel.Anchored = false
+  wheel.Parent = parent
+  local wheelAtt = Instance.new("Attachment")
+  wheelAtt.Parent = wheel
+  local hinge = Instance.new("HingeConstraint")
+  hinge.Attachment0 = hubAtt
+  hinge.Attachment1 = wheelAtt
+  hinge.ActuatorType = Enum.ActuatorType.Motor
+  hinge.MotorMaxTorque = 100000
+  hinge.Parent = wheel
+  local cabin = Instance.new("Part")
+  cabin.Anchored = false
+  cabin.Parent = wheel
+  local weld = Instance.new("WeldConstraint")
+  weld.Part0 = wheel
+  weld.Part1 = cabin
+  weld.Parent = cabin
+  local seat = Instance.new("Seat")
+  seat.Parent = cabin
+  wheel:SetNetworkOwner(nil)
+  cabin:SetNetworkOwner(nil)
+  seat:SetNetworkOwner(nil)
+  return hinge
+end
+]]></ProtectedString>
+    </Properties>
+  </Item>
+</roblox>

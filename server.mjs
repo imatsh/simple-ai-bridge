@@ -36,8 +36,10 @@ import { CaptureTheWool } from './src/capture-the-wool.mjs';
 import { Referees } from './src/referees.mjs';
 import { LocalLessons, LESSON_TOPICS, LESSON_OUTCOMES, MAX_LESSON_CHARS, MAX_LEARNED_BY_CHARS } from './src/local-learning.mjs';
 import { safeSupportInfo } from './src/support-info.mjs';
+import { createCalmApi } from './src/calm-api.mjs';
+import { safeLocalePath } from './src/locales-pack.mjs';
 
-export const VERSION = '0.9.5';
+export const VERSION = '1.0.0';
 /** Constant-time compare of two secrets (hashes first, so different lengths don't leak timing). */
 function secretMatches(given, expected) {
   if (typeof given !== 'string' || typeof expected !== 'string' || !given || !expected) return false;
@@ -81,6 +83,7 @@ export async function createApp(opts = {}) {
   const dataDir = opts.dataDir || process.env.DATA_DIR || path.join(ROOT, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
   const publicDir = path.join(ROOT, 'public');
+  const calmApi = createCalmApi({ dataDir, now, fetchImpl: appFetch, updateFetch: opts.updateFetch || globalThis.fetch });
 
   const settings = new JsonStore(path.join(dataDir, 'settings.json'), { uiMode: config.uiMode, pgSafe: config.pgSafe, secretsHidden: true, safeZero: false, dryRun: false, vibe: null });
   // v0.8 lanes: "home" (Home & Mates, free) or "streamer" (Streamer Pro), saved as "lane" in config.json.
@@ -906,6 +909,30 @@ export async function createApp(opts = {}) {
         needLoopback(req);
         if (req.method === 'GET' && pathname === '/api/streamdeck') return json(res, 200, { ok: true, token: deckToken(), actions: STREAMDECK_ACTIONS, links: deckLinks() });
         if (req.method === 'POST' && pathname === '/api/streamdeck/rotate') { configFile.update({ streamDeckToken: newToken() }); emit('streamdeck', { msg: '🔑 New Stream Deck token: copy your buttons again (old links stopped working).' }); return json(res, 200, { ok: true, rotated: true, token: deckToken(), links: deckLinks() }); }
+      }
+      // Calm shell is the front door. The older dashboard stays at /index.html for a parent who asks for it.
+      if ((pathname === '/' || pathname === '/calm' || pathname === '/calm/') && (req.method === 'GET' || req.method === 'HEAD')) return serveStatic(req, res, '/calm.html');
+      const localeFile = /^\/locales\/([A-Za-z0-9_-]{1,40})\.json$/.exec(pathname);
+      if (localeFile && (req.method === 'GET' || req.method === 'HEAD')) {
+        const fp = safeLocalePath(path.join(ROOT, 'locales'), localeFile[1]);
+        if (!fp) return json(res, 404, { ok: false, error: 'Not found' });
+        return fs.readFile(fp, (err, data) => {
+          if (err) return json(res, 404, { ok: false, error: 'Not found' });
+          res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" });
+          res.end(req.method === 'HEAD' ? undefined : data);
+        });
+      }
+      if (pathname.startsWith('/api/calm')) {
+        if (!isLoopbackIp(peer)) return json(res, 403, { ok: false, error: 'Parent controls only work on the computer running Simple AI Bridge.' });
+        if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'POST') return json(res, 405, { ok: false, error: 'Method not allowed' });
+        let body = {};
+        if (req.method === 'POST') {
+          const raw = await readBody(req, 65536);
+          if (raw.trim()) { try { body = JSON.parse(raw); } catch { return json(res, 400, { ok: false, error: 'Body must be valid JSON' }); } if (!body || typeof body !== 'object' || Array.isArray(body)) return json(res, 400, { ok: false, error: 'Body must be a JSON object' }); }
+        }
+        const headerToken = req.headers['x-parent-token'];
+        const result = await calmApi.handle({ method: req.method === 'HEAD' ? 'GET' : req.method, pathname, body, token: typeof headerToken === 'string' ? headerToken : '' });
+        return json(res, result.status, result.body);
       }
       if (pathname.startsWith('/api/')) {
         const key = req.method + ' ' + pathname.replace(/\/+$/, '');
