@@ -4628,6 +4628,40 @@ describe('Phase 1: calm safety, games, and local AI', () => {
     assert.equal(store.view().bonusMinutes, total + 120);
   });
 
+  test('simple view links each hidden child setting, stays behind the PIN, and keeps Simple mode', async () => {
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    assert.match(js, /const hidden = state\.proMode \? '' : simpleLinks\(\)/);
+    assert.match(js, /const profiles = state\.proMode \? profile\('young'/);
+    assert.match(js, /if \(!state\.proMode && state\.simpleFocus\) return renderSimpleEdit\(\)/);
+    assert.match(js, /data-action="simple-edit"/);
+    assert.match(js, /simpleControl\(focus\.profile, focus\.key\)/);
+    assert.match(js, /state\.simpleFocus = null/);
+    const open = js.slice(js.indexOf("action === 'simple-edit'"), js.indexOf("action === 'simple-back'"));
+    assert.match(open, /if \(!state\.parentUnlocked\)/);
+    assert.ok(!/proMode\s*=/.test(open), 'opening one setting does not change Simple or Pro');
+    assert.match(js, /state\.parentUnlocked \? renderParent\(\)/);
+    for (const id of ['young', 'older', 'guest']) assert.match(js, new RegExp("'" + id + "'"));
+    for (const key of ['filter', 'quietOn', 'start', 'end']) assert.match(js, new RegExp("'" + key + "',"));
+    for (const code of ['en', 'es', 'pt-BR']) {
+      const parent = JSON.parse(fs.readFileSync(path.join(ROOT, 'locales', code + '.json'), 'utf8')).parent;
+      assert.match(parent.clickHere, /\S/);
+      assert.match(parent.simpleBack, /\S/);
+    }
+    assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'locales', 'en.json'), 'utf8')).parent.clickHere, 'Click here to change');
+    const t = await boot({}, { now: () => new Date(2026, 5, 15, 12, 0, 0, 0).getTime() });
+    const setup = await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '1357' });
+    const denied = await t.post('/api/calm/safety', { proMode: false, profiles: { young: { quietOn: true, filter: 40, start: '20:00' } } });
+    assert.equal(denied.status, 401);
+    const saved = await t.post('/api/calm/safety', { proMode: false, profiles: { young: { quietOn: true, filter: 40, start: '20:00' } } }, { 'x-parent-token': setup.body.token });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.body.proMode, false);
+    assert.equal(saved.body.profiles.young.quietOn, true);
+    assert.equal(saved.body.profiles.young.filter, 40);
+    assert.equal(saved.body.profiles.young.start, '20:00');
+    assert.equal(saved.body.profiles.older.quietOn, false);
+    assert.equal(saved.body.profiles.guest.quietOn, false);
+  });
+
   test('quiet hours show the saved time, and Add 15 Minutes asks for the parent PIN', () => {
     const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
     assert.match(js, /bonus-ask/);

@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Windows portable launcher (`start.bat`)**: double-clicking it opens the page when the bridge is ready, uses a `node.exe` beside the launcher when one is there, and tells you to leave the black window open. To stop, click **Stop & Close Completely** or close the window.
 - **Quiet hours**: off until a parent turns them on and sets the times, separately for each child profile, behind the parent PIN. The home page names the start time that was set.
 - **Ask a parent for more time**: the home button says that first. A parent types the PIN, then picks 15 minutes, 30 minutes, 1 hour, or 2 hours. Each choice adds that exact amount. The words stay short. That time lets the bridge be used, including while quiet hours are on.
+- **Simple view**: each hidden child setting has a **Click here to change** link. It stays behind the parent PIN, opens only that one setting, and returns to Simple view after it is saved. Simple mode itself stays on.
 - **Fresh start**: the first launch of this update clears Simple AI Bridge's own saved files in its `data` folder, including an old play timer. It does not delete `config.json`, Minecraft worlds, or other files outside that folder.
 
 ## [0.9.5] - 2026-12-13

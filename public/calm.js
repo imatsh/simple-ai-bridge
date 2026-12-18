@@ -8,7 +8,7 @@ let L = null;
 function defaults() {
   return {
     lang: 'en', step: 1, game: '', ai: '', safety: 'family',
-    pin: '', pinDraft: '', parentPinDraft: '', pinSet: false, parentUnlocked: false, running: false, proMode: false, logEntries: null,
+    pin: '', pinDraft: '', parentPinDraft: '', pinSet: false, parentUnlocked: false, running: false, proMode: false, simpleFocus: null, logEntries: null,
     lowSpec: false, publicGuard: true, streamer: false, updateNote: '', skillNote: '', skillReady: '',
     toggles: { pii: true, buddy: true, block: false }, blockText: '',
     profiles: {
@@ -181,6 +181,21 @@ function quietSwitch(id, on) {
     <span class="switch-side"><span class="switch" aria-hidden="true"><span class="knob"></span></span><span class="switch-word">${esc(on ? L.common.on : L.common.off)}</span></span>
   </button>`;
 }
+function simpleControl(id, key) {
+  const p = state.profiles[id];
+  if (!p) return '';
+  if (key === 'filter') {
+    const filter = Math.max(0, Math.min(100, Number(p.filter) || 0));
+    return `<label class="field"><span class="lbl">${esc(L.parent.filterLabel)}</span>
+      <input type="range" min="0" max="100" value="${filter}" data-profile="${id}" data-key="filter">
+      <span class="scale"><span>${esc(L.parent.filterGentle)}</span><span>${esc(L.parent.filterFirm)}</span></span>
+    </label>`;
+  }
+  if (key === 'quietOn') return quietSwitch(id, p.quietOn === true);
+  if (key === 'start') return `<label class="field"><span class="lbl">${esc(L.parent.quietStart)}</span><input type="time" value="${esc(p.start)}" data-profile="${id}" data-key="start"></label>`;
+  if (key === 'end') return `<label class="field"><span class="lbl">${esc(L.parent.quietEnd)}</span><input type="time" value="${esc(p.end)}" data-profile="${id}" data-key="end"></label>`;
+  return '';
+}
 function profile(id, title) {
   const p = state.profiles[id];
   const filter = Math.max(0, Math.min(100, Number(p.filter) || 0));
@@ -195,9 +210,29 @@ function profile(id, title) {
     <label class="field"><span class="lbl">${esc(L.parent.quietEnd)}</span><input type="time" value="${esc(p.end)}" data-profile="${id}" data-key="end"></label>
   </section>`;
 }
+function simpleLinks() {
+  const keys = [['filter', 'filterLabel'], ['quietOn', 'quietToggle'], ['start', 'quietStart'], ['end', 'quietEnd']];
+  const people = [['young', 'profileYoung'], ['older', 'profileOlder'], ['guest', 'profileGuest']];
+  return people.map(([id, titleKey]) => {
+    const rows = keys.map(([key, labelKey]) => `<p><span>${esc(L.parent[labelKey])}</span> <button type="button" class="link" data-action="simple-edit" data-profile="${id}" data-key="${key}">${esc(L.parent.clickHere)}</button></p>`).join('');
+    return `<section class="box"><h2>${esc(L.parent[titleKey])}</h2>${rows}</section>`;
+  }).join('');
+}
+function renderSimpleEdit() {
+  const focus = state.simpleFocus || {};
+  const titles = { young: L.parent.profileYoung, older: L.parent.profileOlder, guest: L.parent.profileGuest };
+  return `${header()}<main>
+    <h1 id="page-title">${esc(titles[focus.profile] || '')}</h1>
+    <section class="box">${simpleControl(focus.profile, focus.key)}</section>
+    <p><button type="button" class="link" data-action="simple-back">${esc(L.parent.simpleBack)}</button></p>
+    ${notice()}
+  </main>${footer(true)}`;
+}
 function renderParent() {
+  if (!state.proMode && state.simpleFocus) return renderSimpleEdit();
   const summary = state.proMode ? '' : `<p class="note">${esc(L.parent.presetSummary)}</p>`;
   const block = state.toggles.block ? `<label class="field" for="blocklist"><span class="lbl">${esc(L.parent.blockLabel)}</span><textarea id="blocklist">${esc(state.blockText)}</textarea><span class="hint">${esc(L.parent.blockHint2)}</span></label>` : '';
+  const hidden = state.proMode ? '' : simpleLinks();
   const profiles = state.proMode ? profile('young', L.parent.profileYoung) + profile('older', L.parent.profileOlder) + profile('guest', L.parent.profileGuest) : '';
   const resultText = typeof state.testResult === 'string' ? state.testResult : (state.testResult ? L.parent.testResult : '');
   const result = resultText ? `<p class="note" role="status">${esc(resultText)}</p>` : '';
@@ -210,6 +245,7 @@ function renderParent() {
       ${choice('mode', 'pro', L.parent.pro, L.parent.proHint, state.proMode)}
     </fieldset>
     ${summary}
+    ${hidden}
     <section class="box"><h2>${esc(L.parent.testTitle)}</h2><p>${esc(L.parent.testLead)}</p>${btn('primary', 'test-rules', 'check', L.parent.test)}${result}</section>
     <div class="stack">
       ${toggleRow('pii', L.parent.pii, L.parent.piiHint)}
@@ -398,7 +434,7 @@ async function unlock() {
 async function pushSafety() {
   const res = await api('POST', '/api/calm/safety', { safety: state.safety, proMode: state.proMode, toggles: state.toggles, blockText: state.blockText, profiles: state.profiles });
   if (!res.data || res.status >= 400) state.notice = (res.data && res.data.error) || L.common.saveFailed;
-  else { state.notice = ''; applyServer(res.data); }
+  else { state.notice = ''; state.simpleFocus = null; applyServer(res.data); }
   render();
 }
 async function flipToggle(key) {
@@ -467,7 +503,16 @@ app.addEventListener('click', (e) => {
   if (action === 'edit') { state.notice = ''; state.step = 1; return render(); }
   if (action === 'unlock') return unlock();
   if (action === 'lock') { try { sessionStorage.removeItem('sab-parent-token'); } catch { /* already locked */ } state.parentUnlocked = false; state.parentPinDraft = ''; state.step = 'gate'; return render(); }
-  if (action === 'mode') { state.proMode = value === 'pro'; return state.setupDone ? pushSafety() : render(); }
+  if (action === 'mode') { state.simpleFocus = null; state.proMode = value === 'pro'; return state.setupDone ? pushSafety() : render(); }
+  if (action === 'simple-edit') {
+    if (!state.parentUnlocked) { state.step = state.pinSet ? 'gate' : 'parent'; return render(); }
+    const id = el.dataset.profile;
+    const key = el.dataset.key;
+    if (!['young', 'older', 'guest'].includes(id) || !['filter', 'quietOn', 'start', 'end'].includes(key)) return;
+    state.simpleFocus = { profile: id, key };
+    return render();
+  }
+  if (action === 'simple-back') { state.simpleFocus = null; return render(); }
   if (action === 'toggle') return flipToggle(value);
   if (action === 'updates') return (async () => {
     const res = await api('POST', '/api/calm/updates', {});
