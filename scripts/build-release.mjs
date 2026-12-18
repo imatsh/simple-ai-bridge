@@ -59,9 +59,9 @@ export function leakCheck(name, text) {
   return out;
 }
 /** v0.8.3: the ONLY top-level files and folders that may go into the release zip (an explicit allowlist). */
-export const RELEASE_ROOT_FILES = ['.gitattributes', '.gitignore', 'CHANGELOG.md', 'FAQ.md', 'HELP.md', 'LICENSE', 'README.md', 'SECURITY.md', 'SETUP.md', 'Start-SimpleAIBridge.bat', 'Start-SimpleAIBridge.command',
+export const RELEASE_ROOT_FILES = ['.gitattributes', '.gitignore', 'CHANGELOG.md', 'FAQ.md', 'HELP.md', 'LICENSE', 'README.md', 'SECURITY.md', 'SETUP.md', 'Start-SimpleAIBridge.bat', 'Start-SimpleAIBridge.command', 'start.bat',
   'config.example.json', 'llms.txt', 'mcp-stdio.mjs', 'package.json', 'server.mjs', 'setup.mjs', 'start-simple-ai-bridge.sh', 'test.mjs', 'wait-for-bridge.mjs'];
-export const RELEASE_DIRS = ['companion', 'docs', 'locales', 'packs', 'public', 'relay', 'scripts', 'src'];
+export const RELEASE_DIRS = ['companion', 'docs', 'locales', 'packs', 'public', 'relay', 'roblox', 'scripts', 'src'];
 /** v0.8.4 (M3/N16): exact file-level allowlist so nested stray files inside src/ or public/ can NEVER ship. */
 export const RELEASE_FILES = new Set([
   ...RELEASE_ROOT_FILES,
@@ -75,7 +75,8 @@ export const RELEASE_FILES = new Set([
   'relay/cloudflare-worker.mjs', 'relay/wrangler.toml',
   'scripts/build-release.mjs',
   'companion/README.md', 'companion/package.json', 'companion/squad.cjs', 'docs/AI-PARKOUR-SKILL.md', 'docs/media/01-first-run-safe-mode.png', 'docs/media/02-peace-of-mind-safety.png', 'docs/media/03-verify-files-warning-check.png', 'docs/media/04-spend-cap-and-undo.png', 'docs/media/05-local-ai-lessons.png', 'docs/media/safety-and-warnings.gif', 'docs/media/in-game-chaos-stage.png', 'docs/media/in-game-floor-is-lava-squad.png', 'docs/media/in-game-family-flat-plots.png',
-  'src/addon-packs.mjs', 'src/capture-the-wool.mjs', 'src/referees.mjs', 'src/local-learning.mjs', 'src/ai-client.mjs', 'src/arenas.mjs', 'src/blocks.mjs', 'src/blueprints.mjs', 'src/npcs.mjs', 'src/signs.mjs', 'src/support-info.mjs', 'src/budget.mjs', 'src/cameraman.mjs', 'src/collab-smp.mjs',
+  'roblox/SimpleAIBridge.luau', 'roblox/starter.rbxlx',
+  'src/addon-packs.mjs', 'src/calm-api.mjs', 'src/calm-safety.mjs', 'src/calm-store.mjs', 'src/capture-the-wool.mjs', 'src/locales-pack.mjs', 'src/local-ai.mjs', 'src/minecraft-lan.mjs', 'src/referees.mjs', 'src/roblox-cloud.mjs', 'src/local-learning.mjs', 'src/ai-client.mjs', 'src/arenas.mjs', 'src/blocks.mjs', 'src/blueprints.mjs', 'src/npcs.mjs', 'src/signs.mjs', 'src/support-info.mjs', 'src/budget.mjs', 'src/cameraman.mjs', 'src/collab-smp.mjs',
   'src/compat.mjs', 'src/config-file.mjs', 'src/config.mjs', 'src/discord.mjs', 'src/features.mjs', 'src/judge.mjs',
   'src/lan-remote.mjs', 'src/lanes.mjs', 'src/license.mjs', 'src/net-guard.mjs', 'src/obs.mjs', 'src/peace-of-mind.mjs',
   'src/presets.mjs', 'src/pro-modes.mjs', 'src/rcon.mjs', 'src/sabotage.mjs', 'src/server-doctor.mjs', 'src/spend-sim.mjs',

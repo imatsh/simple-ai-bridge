@@ -311,7 +311,7 @@ Anything that talks MCP over HTTP POST (protocol 2025-06-18, 2025-03-26, 2024-11
 node setup.mjs          # friendly wizard: PC or rented server, RCON, cap, Safe $0 / Ollama, Discord; writes config.json
 node setup.mjs --check  # health check only
 node server.mjs         # or double-click a launcher
-npm test                # 355 automated tests (no network, no real AI)
+npm test                # 362 automated tests (no network, no real AI)
 node scripts/build-release.mjs   # optional: a clean release zip + SHA256SUMS.txt in dist-release/
 ```
 More in **SETUP.md** (real server, AI keys, OBS, relay), **FAQ.md** and **HELP.md**.
@@ -327,7 +327,7 @@ More in **SETUP.md** (real server, AI keys, OBS, relay), **FAQ.md** and **HELP.m
 
 ## What's Live vs Coming Soon
 
-- **Live in the code now (355/355 automated tests passing):** everything described above, including Safe $0 Mode, the status pill, the demo banner, `$0` Local Learning, the viral moment, the chaos poll, the spend simulator, the launchers, and the setup wizard. Live-playtested on Paper 1.21.6 and free local Ollama.
+- **Live in the code now (362/362 automated tests passing):** everything described above, including Safe $0 Mode, the status pill, the demo banner, `$0` Local Learning, the viral moment, the chaos poll, the spend simulator, the launchers, and the setup wizard. Live-playtested on Paper 1.21.6 and free local Ollama.
 - **Coming Soon:**
   - One-click desktop installers (`.exe` / `.dmg`); today it runs from the launchers or `node server.mjs`.
   - A public hosted relay URL for Cross-Stream Sabotage (the Worker code and `wrangler.toml` are ready to self-host).

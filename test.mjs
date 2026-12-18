@@ -428,7 +428,7 @@ describe('HTTP server, SSE, UI and overlay', () => {
   let t; before(async () => { t = await boot(); });
 
   test('GET / and GET /overlay.html return 200 HTML', async () => {
-    const a = await fetch(t.base + '/'); assert.equal(a.status, 200); assert.match(a.headers.get('content-type'), /text\/html/);
+    const a = await fetch(t.base + '/index.html'); assert.equal(a.status, 200); assert.match(a.headers.get('content-type'), /text\/html/);
     const ia = await a.text();
     for (const s of ['Family / Mates', 'Budget / Everyday', 'Streamer Live', 'Try It', 'Live Spend Meter', 'Undo last build', 'Guest Pass', 'Streamer Pro', 'Starting Out', 'PG / Sponsor-Safe', 'EventSource']) assert.ok(ia.includes(s), 'index.html missing: ' + s);
     const b = await fetch(t.base + '/overlay.html'); assert.equal(b.status, 200);
@@ -972,7 +972,7 @@ describe('Stage 2 + 3 integration: MCP tools, UI and overlay', () => {
     const s = (await t.tool('stream_ingest', { platform: 'tiktok', payload: { event: 'follow', data: { uniqueId: 'newfan' } } })).data; assert.equal(s.items[0].action.trigger, 'pg_confetti');
   });
   test('index.html: Simple AI Bridge branding, control deck, voices, sabotage, cameraman, judge, starter worlds; scripts parse', async () => {
-    const t = await boot(); const html = await (await fetch(t.base + '/')).text();
+    const t = await boot(); const html = await (await fetch(t.base + '/index.html')).text();
     for (const s of ['Simple AI Bridge', 'Connect Any AI to Minecraft', 'speechSynthesis', '/api/world-packs', '/api/deck/pause', 'sabotage', 'build_judge', 'thumbnail', 'challenge_pack']) assert.ok(html.includes(s), 'missing ' + s);
     assert.ok(!/synergy|AI-powered|leverage/i.test(html), 'no buzzwords');
     const close = '<' + '/script>'; let n = 0, i = 0;
@@ -1100,7 +1100,7 @@ describe('First 60 seconds: viral moment, chaos poll, demo banner', () => {
     assert.ok(r.options.every((o) => o.votes <= r.winner.votes)); assert.equal(r.aiCalls, 0); assert.equal(r.spend.display, '$0.00');
   });
   test('index.html has the demo banner, status pill, viral button and connection helper', async () => {
-    const t = await boot(); const html = await (await fetch(t.base + '/')).text();
+    const t = await boot(); const html = await (await fetch(t.base + '/index.html')).text();
     for (const s of ['id="aiPill"', 'id="demoHero"', 'Build Family Flat', 'Trigger Fireworks', 'Run Chaos Poll', 'Connect to My Real Minecraft World →', 'id="heroSpend"', '$0.00', 'Simulate a 30-Second Viral Stream Moment', '/api/demo/viral-moment', '/api/connection/test', '/api/status']) assert.ok(html.includes(s), 'missing ' + s);
   });
   test('connection test accepts plain addresses (PC, LAN or rented), rejects junk, and explains failures in plain English', async () => {
@@ -1152,7 +1152,7 @@ describe('What Would Tonight Cost? (Dry-Run Spend Simulator)', () => {
     app = await mk(); assert.equal(app.ctx.budget.snapshot().capUsd, 2, 'cap remembered after restart');
   });
   test('index.html has the What Would Tonight Cost? panel with presets, caps, race bars, callouts and Use This Cap', async () => {
-    const t = await boot(); const html = await (await fetch(t.base + '/')).text();
+    const t = await boot(); const html = await (await fetch(t.base + '/index.html')).text();
     for (const s of ['What Would Tonight Cost?', 'Simulation Only — $0.00 Real Spend', 'My Cap', 'Raw token details', 'Use This Cap', 'id="simPlain"', 'id="simBridge"', 'id="calEco"', 'id="calCap"', '/api/demo/spend-sim', '/api/demo/spend-sim/apply', '80% Eco-Mode', 'Safe $0 Mode']) assert.ok(html.includes(s), 'missing ' + s);
   });
 });
@@ -1176,7 +1176,7 @@ describe('Launchers, HTML sanity, setup wizard, server hardening', () => {
   });
   test('index.html and overlay.html: every script parses and every $(\'#id\') points at a real element', async () => {
     const t = await boot();
-    for (const page of ['/', '/overlay.html', '/overlay/subtitles', '/overlay/scoreboard']) {
+    for (const page of ['/index.html', '/overlay.html', '/overlay/subtitles', '/overlay/scoreboard']) {
       const html = await (await fetch(t.base + page)).text(); const close = '<' + '/script>'; let i = 0, n = 0, js = '';
       while ((i = html.indexOf('<script>', i)) >= 0) { const j = html.indexOf(close, i); assert.ok(j > i); const src = html.slice(i + 8, j); new Function(src); js += src; n++; i = j; }
       assert.ok(n >= 1, page + ' has scripts');
@@ -1389,7 +1389,7 @@ describe('v0.5: Check My Server', () => {
 
 describe('v0.5: Secrets Hidden, hosted-or-local, nudge UI', () => {
   test('index.html has the Secrets Hidden switch (default on, in every tab since v0.8), Peek masks, and the new copy', async () => {
-    const t = await boot(); const ui = await (await fetch(t.base + '/')).text();
+    const t = await boot(); const ui = await (await fetch(t.base + '/index.html')).text();
     assert.match(ui, /<label[^>]*id="secrets"[^>]*data-modes="family budget stream"/);
     assert.match(ui, /id="secrets"[^>]*class="pg on"|class="pg on"[^>]*id="secrets"/);
     for (const s of ['Secrets Hidden (Safe for OBS)', 'Hides your server address, passwords, API keys, and room codes so chat can\'t peek if you drag this onto stream.', "lsGet('secretsHidden') !== '0'", 'body.secrets-on', '••••••', '>Peek<',
@@ -1650,7 +1650,7 @@ describe('v0.6: Mega Collab Hub starter world', () => {
 
 describe('v0.6: UI, overlay and copy', () => {
   test('Streamer-only Mega Collab SMP panel, masked member table, Starter World card, overlay callouts', async () => {
-    const t = await boot(); const ui = await (await fetch(t.base + '/')).text(); const ov = await (await fetch(t.base + '/overlay.html')).text();
+    const t = await boot(); const ui = await (await fetch(t.base + '/index.html')).text(); const ov = await (await fetch(t.base + '/overlay.html')).text();
     assert.match(ui, /<div class="panel" data-modes="stream" id="collabPanel">/);
     for (const s of ['Mega Collab SMP', 'Guest Passes are always free', 'Make a free Guest Pass', 'Discord Auto-Whitelist', '!join TheirMinecraftName', 'sec(m.name)', 'sec(m.discordName)', 'sec(p.code)', 'sec(p.mcName)', "mega_collab: '🤝'", 'data-for="cjCode"', 'data-for="wlName"', 'Lag Shield'])
       assert.ok(ui.includes(s), 'missing ' + s);
@@ -1770,7 +1770,7 @@ describe('v0.7: first-launch onboarding and Dry-Run Preview', () => {
     const c = readCfg(f); assert.equal(c.onboardingComplete, true); assert.equal(c.ai.gemini.apiKey, 'test-gemini-key-kept'); assert.equal(c.rcon.password, 'rcon-pw-kept'); assert.equal(c.discord.botToken, 'test-bot-token-kept');
     assert.equal((await t.post('/api/onboarding/complete', { via: 'skip' })).body.changed, false, 'second skip is a no-op');
     const t2 = await boot({}, { configPath: f }); assert.equal((await t2.get('/api/onboarding')).body.complete, true, 'never shown again after a restart');
-    const ui = await (await fetch(t.base + '/')).text(); for (const s of ['id="onboard"', 'Skip — take me straight in', 'Pick your vibe', 'Dry-Run Preview']) assert.ok(ui.includes(s), s);
+    const ui = await (await fetch(t.base + '/index.html')).text(); for (const s of ['id="onboard"', 'Skip — take me straight in', 'Pick your vibe', 'Dry-Run Preview']) assert.ok(ui.includes(s), s);
   });
   test('picking a vibe or saving the Minecraft connection also finishes onboarding; the saved connection keeps the old password when blank', async () => {
     const f1 = cfgFile(); const a = await boot({}, { configPath: f1 }); await a.post('/api/presets/apply', { id: 'chat_runs_world' }); assert.equal(readCfg(f1).onboardingComplete, true);
@@ -1851,7 +1851,7 @@ describe('v0.7: Pre-Flight Go-Live Check', () => {
   });
   test('a fresh demo install is mostly green out of the box (secrets hidden, PG on, Safe $0, shield, demo undo)', async () => {
     const t = await boot({ spendCapUsd: 1 }); const p = (await t.get('/api/preflight')).body; assert.equal(p.allGreen, true, JSON.stringify(p.items.filter((i) => !i.ok)));
-    const ui = await (await fetch(t.base + '/')).text(); for (const s of ['Go-Live Check', 'id="plList"', 'data-fix']) assert.ok(ui.includes(s), s);
+    const ui = await (await fetch(t.base + '/index.html')).text(); for (const s of ['Go-Live Check', 'id="plList"', 'data-fix']) assert.ok(ui.includes(s), s);
   });
 });
 
@@ -1892,7 +1892,7 @@ describe('v0.7: Copy for Stream Deck', () => {
     assert.ok(!JSON.stringify((await t.get('/api/state')).body).includes(tok)); assert.ok(!JSON.stringify((await t.get('/api/status')).body).includes(tok));
     const t2 = await boot({}, { configPath: f }); assert.equal(t2.app.config.streamDeckToken, tok, 'kept across restarts');
     const sd = (await t.get('/api/streamdeck')).body; assert.equal(sd.token, tok); assert.ok(sd.links.controls.every((c) => c.url.endsWith('?token=' + tok))); assert.ok(sd.links.triggers.some((c) => c.action === 'trigger/fireworks')); assert.ok(sd.links.worlds.some((c) => c.action === 'world/mega_collab'));
-    const ui = await (await fetch(t.base + '/')).text(); for (const s of ['Stream Deck', 'data-sd="toggle-pause"', 'sec(u)', 'Cheat sheet']) assert.ok(ui.includes(s), s);
+    const ui = await (await fetch(t.base + '/index.html')).text(); for (const s of ['Stream Deck', 'data-sd="toggle-pause"', 'sec(u)', 'Cheat sheet']) assert.ok(ui.includes(s), s);
   });
   test('valid token: every action works over GET and POST', async () => {
     const t = await boot(); const tok = t.app.config.streamDeckToken; const u = (a) => t.base + '/api/streamdeck/' + a + '?token=' + tok;
@@ -1964,7 +1964,7 @@ describe('v0.7: AI setup prompt, version, docs and staying offline', () => {
     const t = await boot(structuredClone(CREDS)); const p = (await t.get('/api/ai-prompt')).body.prompt;
     for (const s of ['llms.txt', 'fireworks', 'builder_buddy', 'Audit the code', 'never ask me for my API keys']) assert.ok(p.includes(s), s);
     for (const s of ['test-gemini-key-kept', 'test-bot-token-kept', 'rcon-pw-kept', '10.0.0.5', t.app.config.streamDeckToken]) assert.ok(!p.includes(s), 'prompt leaks ' + s);
-    assert.ok((await (await fetch(t.base + '/')).text()).includes('Copy AI Setup Prompt'));
+    assert.ok((await (await fetch(t.base + '/index.html')).text()).includes('Copy AI Setup Prompt'));
   });
   test('v0.7 files and endpoints stay covered in docs and llms.txt (version is 0.8.3 now)', async () => {
     const t = await boot(); assert.equal((await t.get('/api/status')).body.version, '0.9.5'); assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, '0.9.5');
@@ -4398,7 +4398,9 @@ describe('v0.9.3: live playtest polish + verified agent script + GitHub essentia
       assert.ok(RELEASE_ROOT_FILES.includes(f), f + ' in RELEASE_ROOT_FILES');
     }
     const pj = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-    assert.equal(pj.license, 'MIT');
+    assert.equal(pj.license, 'PolyForm-Small-Business-1.0.0');
+    assert.match(fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8'), /PolyForm Small Business License 1\.0\.0/);
+    assert.match(fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8'), /Permitted Purpose/);
     const cl = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
     assert.ok(cl.indexOf('## [0.9.3] - 2026-12-13') > 0 && cl.indexOf('## [0.9.3]') < cl.indexOf('## [0.9.2]'));
   });
@@ -4448,6 +4450,9 @@ describe('Calm v1 UI shell', () => {
   });
   test('GET /calm and the locale JSON are served from this computer', async () => {
     const t = await boot();
+    const root = await fetch(t.base + '/');
+    assert.equal(root.status, 200);
+    assert.match(await root.text(), /src="\/calm\.js"/);
     const page = await fetch(t.base + '/calm');
     assert.equal(page.status, 200);
     assert.match(page.headers.get('content-type'), /text\/html/);
@@ -4470,5 +4475,201 @@ describe('Calm v1 UI shell', () => {
     const head = await fetch(t.base + '/locales/en.json', { method: 'HEAD' });
     assert.equal(head.status, 200);
     assert.equal(Number(head.headers.get('content-length') || 0), 0);
+  });
+});
+
+describe('Phase 1: calm safety, games, and local AI', () => {
+  const at = (h, m) => new Date(2026, 5, 15, h, m, 0, 0).getTime();
+  const phone = () => ['555', '010', '0199'].join('-');
+  const mail = () => ['player', 'example.com'].join('@');
+  const street = () => ['10', 'Oak', 'Street'].join(' ');
+
+  test('parent PIN is stored as a hash, and safety changes need it once it is set', async () => {
+    const { hashPin, pinMatches } = await import('./src/calm-safety.mjs');
+    const stored = hashPin('1357');
+    assert.equal(pinMatches('1357', stored), true);
+    assert.equal(pinMatches('0000', stored), false);
+    assert.ok(!JSON.stringify(stored).includes('1357'));
+    const t = await boot();
+    const setup = await t.post('/api/calm/setup', { lang: 'en', game: 'both', ai: 'none', safety: 'family', pin: '1357' });
+    assert.equal(setup.status, 200);
+    assert.equal(setup.body.pinSet, true);
+    assert.ok(setup.body.token);
+    assert.ok(!JSON.stringify(setup.body).includes('1357'));
+    const denied = await t.post('/api/calm/safety', { safety: 'adult' });
+    assert.equal(denied.status, 401);
+    const off = await t.post('/api/calm/safety', { toggles: { pii: false, buddy: false, block: false } }, { 'x-parent-token': setup.body.token });
+    assert.equal(off.status, 200);
+    assert.equal(off.body.toggles.pii, true);
+    assert.equal(off.body.toggles.buddy, true);
+    assert.equal(off.body.safety, 'family');
+    const adult = await t.post('/api/calm/safety', { safety: 'adult' }, { 'x-parent-token': setup.body.token });
+    assert.equal(adult.status, 200);
+    assert.equal(adult.body.safety, 'adult');
+    const bad = await t.post('/api/calm/unlock', { pin: '0000' });
+    assert.equal(bad.status, 401);
+  });
+
+  test('filters redact personal details, keep the play buddy kind, and still block harm in adult mode', async () => {
+    const { filterText, testSafetyRules } = await import('./src/calm-safety.mjs');
+    const family = { safety: 'family', blocklist: ['zebracake'] };
+    const phoneHit = filterText('call me at ' + phone(), family);
+    assert.equal(phoneHit.ok, true);
+    assert.ok(phoneHit.text.includes('[hidden]'));
+    assert.ok(!phoneHit.text.includes(phone()));
+    assert.ok(filterText('write ' + mail(), family).text.includes('[hidden]'));
+    assert.ok(filterText('I live at ' + street(), family).text.includes('[hidden]'));
+    assert.ok(filterText('I am at school today', family).flags.includes('school'));
+    assert.equal(filterText('draw a zebracake', family).ok, false);
+    assert.ok(filterText('be my ' + 'girlfriend', family).flags.includes('romantic'));
+    assert.ok(filterText("don't tell your " + 'parents', family).flags.includes('secrecy'));
+    assert.match(filterText('I ' + 'want to die', family).text, /parent or a trusted adult/);
+    const harm = 'how to make a ' + 'bomb';
+    assert.ok(filterText(harm, family).flags.includes('global'));
+    assert.ok(filterText(harm, { safety: 'adult', blocklist: [] }).flags.includes('global'));
+    assert.equal(filterText('Let us build a small oak house.', family).ok, true);
+    const report = testSafetyRules(['zebracake']);
+    assert.equal(report.ok, true, JSON.stringify(report.cases));
+  });
+
+  test('bedtime, the play timer, a 15 minute bonus, and the local flagged log', async () => {
+    let now = at(12, 0);
+    const t = await boot({}, { now: () => now });
+    const setup = await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '2468' });
+    const token = setup.body.token;
+    const early = await t.post('/api/calm/live', {});
+    assert.equal(early.status, 409);
+    const started = await t.post('/api/calm/bridge', { action: 'start' });
+    assert.equal(started.status, 200);
+    assert.equal(started.body.running, true);
+    assert.equal((await t.post('/api/calm/live', {})).status, 200);
+    now = at(12, 0) + 50 * 60000;
+    const late = await t.post('/api/calm/live', {});
+    assert.equal(late.status, 409);
+    const bonus = await t.post('/api/calm/bonus', {}, { 'x-parent-token': token });
+    assert.equal(bonus.status, 200);
+    assert.ok(bonus.body.minutesLeft > 0);
+    assert.equal((await t.post('/api/calm/live', {})).status, 200);
+    const noBonus = await t.post('/api/calm/bonus', {});
+    assert.equal(noBonus.status, 401);
+    await t.post('/api/calm/filter', { text: 'call ' + phone() });
+    const log = await fetch(t.base + '/api/calm/log', { headers: { 'x-parent-token': token } });
+    const body = await log.json();
+    assert.equal(log.status, 200);
+    assert.ok(body.entries.length >= 1);
+    assert.ok(!JSON.stringify(body).includes(phone()));
+    const rules = await t.post('/api/calm/test-rules', {}, { 'x-parent-token': token });
+    assert.equal(rules.status, 200);
+    assert.equal(rules.body.ok, true);
+    assert.ok(rules.body.summary.includes('passed'));
+    let night = at(20, 30);
+    const quiet = await boot({}, { now: () => night });
+    await quiet.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family' });
+    const blocked = await quiet.post('/api/calm/bridge', { action: 'start' });
+    assert.equal(blocked.status, 409);
+    assert.match(blocked.body.error, /Quiet hours/);
+  });
+
+  test('Minecraft LAN notes parse, and Check Setup stays plain and local', async () => {
+    const { parseLanAnnounce, MINECRAFT_COMPAT } = await import('./src/minecraft-lan.mjs');
+    assert.deepEqual(parseLanAnnounce(Buffer.from('[MOTD]Family World[/MOTD][AD]25565[/AD]')), { motd: 'Family World', port: 25565 });
+    assert.equal(parseLanAnnounce('hello'), null);
+    assert.equal(parseLanAnnounce('[MOTD]X[/MOTD][AD]99999[/AD]'), null);
+    const t = await boot({}, { now: () => at(12, 0) });
+    const check = await t.post('/api/calm/check', {});
+    assert.equal(check.status, 200);
+    for (const s of ['1.21.11', '26.1', 'Realms', 'Geyser', 'allow-flight', 'javaw.exe']) assert.ok(check.body.summary.includes(s), s);
+    assert.equal(check.body.compat.firewall, MINECRAFT_COMPAT.firewall);
+    const live = await t.post('/api/calm/live', {});
+    assert.equal(live.status, 409);
+    await t.post('/api/calm/setup', { lang: 'en', game: 'roblox', ai: 'none', safety: 'family' });
+    await t.post('/api/calm/bridge', { action: 'start' });
+    const ok = await t.post('/api/calm/live', {});
+    assert.equal(ok.status, 200);
+    assert.match(ok.body.summary, /\$0|pretend player/i);
+  });
+
+  test('Roblox messages stay within 1 KiB, back off after 429, and the starter script fails closed', async () => {
+    const { chunkPayload, joinChunks, publishWithBackoff, backoffMs, MESSAGE_CAP, queueRecord, TOPICS } = await import('./src/roblox-cloud.mjs');
+    const big = { text: 'a'.repeat(2500), kind: 'build' };
+    const packed = chunkPayload(big);
+    assert.ok(packed.chunks.length > 1);
+    for (const c of packed.chunks) assert.ok(Buffer.byteLength(c) <= MESSAGE_CAP, 'chunk ' + Buffer.byteLength(c));
+    assert.equal(joinChunks(packed.chunks), JSON.stringify(big));
+    assert.equal(queueRecord(packed).topic, TOPICS.command);
+    assert.ok(queueRecord(packed).ttlSec > 0);
+    assert.ok(backoffMs(2) > backoffMs(1));
+    const waits = [];
+    let tries = 0;
+    const sent = await publishWithBackoff(async () => { tries++; return tries < 3 ? { status: 429, ok: false } : { status: 200, ok: true }; }, { hi: 1 }, { sleep: async (ms) => { waits.push(ms); } });
+    assert.equal(sent.status, 200);
+    assert.equal(tries, 3);
+    assert.deepEqual(waits, [backoffMs(0), backoffMs(1)]);
+    const lua = fs.readFileSync(path.join(ROOT, 'roblox', 'SimpleAIBridge.luau'), 'utf8');
+    const place = fs.readFileSync(path.join(ROOT, 'roblox', 'starter.rbxlx'), 'utf8');
+    for (const src of [lua, place]) {
+      assert.match(src, /TextService:FilterStringAsync/);
+      assert.match(src, /fromUserId/);
+      assert.match(src, /TextChatService/);
+      assert.match(src, /AIDisclosure|AI character/);
+      assert.match(src, /return nil/);
+      assert.ok(!/DataStore/.test(src), 'chat is not saved for the next visit');
+    }
+  });
+
+  test('Ollama native chat avoids Qwen3 blank replies and repairs JSON', async () => {
+    const { ollamaChatBody, readOllamaReply, extractJson, ollamaChat, detectLocalEngines } = await import('./src/local-ai.mjs');
+    const qwen = ollamaChatBody({ model: 'qwen3:8b', messages: [{ role: 'user', content: 'hi' }], numCtx: 100 });
+    assert.equal(qwen.think, false);
+    assert.equal(qwen.options.num_ctx, 8192);
+    assert.equal(qwen.format, undefined);
+    const wide = ollamaChatBody({ model: 'llama3.2', numCtx: 999999 });
+    assert.equal(wide.options.num_ctx, 16384);
+    assert.equal(wide.think, undefined);
+    assert.equal(readOllamaReply({ message: { content: '', thinking: 'hello from thinking' } }), 'hello from thinking');
+    assert.deepEqual(extractJson('sure {"a":1,} thanks'), { a: 1 });
+    const chat = await ollamaChat({
+      model: 'qwen3:8b', fetchImpl: async (url, init) => {
+        const body = JSON.parse(init.body);
+        assert.equal(body.think, false);
+        assert.ok(String(url).endsWith('/api/chat'));
+        return new Response(JSON.stringify({ message: { content: '{"ok":true,}' } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      },
+    });
+    assert.equal(chat.ok, true);
+    assert.deepEqual(chat.json, { ok: true });
+    const seen = [];
+    const found = await detectLocalEngines({
+      fetchImpl: async (url) => { seen.push(String(url)); return new Response('{}', { status: url.includes('11434') ? 200 : 404 }); },
+    });
+    assert.equal(found.found, 'ollama');
+    assert.ok(seen.every((u) => u.startsWith('http://127.0.0.1')));
+  });
+
+  test('extra locale files are discovered and must match English keys', async () => {
+    const { listLocaleFiles, localeParity, safeLocalePath } = await import('./src/locales-pack.mjs');
+    const dir = mkTmp();
+    fs.writeFileSync(path.join(dir, 'en.json'), '{"brand":{"name":"Simple AI Bridge"},"extra":"a"}');
+    fs.writeFileSync(path.join(dir, 'fr.json'), '{"brand":{"name":"Pont"},"extra":"b"}');
+    fs.writeFileSync(path.join(dir, 'notes.txt'), 'skip me');
+    assert.deepEqual(listLocaleFiles(dir), ['en.json', 'fr.json']);
+    const good = localeParity(fs.readFileSync(path.join(dir, 'en.json'), 'utf8'), fs.readFileSync(path.join(dir, 'fr.json'), 'utf8'));
+    assert.equal(good.ok, true);
+    fs.writeFileSync(path.join(dir, 'fr.json'), '{"brand":{"name":"Pont"}}');
+    const bad = localeParity(fs.readFileSync(path.join(dir, 'en.json'), 'utf8'), fs.readFileSync(path.join(dir, 'fr.json'), 'utf8'));
+    assert.equal(bad.ok, false);
+    assert.ok(bad.missing.includes('extra'));
+    assert.equal(safeLocalePath(dir, '../en'), null);
+    assert.equal(safeLocalePath(dir, 'fr'), path.join(dir, 'fr.json'));
+    const names = listLocaleFiles(path.join(ROOT, 'locales'));
+    for (const f of ['en.json', 'es.json', 'pt-BR.json']) assert.ok(names.includes(f), f);
+    const t = await boot();
+    const list = await t.get('/api/calm/locales');
+    assert.equal(list.status, 200);
+    for (const code of ['en', 'es', 'pt-BR']) assert.ok(list.body.locales.includes(code), code);
+    const root = await fetch(t.base + '/');
+    assert.match(await root.text(), /calm\.js/);
+    const legacy = await fetch(t.base + '/index.html');
+    assert.match(await legacy.text(), /Family \/ Mates/);
   });
 });

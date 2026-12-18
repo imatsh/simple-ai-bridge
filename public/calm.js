@@ -8,7 +8,7 @@ let L = null;
 function defaults() {
   return {
     lang: 'en', step: 1, game: '', ai: '', safety: 'family',
-    pin: '', pinDraft: '', parentPinDraft: '', parentUnlocked: false, running: false, proMode: false,
+    pin: '', pinDraft: '', parentPinDraft: '', pinSet: false, parentUnlocked: false, running: false, proMode: false, logEntries: null,
     toggles: { pii: true, buddy: true, block: false }, blockText: '',
     profiles: {
       young: { filter: 80, start: '19:00', end: '07:00' },
@@ -157,7 +157,7 @@ function renderHome() {
   </main>${footer(true)}`;
 }
 function renderGate() {
-  const hasPin = /^\d{4}$/.test(state.pin);
+  const hasPin = !!state.pinSet;
   const primary = hasPin ? btn('primary', 'unlock', 'parent', L.parent.unlock) : btn('primary', 'home', 'back', L.parent.back);
   const back = hasPin ? btn('quiet', 'home', 'back', L.parent.back) : '<span></span>';
   const field = hasPin ? `<label class="field" for="parent-pin"><span class="lbl">${esc(L.parent.pinLabel)}</span><input id="parent-pin" type="text" inputmode="numeric" autocomplete="off" maxlength="4" value="${esc(state.parentPinDraft)}"></label>` : '';
@@ -184,7 +184,8 @@ function renderParent() {
   const summary = state.proMode ? '' : `<p class="note">${esc(L.parent.presetSummary)}</p>`;
   const block = state.toggles.block ? `<label class="field" for="blocklist"><span class="lbl">${esc(L.parent.blockLabel)}</span><textarea id="blocklist">${esc(state.blockText)}</textarea><span class="hint">${esc(L.parent.blockHint2)}</span></label>` : '';
   const profiles = state.proMode ? profile('young', L.parent.profileYoung) + profile('older', L.parent.profileOlder) + profile('guest', L.parent.profileGuest) : '';
-  const result = state.testResult ? `<p class="note" role="status">${esc(L.parent.testResult)}</p>` : '';
+  const resultText = typeof state.testResult === 'string' ? state.testResult : (state.testResult ? L.parent.testResult : '');
+  const result = resultText ? `<p class="note" role="status">${esc(resultText)}</p>` : '';
   return `${header()}<main>
     <h1 id="page-title">${esc(L.parent.title)}</h1>
     <p class="lead">${esc(L.parent.lead)}</p>
@@ -206,9 +207,9 @@ function renderParent() {
       <h2>${esc(L.parent.logTitle)}</h2>
       <p class="flagged">${esc(L.parent.logFlagged)}</p>
       <p class="hint">${esc(L.parent.logNote)}</p>
-      <ul class="log"><li>${esc(L.parent.log1)}</li><li>${esc(L.parent.log2)}</li><li>${esc(L.parent.log3)}</li></ul>
+      <ul class="log">${(state.logEntries && state.logEntries.length ? state.logEntries : [L.parent.log1, L.parent.log2, L.parent.log3]).map((line) => '<li>' + esc(line) + '</li>').join('')}</ul>
     </section>
-    <p class="link-row"><button type="button" class="link" data-action="home">${esc(L.parent.back)}</button><button type="button" class="link" data-action="lock">${esc(L.parent.lock)}</button></p>
+    <p class="link-row"><button type="button" class="link" data-action="home">${esc(L.parent.back)}</button><button type="button" class="link" data-action="lock">${esc(L.parent.lock)}</button><a class="link" href="/index.html">${esc(L.parent.advanced)}</a></p>
     ${notice()}
   </main>${footer(true)}`;
 }
@@ -229,7 +230,41 @@ function render() {
   app.innerHTML = html;
   app.dataset.ready = '1';
   app.dataset.screen = screenId();
-  try { sessionStorage.setItem('sab-calm-v1', JSON.stringify(state)); } catch { /* keep going */ }
+  try {
+    const copy = { ...state, pin: '', pinDraft: '', parentPinDraft: '' };
+    sessionStorage.setItem('sab-calm-v1', JSON.stringify(copy));
+  } catch { /* keep going */ }
+}
+async function api(method, path, body) {
+  const headers = { 'content-type': 'application/json' };
+  let token = '';
+  try { token = sessionStorage.getItem('sab-parent-token') || ''; } catch { token = ''; }
+  if (token) headers['x-parent-token'] = token;
+  const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
+}
+function applyServer(data) {
+  if (!data || data.ok === false) return;
+  if (data.lang) state.lang = data.lang;
+  if (typeof data.game === 'string') state.game = data.game;
+  if (typeof data.ai === 'string') state.ai = data.ai;
+  if (data.safety) state.safety = data.safety;
+  state.pinSet = !!data.pinSet;
+  state.setupDone = !!data.setupDone;
+  state.running = !!data.running;
+  if (typeof data.minutesLeft === 'number') state.minutes = data.minutesLeft;
+  if (typeof data.proMode === 'boolean') state.proMode = data.proMode;
+  if (data.toggles) state.toggles = { ...state.toggles, ...data.toggles };
+  if (typeof data.blockText === 'string') state.blockText = data.blockText;
+  if (data.profiles) {
+    for (const id of ['young', 'older', 'guest']) if (data.profiles[id]) state.profiles[id] = { ...state.profiles[id], ...data.profiles[id] };
+  }
+}
+function rememberToken(token) {
+  if (!token) return;
+  try { sessionStorage.setItem('sab-parent-token', token); } catch { /* the unlock still stands for this render */ }
+  state.parentUnlocked = true;
 }
 
 async function loadLocale(code) {
@@ -262,21 +297,28 @@ function goNext() {
   }
 }
 function pickSafety(value) {
-  if (value === 'adult' && !/^\d{4}$/.test(state.pinDraft)) {
+  if (value === 'adult' && !state.pinSet && !/^\d{4}$/.test(state.pinDraft)) {
     state.safety = 'family'; state.notice = L.step3.adultNeedPin; return render();
   }
   state.safety = value; state.notice = ''; render();
 }
-function finish() {
+async function finish() {
   const pin = state.pinDraft;
   if (pin && !/^\d{4}$/.test(pin)) { state.notice = L.step3.pinBad; return render(); }
-  if (state.safety === 'adult' && !/^\d{4}$/.test(pin)) { state.safety = 'family'; state.notice = L.step3.adultNeedPin; return render(); }
-  state.pin = pin; state.setupDone = true; state.notice = ''; state.step = 'home'; render();
+  if (state.safety === 'adult' && !state.pinSet && !/^\d{4}$/.test(pin)) { state.safety = 'family'; state.notice = L.step3.adultNeedPin; return render(); }
+  const res = await api('POST', '/api/calm/setup', { lang: state.lang, game: state.game, ai: state.ai, safety: state.safety, pin });
+  if (!res.data || res.status >= 400) { state.notice = (res.data && res.data.error) || L.common.saveFailed; return render(); }
+  rememberToken(res.data.token);
+  applyServer(res.data);
+  state.pinDraft = ''; state.notice = ''; state.step = 'home'; render();
 }
-function checkSetup() {
-  if (!state.ai) { state.checkNote = ''; state.notice = L.step2.needChoice; return render(); }
+async function checkSetup() {
+  if (!state.ai && state.step === 2) { state.checkNote = ''; state.notice = L.step2.needChoice; return render(); }
   state.notice = '';
-  state.checkNote = { local: L.step2.checkLocal, cloud: L.step2.checkCloud, none: L.step2.checkNone }[state.ai] || '';
+  const res = await api('POST', '/api/calm/check', {});
+  const fallback = { local: L.step2.checkLocal, cloud: L.step2.checkCloud, none: L.step2.checkNone }[state.ai] || L.step2.checkLocal;
+  const note = (res.data && res.data.summary) || fallback;
+  if (state.step === 'home') state.homeNotice = note; else state.checkNote = note;
   render();
 }
 function openParent() {
@@ -285,16 +327,27 @@ function openParent() {
   state.step = state.parentUnlocked ? 'parent' : 'gate';
   render();
 }
-function unlock() {
-  if (!/^\d{4}$/.test(state.pin)) { state.notice = L.parent.pinMissing; return render(); }
-  if (state.parentPinDraft !== state.pin) { state.notice = L.parent.pinWrong; return render(); }
-  state.parentUnlocked = true; state.notice = ''; state.step = 'parent'; render();
+async function unlock() {
+  if (!state.pinSet) { state.notice = L.parent.pinMissing; return render(); }
+  const res = await api('POST', '/api/calm/unlock', { pin: state.parentPinDraft });
+  if (!res.data || res.status >= 400) { state.notice = (res.data && res.data.error) || L.parent.pinWrong; return render(); }
+  rememberToken(res.data.token);
+  state.parentPinDraft = ''; state.notice = ''; state.step = 'parent';
+  const log = await api('GET', '/api/calm/log');
+  if (log.data && Array.isArray(log.data.entries) && log.data.entries.length) state.logEntries = log.data.entries.map((e) => e.summary);
+  render();
 }
-function flipToggle(key) {
+async function pushSafety() {
+  const res = await api('POST', '/api/calm/safety', { safety: state.safety, proMode: state.proMode, toggles: state.toggles, blockText: state.blockText, profiles: state.profiles });
+  if (!res.data || res.status >= 400) state.notice = (res.data && res.data.error) || L.common.saveFailed;
+  else { state.notice = ''; applyServer(res.data); }
+  render();
+}
+async function flipToggle(key) {
   const next = !state.toggles[key];
   if (key === 'block' && next && !state.blockText) state.blockText = L.parent.blockSample;
   state.toggles[key] = next;
-  render();
+  if (state.setupDone) await pushSafety(); else render();
 }
 
 app.addEventListener('click', (e) => {
@@ -310,19 +363,25 @@ app.addEventListener('click', (e) => {
   if (action === 'next') return goNext();
   if (action === 'check') return checkSetup();
   if (action === 'finish') return finish();
-  if (action === 'start') { state.running = true; state.homeNotice = ''; return render(); }
-  if (action === 'stop') { state.running = false; state.homeNotice = ''; return render(); }
-  if (action === 'check-home') { if (!state.running) return; state.homeNotice = L.home.checkResult; return render(); }
-  if (action === 'live') { if (!state.running) return; state.homeNotice = L.home.liveResult; return render(); }
-  if (action === 'bonus') { if (!state.parentUnlocked) return; state.minutes += 15; state.homeNotice = L.home.bonusDone; return render(); }
+  if (action === 'start') return (async () => { const res = await api('POST', '/api/calm/bridge', { action: 'start' }); if (!res.data || res.status >= 400) { state.running = false; state.homeNotice = (res.data && res.data.error) || L.common.saveFailed; return render(); } applyServer(res.data); state.homeNotice = ''; render(); })();
+  if (action === 'stop') return (async () => { const res = await api('POST', '/api/calm/bridge', { action: 'stop' }); if (res.data && res.data.ok !== false) applyServer(res.data); state.running = false; state.homeNotice = ''; render(); })();
+  if (action === 'check-home') { if (!state.running) return; return checkSetup(); }
+  if (action === 'live') return (async () => { if (!state.running) return; const res = await api('POST', '/api/calm/live', {}); state.homeNotice = (res.data && (res.data.summary || res.data.error)) || L.home.liveResult; render(); })();
+  if (action === 'bonus') return (async () => { if (!state.parentUnlocked) return; const res = await api('POST', '/api/calm/bonus', {}); if (!res.data || res.status >= 400) { state.homeNotice = (res.data && res.data.error) || L.common.saveFailed; return render(); } applyServer(res.data); state.homeNotice = L.home.bonusDone; render(); })();
   if (action === 'parent') return openParent();
   if (action === 'home') { state.notice = ''; state.step = state.setupDone ? 'home' : 1; return render(); }
   if (action === 'edit') { state.notice = ''; state.step = 1; return render(); }
   if (action === 'unlock') return unlock();
-  if (action === 'lock') { state.parentUnlocked = false; state.parentPinDraft = ''; state.step = 'gate'; return render(); }
-  if (action === 'mode') { state.proMode = value === 'pro'; return render(); }
+  if (action === 'lock') { try { sessionStorage.removeItem('sab-parent-token'); } catch { /* already locked */ } state.parentUnlocked = false; state.parentPinDraft = ''; state.step = 'gate'; return render(); }
+  if (action === 'mode') { state.proMode = value === 'pro'; return state.setupDone ? pushSafety() : render(); }
   if (action === 'toggle') return flipToggle(value);
-  if (action === 'test-rules') { state.testResult = true; return render(); }
+  if (action === 'test-rules') return (async () => {
+    const res = await api('POST', '/api/calm/test-rules', {});
+    if (!res.data || res.status >= 400) { state.testResult = (res.data && res.data.error) || L.parent.testResult; return render(); }
+    const missed = (res.data.cases || []).filter((c) => !c.pass).map((c) => c.name);
+    state.testResult = res.data.summary + (missed.length ? ' ' + missed.join(', ') + '.' : '');
+    render();
+  })();
 });
 app.addEventListener('input', (e) => {
   const t = e.target;
@@ -343,7 +402,36 @@ app.addEventListener('keydown', (e) => {
   if (e.target.id === 'parent-pin') { e.preventDefault(); unlock(); }
 });
 
-loadLocale(state.lang).then(render).catch(() => {
-  app.dataset.ready = '0';
-  app.innerHTML = '<p class="notice">The language file could not be read. Refresh this page.</p>';
+app.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.dataset && t.dataset.profile && state.profiles[t.dataset.profile]) {
+    state.profiles[t.dataset.profile][t.dataset.key] = t.type === 'range' ? Number(t.value) : t.value;
+    if (state.setupDone) pushSafety();
+  }
+  if (t.id === 'blocklist') { state.blockText = t.value; if (state.setupDone) pushSafety(); }
 });
+async function boot() {
+  try {
+    const res = await fetch('/api/calm/state');
+    const data = await res.json();
+    if (data && data.setupDone) {
+      applyServer(data);
+      state.step = 'home';
+      let token = '';
+      try { token = sessionStorage.getItem('sab-parent-token') || ''; } catch { token = ''; }
+      if (token && data.pinSet) {
+        const log = await api('GET', '/api/calm/log');
+        if (log.status === 200) {
+          state.parentUnlocked = true;
+          if (Array.isArray(log.data.entries) && log.data.entries.length) state.logEntries = log.data.entries.map((e) => e.summary);
+        } else { try { sessionStorage.removeItem('sab-parent-token'); } catch { /* already gone */ } }
+      }
+    }
+  } catch { /* a missing save still opens the wizard */ }
+  try { await loadLocale(state.lang); render(); }
+  catch {
+    app.dataset.ready = '0';
+    app.innerHTML = '<p class="notice">The language file could not be read. Refresh this page.</p>';
+  }
+}
+boot();

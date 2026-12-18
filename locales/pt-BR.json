@@ -25,7 +25,8 @@
     "chosen": "Escolhido",
     "on": "Ligado",
     "off": "Desligado",
-    "changeLanguage": "Mudar idioma"
+    "changeLanguage": "Mudar idioma",
+    "saveFailed": "Esta página não conseguiu salvar neste PC. Tente de novo."
   },
   "wizard": {
     "back": "Voltar atrás",
@@ -114,6 +115,7 @@
     "pinMissing": "Crie um PIN de 4 dígitos no passo de segurança. Depois volte.",
     "unlocked": "O modo dos pais está aberto nesta aba.",
     "lock": "Travar esta tela",
+    "advanced": "Ferramentas avançadas",
     "modeLegend": "Como você define as regras",
     "simple": "Ajuste simples",
     "simpleHint": "Um ajuste para a família. Os mesmos filtros amigáveis para todos.",

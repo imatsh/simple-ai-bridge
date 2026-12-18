@@ -25,7 +25,8 @@
     "chosen": "Chosen",
     "on": "On",
     "off": "Off",
-    "changeLanguage": "Change language"
+    "changeLanguage": "Change language",
+    "saveFailed": "This page could not save on this PC. Try again."
   },
   "wizard": {
     "back": "Go Back",
@@ -114,6 +115,7 @@
     "pinMissing": "Set a 4-digit PIN on the safety step first. Then come back.",
     "unlocked": "Parent mode is unlocked in this tab.",
     "lock": "Lock this screen",
+    "advanced": "Advanced tools",
     "modeLegend": "How you set the rules",
     "simple": "Simple Preset",
     "simpleHint": "One family preset. The same kids-friendly filters for everyone.",

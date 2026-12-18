@@ -227,6 +227,10 @@ The suite covers Safe $0 Mode, budget caps, RCON chunking and undo, Discord (moc
 
 ## Calm v1 shell
 
-- [public/calm.html](public/calm.html), [public/calm.css](public/calm.css) and [public/calm.js](public/calm.js): GET /calm. A 3-step setup, a home screen, and a parent screen. Choices stay in the browser tab.
-- [locales/en.json](locales/en.json), [locales/es.json](locales/es.json) and [locales/pt-BR.json](locales/pt-BR.json): GET /locales/<name>.json. The page reads only those files, on this computer.
-- The existing dashboard stays at /. This shell does not call Minecraft, Roblox, or any AI.
+- [public/calm.html](public/calm.html), [public/calm.css](public/calm.css) and [public/calm.js](public/calm.js): GET / and GET /calm. The older dashboard stays at /index.html and is linked from the parent screen.
+- [locales/en.json](locales/en.json), [locales/es.json](locales/es.json) and [locales/pt-BR.json](locales/pt-BR.json): GET /locales/<name>.json. Any other safe name.json dropped in locales/ is served too. [src/locales-pack.mjs](src/locales-pack.mjs) checks key parity.
+- [src/calm-api.mjs](src/calm-api.mjs), [src/calm-store.mjs](src/calm-store.mjs), [src/calm-safety.mjs](src/calm-safety.mjs): setup, salted parent PIN, input and output filters, bedtime, play timer, local safety log. No upload.
+- [src/minecraft-lan.mjs](src/minecraft-lan.mjs): Open to LAN notes on UDP 224.0.2.60 port 4445, with a short timeout.
+- [src/roblox-cloud.mjs](src/roblox-cloud.mjs): Open Cloud messages capped at 1 KiB, MemoryStore TTL, backoff after HTTP 429. [roblox/SimpleAIBridge.luau](roblox/SimpleAIBridge.luau) and [roblox/starter.rbxlx](roblox/starter.rbxlx) filter AI lines and keep NPC chat in RAM for the visit.
+- [src/local-ai.mjs](src/local-ai.mjs): Ollama native /api/chat, Qwen3 think handling, and a local look for LM Studio and Jan.
+- POST /api/calm/setup, /api/calm/unlock, /api/calm/safety, /api/calm/bridge, /api/calm/bonus, /api/calm/check, /api/calm/live, /api/calm/test-rules, /api/calm/filter, /api/calm/wipe-log. GET /api/calm/state, /api/calm/log, /api/calm/locales.

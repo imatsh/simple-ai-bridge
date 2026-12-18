@@ -14,5 +14,5 @@
     "test": "node test.mjs",
     "release": "node scripts/build-release.mjs"
   },
-  "license": "MIT"
+  "license": "PolyForm-Small-Business-1.0.0"
 }

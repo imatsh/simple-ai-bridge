@@ -1,0 +1,105 @@
+// Local choices for the calm shell: language, game, AI mode, safety, and the parent PIN hash.
+// What this file does: reads and writes one JSON file on this computer.
+// What it never does: no network calls, no telemetry, no npm packages. The PIN itself is never written.
+import fs from 'node:fs';
+import path from 'node:path';
+import { hashPin, pinMatches, validPin, parseBlocklist, inQuietHours } from './calm-safety.mjs';
+
+export const PROFILES = ['young', 'older', 'guest'];
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function defaultCalm() {
+  return {
+    setupDone: false, lang: 'en', game: '', ai: '', safety: 'family',
+    pin: null, proMode: false,
+    toggles: { pii: true, buddy: true, block: false },
+    blockText: '',
+    profiles: {
+      young: { filter: 80, start: '19:00', end: '07:00' },
+      older: { filter: 55, start: '21:00', end: '07:00' },
+      guest: { filter: 70, start: '20:00', end: '07:00' },
+    },
+    bots: { buddy: { filter: 80 } },
+    sessionMinutes: 45, bonusMinutes: 0, bridgeStartedAt: null, running: false,
+    autoWipe: false, log: [],
+  };
+}
+
+export class CalmStore {
+  constructor(file, now = () => Date.now()) {
+    this.file = file; this.now = now; this.data = defaultCalm();
+    if (file && fs.existsSync(file)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) this.data = { ...defaultCalm(), ...parsed, toggles: { ...defaultCalm().toggles, ...(parsed.toggles || {}) }, profiles: { ...defaultCalm().profiles, ...(parsed.profiles || {}) }, bots: { ...defaultCalm().bots, ...(parsed.bots || {}) } };
+      } catch { /* a broken file starts fresh; the old bytes stay on disk */ }
+    }
+  }
+  save() {
+    if (!this.file) return;
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    const tmp = this.file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
+    fs.renameSync(tmp, this.file);
+  }
+  pinSet() { return !!(this.data.pin && this.data.pin.hash); }
+  checkPin(pin) { return this.pinSet() && validPin(pin) && pinMatches(pin, this.data.pin); }
+  setPin(pin) {
+    if (!validPin(pin)) return false;
+    this.data.pin = hashPin(pin); this.save(); return true;
+  }
+  view() {
+    const d = this.data;
+    return {
+      ok: true, setupDone: !!d.setupDone, lang: d.lang, game: d.game, ai: d.ai, safety: d.safety,
+      pinSet: this.pinSet(), proMode: !!d.proMode, toggles: { ...d.toggles }, blockText: d.blockText,
+      profiles: d.profiles, bots: d.bots, running: !!d.running, minutesLeft: this.minutesLeft(),
+      quiet: this.quietNow(), autoWipe: !!d.autoWipe, sessionMinutes: d.sessionMinutes, bonusMinutes: d.bonusMinutes,
+    };
+  }
+  quietNow(profile = 'young') {
+    const p = this.data.profiles[profile] || this.data.profiles.young;
+    return inQuietHours(this.now(), p.start, p.end);
+  }
+  minutesLeft() {
+    const cap = (Number(this.data.sessionMinutes) || 0) + (Number(this.data.bonusMinutes) || 0);
+    if (!this.data.running || !this.data.bridgeStartedAt) return cap;
+    const used = Math.floor((this.now() - this.data.bridgeStartedAt) / 60000);
+    return Math.max(0, cap - used);
+  }
+  sessionOver() { return this.data.running && this.minutesLeft() <= 0; }
+  addBonus(mins = 15) { this.data.bonusMinutes = (Number(this.data.bonusMinutes) || 0) + mins; this.save(); return this.minutesLeft(); }
+  setRunning(on) {
+    this.data.running = !!on;
+    if (on) { if (!this.data.bridgeStartedAt) this.data.bridgeStartedAt = this.now(); }
+    else {
+      this.data.bridgeStartedAt = null; this.data.bonusMinutes = 0;
+      if (this.data.autoWipe) this.data.log = [];
+    }
+    this.save();
+  }
+  addLog(entry) {
+    const row = { at: this.now(), rule: String(entry.rule || 'note').slice(0, 40), summary: String(entry.summary || '').slice(0, 180) };
+    this.data.log.push(row);
+    if (this.data.log.length > 50) this.data.log.splice(0, this.data.log.length - 50);
+    this.save();
+    return row;
+  }
+  logView() { return this.data.log.map((r) => ({ ...r })); }
+  wipeLog() { this.data.log = []; this.data.autoWipe = true; this.save(); }
+}
+
+export function cleanProfile(input, prev) {
+  const out = { ...prev };
+  if (!input || typeof input !== 'object') return out;
+  if (input.filter !== undefined) {
+    const n = Number(input.filter);
+    if (Number.isFinite(n)) out.filter = Math.max(0, Math.min(100, Math.round(n)));
+  }
+  if (typeof input.start === 'string' && TIME.test(input.start)) out.start = input.start;
+  if (typeof input.end === 'string' && TIME.test(input.end)) out.end = input.end;
+  return out;
+}
+export function blocklistOf(data) {
+  return data.toggles.block || data.safety !== 'adult' ? parseBlocklist(data.blockText) : [];
+}

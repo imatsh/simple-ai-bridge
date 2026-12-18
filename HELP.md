@@ -150,7 +150,7 @@ Some files are not in the download because they are created on demand, the first
 - **The cap won't go above $100**, and a broken cap in `config.json` (blank, negative, text) locks paid AI until you fix it and restart.
 
 ## Tests
-`npm test` runs all 355 tests (they ship in the release zip too, so it works straight after unzipping) on random ports in temp folders. They never touch your data, a real server, or any outside service (AI keys in the environment are ignored during tests, and a guard fails the run if anything tries to reach a non-local address).
+`npm test` runs all 362 tests (they ship in the release zip too, so it works straight after unzipping) on random ports in temp folders. They never touch your data, a real server, or any outside service (AI keys in the environment are ignored during tests, and a guard fails the run if anything tries to reach a non-local address).
 
 ## Chat commands do nothing
 Since v0.8.1 viewer chat commands (`!fireworks` and friends) are **off until you switch them on**: set `"stream": { "allowChatTriggers": true }` in `config.json` or pick the **Chat Runs My World** vibe. Donations, subs and the members-only Discord bot are not affected.
