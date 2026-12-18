@@ -446,7 +446,7 @@ app.addEventListener('click', (e) => {
   if (action === 'check-home') { if (!state.running) return; return checkSetup(); }
   if (action === 'live') return (async () => { if (!state.running) return; const res = await api('POST', '/api/calm/live', {}); state.homeNotice = (res.data && (res.data.summary || res.data.error)) || L.home.liveResult; render(); })();
   if (action === 'bonus-ask') {
-    if (!state.pinSet) { state.homeNotice = L.home.parentFirst; return render(); }
+    if (!state.pinSet) { state.homeNotice = L.home.bonusNeedPin; return render(); }
     state.askingParent = true; state.bonusPin = ''; state.homeNotice = ''; return render();
   }
   if (action === 'bonus-confirm') return confirmBonus();
