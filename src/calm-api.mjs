@@ -162,9 +162,9 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
 
   function bonus(body, token) {
     if (!store.pinSet() || !authed(token)) return { status: 401, body: { ok: false, error: 'A parent PIN is required to add time.' } };
-    store.addBonus(15);
-    store.addLog({ rule: 'bonus', summary: 'A parent added 15 minutes.' });
-    return { status: 200, body: store.view() };
+    const grant = store.addBonus(15);
+    if (grant.added > 0) store.addLog({ rule: 'bonus', summary: grant.quietPaused ? 'A parent added 15 minutes and paused quiet hours for that time.' : 'A parent added 15 minutes.' });
+    return { status: 200, body: { ...store.view(), added: grant.added, already: grant.already, quietPaused: grant.quietPaused } };
   }
   function timer(body, token) {
     if (!store.pinSet() || !authed(token)) return { status: 401, body: { ok: false, error: 'A parent PIN is required to reset play time.' } };

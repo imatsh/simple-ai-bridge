@@ -10,7 +10,7 @@ The bridge speaks the same local tools an agent already understands.
 - **Grok Bot:** use the same local address. The bridge does not phone home to ask permission.
 - **Free local AI:** install Ollama, LM Studio, or Jan on this PC. In the calm setup, choose Free Local AI. No API key is required.
 
-Start with `node server.mjs` or `start.bat`. Open `http://127.0.0.1:3850/`. The first screen is the three-step setup. After that, Calm Home is one big Start Bridge button.
+Start with `node server.mjs`, or double-click `start.bat` (it opens the page when the bridge is ready). The page is `http://127.0.0.1:3850/` unless you set another port. The first screen is the three-step setup. After that, Calm Home is one big Start Bridge button. Quiet hours stay off until a parent turns them on.
 
 ## 2. The in-game buddy
 

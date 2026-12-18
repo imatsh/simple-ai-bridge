@@ -1943,6 +1943,20 @@ describe('v0.7: bulletproof launchers', () => {
     assert.ok(bat.includes('\r\n') && !/[^\r]\n/.test(bat));
     const labels = new Set([...bat.matchAll(/^:(\w+)/gm)].map((m) => m[1].toLowerCase())); for (const m of bat.matchAll(/goto (:?)(\w+)/gi)) { if (m[2].toLowerCase() !== 'eof') assert.ok(labels.has(m[2].toLowerCase()), 'label ' + m[2]); }
     for (const s of ['winget install OpenJS.NodeJS.LTS', 'wait-for-bridge.mjs --open', 'node server.mjs', '>= 20', 'goto oldnode', 'goto nonode']) assert.ok(bat.includes(s), s);
+    const portable = fs.readFileSync(path.join(ROOT, 'start.bat'), 'utf8');
+    assert.ok(portable.includes('\r\n') && !/[^\r]\n/.test(portable), 'start.bat uses CRLF');
+    assert.match(portable, /if exist "%~dp0node\.exe" set "NODE=%~dp0node\.exe"/);
+    assert.match(portable, /start "" \/b "%NODE%" "%~dp0wait-for-bridge\.mjs" --open/);
+    assert.match(portable, /"%NODE%" "%~dp0server\.mjs"/);
+    assert.match(portable, /set SAB_CALM=1/);
+    assert.match(portable, /Leave this black window open while you use Simple AI Bridge/);
+    assert.match(portable, /Your browser opens by itself when the page is ready/);
+    assert.match(portable, /Stop & Close Completely/);
+    assert.match(portable, /More info, then Run anyway/);
+    assert.match(portable, /Unblock-File/);
+    assert.ok(!/Press Ctrl\+C/.test(portable), 'Ctrl+C is not how you start');
+    assert.ok(!/PORT=3850/.test(portable), 'the launcher does not force a port');
+    assert.ok(!/--open 3850|wait-for-bridge\.mjs 3850/.test(portable));
     assert.ok(bat.split('\r\n').filter((l) => l.trim() === 'pause').length >= 2, 'pauses on failure and on missing Node');
     assert.equal((bat.match(/\(/g) || []).length, (bat.match(/\)/g) || []).length, 'balanced brackets');
   });
@@ -4564,10 +4578,112 @@ describe('Phase 1: calm safety, games, and local AI', () => {
     assert.ok(rules.body.summary.includes('passed'));
     let night = at(20, 30);
     const quiet = await boot({}, { now: () => night });
-    await quiet.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family' });
+    const nightSetup = await quiet.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '1357' });
+    const nightToken = nightSetup.body.token;
+    const open = await quiet.post('/api/calm/bridge', { action: 'start' });
+    assert.equal(open.status, 200, 'a fresh install does not block on a preset bedtime');
+    assert.equal(open.body.quiet, false);
+    await quiet.post('/api/calm/bridge', { action: 'stop' });
+    const turnedOn = await quiet.post('/api/calm/safety', { proMode: true, profiles: { young: { quietOn: true, start: '19:00', end: '07:00' }, older: { quietOn: false, start: '21:00', end: '07:00' } } }, { 'x-parent-token': nightToken });
+    assert.equal(turnedOn.status, 200);
+    assert.equal(turnedOn.body.profiles.young.quietOn, true);
+    assert.equal(turnedOn.body.profiles.older.quietOn, false);
+    const deniedSafety = await quiet.post('/api/calm/safety', { profiles: { young: { quietOn: false } } });
+    assert.equal(deniedSafety.status, 401, 'quiet hours stay behind the parent PIN');
     const blocked = await quiet.post('/api/calm/bridge', { action: 'start' });
     assert.equal(blocked.status, 409);
     assert.match(blocked.body.error, /Quiet hours/);
+    const noPin = await quiet.post('/api/calm/bonus', {});
+    assert.equal(noPin.status, 401);
+    const grant = await quiet.post('/api/calm/bonus', {}, { 'x-parent-token': nightToken });
+    assert.equal(grant.status, 200);
+    assert.equal(grant.body.added, 15);
+    assert.equal(grant.body.quietPaused, true);
+    assert.ok(grant.body.minutesLeft > 0 && grant.body.minutesLeft <= 60);
+    assert.equal((await quiet.post('/api/calm/bridge', { action: 'start' })).status, 200, 'added time lets the bridge run');
+    const again = await quiet.post('/api/calm/bonus', {}, { 'x-parent-token': nightToken });
+    assert.equal(again.body.added, 0);
+    assert.ok(again.body.minutesLeft <= 60);
+    for (let i = 0; i < 5; i++) {
+      const piled = await quiet.post('/api/calm/bonus', {}, { 'x-parent-token': nightToken });
+      assert.ok(piled.body.minutesLeft <= 60, 'minutes stayed ' + piled.body.minutesLeft);
+      assert.ok(piled.body.bonusMinutes <= 15);
+    }
+    const { CalmStore, MAX_BONUS_MINUTES } = await import('./src/calm-store.mjs');
+    const store = new CalmStore(null, () => night);
+    store.data.profiles.young.quietOn = true;
+    store.data.bonusMinutes = 1095 * 60;
+    for (let i = 0; i < 4000; i++) store.addBonus(15);
+    assert.equal(store.data.bonusMinutes, MAX_BONUS_MINUTES);
+    assert.ok(store.minutesLeft() <= 60);
+    assert.equal(store.quietNow(), false, 'the grant pauses quiet hours');
+    assert.equal(store.view().bonusMinutes, 15);
+  });
+
+  test('quiet hours show the saved time, and Add 15 Minutes asks for the parent PIN', () => {
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    assert.match(js, /bonus-ask/);
+    assert.match(js, /id="bonus-pin" type="password"/);
+    assert.match(js, /confirmBonus/);
+    assert.match(js, /timerQuiet/);
+    assert.match(js, /clockLabel\(young\.start\)/);
+    assert.ok(!js.includes('8:00 pm'), 'the page does not bake in 8:00 pm');
+    assert.ok(!/data-action="bonus"/.test(js), 'the old one-click add is gone');
+    for (const code of ['en', 'es', 'pt-BR']) {
+      const home = JSON.parse(fs.readFileSync(path.join(ROOT, 'locales', code + '.json'), 'utf8')).home;
+      assert.match(home.timerQuiet, /\{time\}/);
+      assert.ok(!/8:00 pm|às 20:00/.test(home.timerBody + home.timerQuiet), code);
+      assert.match(home.bonusAsk, /PIN/);
+    }
+  });
+
+  test('the first launch clears only this app\'s saved data, including a 1,095 hour timer', async () => {
+    const { wipeSavedAppData, FRESH_MARKER, APP_SAVE_NAMES } = await import('./src/fresh-start.mjs');
+    const root = mkTmp();
+    const data = path.join(root, 'data');
+    fs.mkdirSync(data, { recursive: true });
+    const hours = 1095;
+    fs.writeFileSync(path.join(data, 'calm.json'), JSON.stringify({ setupDone: true, lang: 'en', game: 'minecraft', pin: { hash: 'secret' }, bonusMinutes: hours * 60, profiles: { young: { quietOn: true, start: '19:00', end: '07:00' } } }));
+    fs.writeFileSync(path.join(data, 'lessons.json'), '{"lessons":[{"text":"old"}]}');
+    fs.writeFileSync(path.join(data, 'my-photo.txt'), 'not an app save');
+    fs.mkdirSync(path.join(root, 'worlds'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'worlds', 'level.dat'), 'minecraft world');
+    fs.writeFileSync(path.join(root, 'config.json'), '{"port":3850,"note":"keep me"}');
+    const outside = mkTmp();
+    fs.writeFileSync(path.join(outside, 'notes.txt'), 'leave me');
+    const first = wipeSavedAppData(data, root);
+    assert.equal(first.wiped, true);
+    assert.ok(first.removed.includes('calm.json'));
+    assert.ok(first.removed.includes('lessons.json'));
+    assert.equal(fs.existsSync(path.join(data, 'calm.json')), false);
+    assert.equal(fs.readFileSync(path.join(data, 'my-photo.txt'), 'utf8'), 'not an app save');
+    assert.equal(fs.readFileSync(path.join(root, 'worlds', 'level.dat'), 'utf8'), 'minecraft world');
+    assert.match(fs.readFileSync(path.join(root, 'config.json'), 'utf8'), /keep me/);
+    assert.equal(fs.readFileSync(path.join(outside, 'notes.txt'), 'utf8'), 'leave me');
+    assert.ok(fs.existsSync(path.join(data, FRESH_MARKER)));
+    fs.writeFileSync(path.join(data, 'calm.json'), '{"bonusMinutes":15,"lang":"es"}');
+    const second = wipeSavedAppData(data, root);
+    assert.equal(second.wiped, false);
+    assert.equal(second.skipped, 'already');
+    assert.match(fs.readFileSync(path.join(data, 'calm.json'), 'utf8'), /es/);
+    if (process.platform !== 'win32') {
+      const linkedRoot = mkTmp();
+      const linkedData = path.join(linkedRoot, 'data');
+      const target = mkTmp();
+      fs.writeFileSync(path.join(target, 'calm.json'), '{"bonusMinutes":99999}');
+      fs.symlinkSync(target, linkedData);
+      const skipped = wipeSavedAppData(linkedData, linkedRoot);
+      assert.equal(skipped.wiped, false);
+      assert.equal(skipped.skipped, 'link');
+      assert.match(fs.readFileSync(path.join(target, 'calm.json'), 'utf8'), /99999/);
+    }
+    assert.equal(wipeSavedAppData(outside, root).skipped, 'other-folder');
+    assert.ok(APP_SAVE_NAMES.includes('calm.json'));
+    assert.ok(!APP_SAVE_NAMES.includes('config.json'));
+    const app = await createApp({ config: { demoMode: true, port: 0, spendCapUsd: 1 }, dataDir: data, appRoot: root, fetchImpl: localOnlyFetch });
+    apps.push(app);
+    assert.match(fs.readFileSync(path.join(data, 'calm.json'), 'utf8'), /es/, 'the server does not wipe again');
+    assert.equal(fs.readFileSync(path.join(data, 'my-photo.txt'), 'utf8'), 'not an app save');
   });
 
   test('Minecraft LAN notes parse, and Check Setup stays plain and local', async () => {

@@ -12,11 +12,12 @@ function defaults() {
     lowSpec: false, publicGuard: true, streamer: false, updateNote: '', skillNote: '', skillReady: '',
     toggles: { pii: true, buddy: true, block: false }, blockText: '',
     profiles: {
-      young: { filter: 80, start: '19:00', end: '07:00' },
-      older: { filter: 55, start: '21:00', end: '07:00' },
-      guest: { filter: 70, start: '20:00', end: '07:00' },
+      young: { filter: 80, start: '19:00', end: '07:00', quietOn: false },
+      older: { filter: 55, start: '21:00', end: '07:00', quietOn: false },
+      guest: { filter: 70, start: '20:00', end: '07:00', quietOn: false },
     },
     notice: '', checkNote: '', homeNotice: '', testResult: false, minutes: 45, setupDone: false,
+    askingParent: false, bonusPin: '',
   };
 }
 let state = defaults();
@@ -146,7 +147,7 @@ function renderHome() {
   const start = state.running ? '' : btn('primary', 'start', 'play', L.home.start);
   const stop = state.running ? `<div class="stop-zone"><p>${esc(L.home.stopLead)}</p>${btn('stop', 'stop', 'stop', L.home.stop)}</div>` : '';
   const heard = state.homeNotice ? `<p class="note" role="status">${esc(state.homeNotice)}</p>` : '';
-  const bonus = state.parentUnlocked ? btn('quiet', 'bonus', 'clock', L.home.bonus) : `<p class="hint">${esc(L.home.bonusHelp)}</p>`;
+  const bonus = bonusBox();
   return `${header()}<main>
     <h1 id="page-title">${esc(L.home.title)}</h1>
     <p class="lead">${esc(L.home.lead)}</p>
@@ -159,7 +160,7 @@ function renderHome() {
     </div>
     ${stop}
     <section class="box"><h2>${esc(L.home.packsTitle)}</h2><p>${esc(L.home.packsLead)}</p><p class="packs">${esc(L.home.packs)}</p></section>
-    <section class="box"><h2>${esc(L.home.timerTitle)}</h2><p>${esc(L.home.timerBody.replace('{mins}', String(state.minutes)))}</p>${bonus}</section>
+    <section class="box"><h2>${esc(L.home.timerTitle)}</h2><p>${esc(timerLine())}</p>${bonus}</section>
     ${notice()}
   </main>${footer(true)}`;
 }
@@ -174,6 +175,12 @@ function renderGate() {
     ${field}${notice()}<div class="nav">${back}${primary}</div>
   </main>${footer(true)}`;
 }
+function quietSwitch(id, on) {
+  return `<button type="button" class="switch-row" role="switch" aria-checked="${on ? 'true' : 'false'}" data-action="quiet-toggle" data-profile="${id}">
+    <span class="choice-copy"><span class="choice-title">${esc(L.parent.quietToggle)}</span><span class="choice-hint">${esc(L.parent.quietToggleHint)}</span></span>
+    <span class="switch-side"><span class="switch" aria-hidden="true"><span class="knob"></span></span><span class="switch-word">${esc(on ? L.common.on : L.common.off)}</span></span>
+  </button>`;
+}
 function profile(id, title) {
   const p = state.profiles[id];
   const filter = Math.max(0, Math.min(100, Number(p.filter) || 0));
@@ -183,6 +190,7 @@ function profile(id, title) {
       <input type="range" min="0" max="100" value="${filter}" data-profile="${id}" data-key="filter">
       <span class="scale"><span>${esc(L.parent.filterGentle)}</span><span>${esc(L.parent.filterFirm)}</span></span>
     </label>
+    ${quietSwitch(id, p.quietOn === true)}
     <label class="field"><span class="lbl">${esc(L.parent.quietStart)}</span><input type="time" value="${esc(p.start)}" data-profile="${id}" data-key="start"></label>
     <label class="field"><span class="lbl">${esc(L.parent.quietEnd)}</span><input type="time" value="${esc(p.end)}" data-profile="${id}" data-key="end"></label>
   </section>`;
@@ -254,14 +262,34 @@ function render() {
   app.dataset.ready = '1';
   app.dataset.screen = screenId();
   try {
-    const copy = { ...state, pin: '', pinDraft: '', parentPinDraft: '' };
+    const copy = { ...state, pin: '', pinDraft: '', parentPinDraft: '', bonusPin: '' };
     sessionStorage.setItem('sab-calm-v1', JSON.stringify(copy));
   } catch { /* keep going */ }
 }
-async function api(method, path, body) {
+function clockLabel(hhmm) {
+  const m = /^(\d{2}):(\d{2})$/.exec(String(hhmm || ''));
+  if (!m) return '';
+  if (state.lang === 'pt-BR') return m[1] + ':' + m[2];
+  const h = Number(m[1]);
+  const suffix = h >= 12 ? 'pm' : 'am';
+  return (h % 12 || 12) + ':' + m[2] + ' ' + suffix;
+}
+function timerLine() {
+  const young = state.profiles.young || {};
+  const mins = String(state.minutes);
+  if (young.quietOn === true) {
+    const time = clockLabel(young.start);
+    if (time) return L.home.timerQuiet.replace('{mins}', mins).replace('{time}', time);
+  }
+  return L.home.timerBody.replace('{mins}', mins);
+}
+function bonusBox() {
+  if (!state.askingParent) return `${btn('quiet', 'bonus-ask', 'clock', L.home.bonus)}<p class="hint">${esc(L.home.bonusHelp)}</p>`;
+  return `<label class="field" for="bonus-pin"><span class="lbl">${esc(L.home.bonusAsk)}</span><input id="bonus-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" value="${esc(state.bonusPin)}"></label>${btn('primary', 'bonus-confirm', 'clock', L.home.bonusConfirm)}`;
+}
+async function api(method, path, body, token) {
   const headers = { 'content-type': 'application/json' };
-  let token = '';
-  try { token = sessionStorage.getItem('sab-parent-token') || ''; } catch { token = ''; }
+  if (!token) { try { token = sessionStorage.getItem('sab-parent-token') || ''; } catch { token = ''; } }
   if (token) headers['x-parent-token'] = token;
   const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => ({}));
@@ -384,6 +412,22 @@ async function flipToggle(key) {
   if (state.setupDone) await pushSafety(); else render();
 }
 
+async function confirmBonus() {
+  const pin = state.bonusPin;
+  if (!/^\d{4}$/.test(pin)) { state.homeNotice = L.parent.pinWrong; return render(); }
+  const unlocked = await api('POST', '/api/calm/unlock', { pin });
+  if (!unlocked.data || unlocked.status >= 400) { state.homeNotice = (unlocked.data && unlocked.data.error) || L.parent.pinWrong; return render(); }
+  const res = await api('POST', '/api/calm/bonus', {}, unlocked.data.token);
+  if (!res.data || res.status >= 400) { state.homeNotice = (res.data && res.data.error) || L.common.saveFailed; return render(); }
+  applyServer(res.data);
+  state.askingParent = false;
+  state.bonusPin = '';
+  if (res.data.added > 0 && res.data.quietPaused) state.homeNotice = L.home.bonusQuiet;
+  else if (res.data.added > 0) state.homeNotice = L.home.bonusDone;
+  else if (res.data.minutesLeft > 0) state.homeNotice = L.home.bonusAlready.replace('{mins}', String(res.data.minutesLeft));
+  else state.homeNotice = L.home.bonusNone;
+  render();
+}
 app.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
   if (!el || el.disabled) return;
@@ -401,7 +445,17 @@ app.addEventListener('click', (e) => {
   if (action === 'stop') return (async () => { const res = await api('POST', '/api/calm/bridge', { action: 'stop' }); if (res.data && res.data.ok !== false) applyServer(res.data); state.running = false; state.homeNotice = ''; render(); })();
   if (action === 'check-home') { if (!state.running) return; return checkSetup(); }
   if (action === 'live') return (async () => { if (!state.running) return; const res = await api('POST', '/api/calm/live', {}); state.homeNotice = (res.data && (res.data.summary || res.data.error)) || L.home.liveResult; render(); })();
-  if (action === 'bonus') return (async () => { if (!state.parentUnlocked) return; const res = await api('POST', '/api/calm/bonus', {}); if (!res.data || res.status >= 400) { state.homeNotice = (res.data && res.data.error) || L.common.saveFailed; return render(); } applyServer(res.data); state.homeNotice = L.home.bonusDone; render(); })();
+  if (action === 'bonus-ask') {
+    if (!state.pinSet) { state.homeNotice = L.home.parentFirst; return render(); }
+    state.askingParent = true; state.bonusPin = ''; state.homeNotice = ''; return render();
+  }
+  if (action === 'bonus-confirm') return confirmBonus();
+  if (action === 'quiet-toggle') {
+    const id = el.dataset.profile;
+    if (!state.profiles[id]) return;
+    state.profiles[id].quietOn = state.profiles[id].quietOn !== true;
+    return state.setupDone ? pushSafety() : render();
+  }
   if (action === 'parent') return openParent();
   if (action === 'home') { state.notice = ''; state.step = state.setupDone ? 'home' : 1; return render(); }
   if (action === 'edit') { state.notice = ''; state.step = 1; return render(); }
@@ -438,10 +492,12 @@ app.addEventListener('click', (e) => {
 });
 app.addEventListener('input', (e) => {
   const t = e.target;
-  if (t.id === 'pin' || t.id === 'parent-pin') {
+  if (t.id === 'pin' || t.id === 'parent-pin' || t.id === 'bonus-pin') {
     const clean = String(t.value).replace(/\D/g, '').slice(0, 4);
     if (t.value !== clean) t.value = clean;
-    if (t.id === 'pin') state.pinDraft = clean; else state.parentPinDraft = clean;
+    if (t.id === 'pin') state.pinDraft = clean;
+    else if (t.id === 'bonus-pin') state.bonusPin = clean;
+    else state.parentPinDraft = clean;
     return;
   }
   if (t.id === 'blocklist') { state.blockText = t.value; return; }
@@ -454,6 +510,7 @@ app.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   if (e.target.id === 'pin') { e.preventDefault(); finish(); }
   if (e.target.id === 'parent-pin') { e.preventDefault(); unlock(); }
+  if (e.target.id === 'bonus-pin') { e.preventDefault(); confirmBonus(); }
 });
 
 app.addEventListener('change', (e) => {

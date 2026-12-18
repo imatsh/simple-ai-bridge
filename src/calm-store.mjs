@@ -6,6 +6,8 @@ import path from 'node:path';
 import { hashPin, pinMatches, validPin, parseBlocklist, inQuietHours } from './calm-safety.mjs';
 
 export const PROFILES = ['young', 'older', 'guest'];
+/** One parent grant. Further presses do not stack this into hours. */
+export const MAX_BONUS_MINUTES = 15;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export function defaultCalm() {
@@ -15,14 +17,31 @@ export function defaultCalm() {
     toggles: { pii: true, buddy: true, block: false },
     blockText: '',
     profiles: {
-      young: { filter: 80, start: '19:00', end: '07:00' },
-      older: { filter: 55, start: '21:00', end: '07:00' },
-      guest: { filter: 70, start: '20:00', end: '07:00' },
+      young: { filter: 80, start: '19:00', end: '07:00', quietOn: false },
+      older: { filter: 55, start: '21:00', end: '07:00', quietOn: false },
+      guest: { filter: 70, start: '20:00', end: '07:00', quietOn: false },
     },
     bots: { buddy: { filter: 80 } },
-    sessionMinutes: 45, bonusMinutes: 0, playedMs: 0, dayKey: '', bridgeStartedAt: null, running: false,
+    sessionMinutes: 45, bonusMinutes: 0, quietPauseUntil: 0, playedMs: 0, dayKey: '', bridgeStartedAt: null, running: false,
     autoWipe: false, log: [], lowSpec: false, publicGuard: true, streamer: false,
   };
+}
+
+/** Each profile keeps its own times. Quiet hours stay off until a parent sets quietOn true. */
+export function mergeProfiles(saved) {
+  const base = defaultCalm().profiles;
+  const out = {};
+  for (const id of PROFILES) {
+    const extra = saved && saved[id] && typeof saved[id] === 'object' && !Array.isArray(saved[id]) ? saved[id] : {};
+    out[id] = { ...base[id], ...extra, quietOn: extra.quietOn === true };
+  }
+  return out;
+}
+
+function cappedBonus(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(MAX_BONUS_MINUTES, Math.round(n)));
 }
 
 export class CalmStore {
@@ -31,7 +50,7 @@ export class CalmStore {
     if (file && fs.existsSync(file)) {
       try {
         const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) this.data = { ...defaultCalm(), ...parsed, toggles: { ...defaultCalm().toggles, ...(parsed.toggles || {}) }, profiles: { ...defaultCalm().profiles, ...(parsed.profiles || {}) }, bots: { ...defaultCalm().bots, ...(parsed.bots || {}) } };
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) this.data = { ...defaultCalm(), ...parsed, toggles: { ...defaultCalm().toggles, ...(parsed.toggles || {}) }, profiles: mergeProfiles(parsed.profiles), bots: { ...defaultCalm().bots, ...(parsed.bots || {}) }, bonusMinutes: cappedBonus(parsed.bonusMinutes), quietPauseUntil: Number(parsed.quietPauseUntil) || 0 };
       } catch { /* a broken file starts fresh; the old bytes stay on disk */ }
     }
   }
@@ -54,13 +73,21 @@ export class CalmStore {
       ok: true, setupDone: !!d.setupDone, lang: d.lang, game: d.game, ai: d.ai, safety: d.safety,
       pinSet: this.pinSet(), proMode: !!d.proMode, toggles: { ...d.toggles }, blockText: d.blockText,
       profiles: d.profiles, bots: d.bots, running: !!d.running, minutesLeft: this.minutesLeft(),
-      quiet: this.quietNow(), autoWipe: !!d.autoWipe, sessionMinutes: d.sessionMinutes, bonusMinutes: d.bonusMinutes,
+      quiet: this.quietNow(), autoWipe: !!d.autoWipe, sessionMinutes: d.sessionMinutes, bonusMinutes: cappedBonus(d.bonusMinutes),
       lowSpec: !!d.lowSpec, publicGuard: d.publicGuard !== false, streamer: !!d.streamer,
     };
   }
-  quietNow(profile = 'young') {
-    const p = this.data.profiles[profile] || this.data.profiles.young;
+  profile(profile = 'young') { return this.data.profiles[profile] || this.data.profiles.young; }
+  quietPaused() { return Number(this.data.quietPauseUntil) > this.now(); }
+  /** True when this profile's quiet hours are on and the clock is inside them, ignoring a parent pause. */
+  quietWouldBlock(profile = 'young') {
+    const p = this.profile(profile);
+    if (!p || p.quietOn !== true) return false;
     return inQuietHours(this.now(), p.start, p.end);
+  }
+  quietNow(profile = 'young') {
+    if (this.quietPaused()) return false;
+    return this.quietWouldBlock(profile);
   }
   dayStamp() {
     const d = new Date(this.now());
@@ -72,6 +99,7 @@ export class CalmStore {
     this.data.dayKey = key;
     this.data.playedMs = 0;
     this.data.bonusMinutes = 0;
+    this.data.quietPauseUntil = 0;
     this.data.bridgeStartedAt = null;
     this.data.running = false;
     this.save();
@@ -83,15 +111,30 @@ export class CalmStore {
     return ms;
   }
   minutesLeft() {
-    const cap = (Number(this.data.sessionMinutes) || 0) + (Number(this.data.bonusMinutes) || 0);
+    const cap = (Number(this.data.sessionMinutes) || 0) + cappedBonus(this.data.bonusMinutes);
     return Math.max(0, cap - Math.floor(this.elapsedMs() / 60000));
   }
   sessionOver() { return this.elapsedMs() > 0 && this.minutesLeft() <= 0; }
-  addBonus(mins = 15) { this.rollDay(); this.data.bonusMinutes = (Number(this.data.bonusMinutes) || 0) + mins; this.save(); return this.minutesLeft(); }
+  addBonus(mins = 15) {
+    this.rollDay();
+    const before = cappedBonus(this.data.bonusMinutes);
+    const grant = Math.min(MAX_BONUS_MINUTES, Math.max(0, Math.round(Number(mins) || 0)));
+    const added = Math.min(grant, MAX_BONUS_MINUTES - before);
+    this.data.bonusMinutes = before + added;
+    let quietPaused = false;
+    if (this.quietWouldBlock() && this.minutesLeft() > 0) {
+      const current = Number(this.data.quietPauseUntil) || 0;
+      if (!(current > this.now())) this.data.quietPauseUntil = this.now() + this.minutesLeft() * 60000;
+      quietPaused = this.quietPaused();
+    }
+    this.save();
+    return { minutesLeft: this.minutesLeft(), added, already: added === 0, quietPaused };
+  }
   resetTimer() {
     this.rollDay();
     this.data.playedMs = 0;
     this.data.bonusMinutes = 0;
+    this.data.quietPauseUntil = 0;
     this.data.bridgeStartedAt = this.data.running ? this.now() : null;
     this.save();
     return this.minutesLeft();
@@ -128,6 +171,7 @@ export function cleanProfile(input, prev) {
   }
   if (typeof input.start === 'string' && TIME.test(input.start)) out.start = input.start;
   if (typeof input.end === 'string' && TIME.test(input.end)) out.end = input.end;
+  if (typeof input.quietOn === 'boolean') out.quietOn = input.quietOn;
   return out;
 }
 export function blocklistOf(data) {

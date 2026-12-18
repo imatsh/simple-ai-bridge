@@ -14,6 +14,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { EventEmitter } from 'node:events';
 import { ROOT, DEFAULTS, deepMerge, loadConfig, JsonStore, ToolError, strictNumber } from './src/config.mjs';
+import { wipeSavedAppData } from './src/fresh-start.mjs';
 import { effectiveCap, tokenCount, MAX_EST_TOKENS } from './src/budget.mjs';
 import { Connection } from './src/rcon.mjs';
 import { Triggers, TRIGGERS } from './src/triggers.mjs';
@@ -80,7 +81,8 @@ export async function createApp(opts = {}) {
   const AppWS = countingWebSocket(outbound, opts.WebSocketImpl || globalThis.WebSocket);
   const AppDiscordWS = opts.discordWebSocketImpl ? countingWebSocket(outbound, opts.discordWebSocketImpl) : null;
   const appRoot = opts.appRoot || ROOT;
-  const dataDir = opts.dataDir || process.env.DATA_DIR || path.join(ROOT, 'data');
+  const dataDir = opts.dataDir || process.env.DATA_DIR || path.join(appRoot, 'data');
+  wipeSavedAppData(dataDir, appRoot);
   fs.mkdirSync(dataDir, { recursive: true });
   const publicDir = path.join(ROOT, 'public');
   const calmApi = createCalmApi({ dataDir, now, fetchImpl: appFetch, updateFetch: opts.updateFetch || globalThis.fetch });
@@ -996,9 +998,9 @@ if (isMain) {
   const remote = app.host === '0.0.0.0' && app.config.lanRemote && app.config.lanRemote.enabled === true;
   if (process.env.SAB_CALM === '1') {
     // Calm launcher window: three plain-English lines, no techy scroll.
-    console.log('\n  ✅ Simple AI Bridge is running safely on your computer. Nothing was installed.');
-    console.log('  🌐 Your browser opens at http://localhost:' + app.port + '/' + (remote ? '  ·  Phone remote: on (home Wi-Fi + PIN)' : ''));
-    console.log('  ⏹️  To turn it off: click "Stop & Close Completely" in your browser, or close this window.\n');
+    console.log('\n  Simple AI Bridge is running. Leave this window open while you use it.');
+    console.log('  Your browser opens at http://localhost:' + app.port + '/' + (remote ? '  ·  Phone remote: on (home Wi-Fi + PIN)' : ''));
+    console.log('  To stop: click "Stop & Close Completely" in the browser, or close this window.\n');
   } else {
   const s = app.ctx.conn.status();
   console.log('\n  ' + PRODUCT + ' ' + VERSION + '  (Connect Any AI to Minecraft)');

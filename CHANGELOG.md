@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 > This history covers Simple AI Bridge from its origin as a private family project (2026-12-09) through v0.9.5 (2026-12-13). Entries from v0.7.0 onwards were verified from saved release snapshots; earlier entries (origin through v0.6.0) were compiled from project milestone records.
 
+## [1.0.0] - 2026-12-18
+
+### Fixed
+- **Windows portable launcher (`start.bat`)**: double-clicking it opens the page when the bridge is ready, uses a `node.exe` beside the launcher when one is there, and tells you to leave the black window open. To stop, click **Stop & Close Completely** or close the window.
+- **Quiet hours**: off until a parent turns them on and sets the times, separately for each child profile, behind the parent PIN. The home page names the start time that was set.
+- **Ask a parent for more time**: the home button asks for the parent PIN before adding 15 minutes. That time lets the bridge be used, including while quiet hours are on, and it does not pile up into hundreds of hours.
+- **Fresh start**: the first launch of this update clears Simple AI Bridge's own saved files in its `data` folder, including an old play timer. It does not delete `config.json`, Minecraft worlds, or other files outside that folder.
+
 ## [0.9.5] - 2026-12-13
 
 ### Family Privacy & Defense-in-Depth Hardening (Multi-AI Audit Sweep)
