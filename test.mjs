@@ -4560,7 +4560,7 @@ describe('Phase 1: calm safety, games, and local AI', () => {
     now = at(12, 0) + 50 * 60000;
     const late = await t.post('/api/calm/live', {});
     assert.equal(late.status, 409);
-    const bonus = await t.post('/api/calm/bonus', {}, { 'x-parent-token': token });
+    const bonus = await t.post('/api/calm/bonus', { minutes: 15 }, { 'x-parent-token': token });
     assert.equal(bonus.status, 200);
     assert.ok(bonus.body.minutesLeft > 0);
     assert.equal((await t.post('/api/calm/live', {})).status, 200);
@@ -4593,31 +4593,39 @@ describe('Phase 1: calm safety, games, and local AI', () => {
     const blocked = await quiet.post('/api/calm/bridge', { action: 'start' });
     assert.equal(blocked.status, 409);
     assert.match(blocked.body.error, /Quiet hours/);
-    const noPin = await quiet.post('/api/calm/bonus', {});
+    const noPin = await quiet.post('/api/calm/bonus', { minutes: 30 });
     assert.equal(noPin.status, 401);
-    const grant = await quiet.post('/api/calm/bonus', {}, { 'x-parent-token': nightToken });
-    assert.equal(grant.status, 200);
-    assert.equal(grant.body.added, 15);
-    assert.equal(grant.body.quietPaused, true);
-    assert.ok(grant.body.minutesLeft > 0 && grant.body.minutesLeft <= 60);
-    assert.equal((await quiet.post('/api/calm/bridge', { action: 'start' })).status, 200, 'added time lets the bridge run');
-    const again = await quiet.post('/api/calm/bonus', {}, { 'x-parent-token': nightToken });
-    assert.equal(again.body.added, 0);
-    assert.ok(again.body.minutesLeft <= 60);
-    for (let i = 0; i < 5; i++) {
-      const piled = await quiet.post('/api/calm/bonus', {}, { 'x-parent-token': nightToken });
-      assert.ok(piled.body.minutesLeft <= 60, 'minutes stayed ' + piled.body.minutesLeft);
-      assert.ok(piled.body.bonusMinutes <= 15);
+    const bad = await quiet.post('/api/calm/bonus', { minutes: 45 }, { 'x-parent-token': nightToken });
+    assert.equal(bad.status, 400);
+    let bonusSoFar = 0;
+    for (const minutes of [15, 30, 60, 120]) {
+      const grant = await quiet.post('/api/calm/bonus', { minutes }, { 'x-parent-token': nightToken });
+      assert.equal(grant.status, 200, String(minutes));
+      assert.equal(grant.body.added, minutes, 'added exactly ' + minutes);
+      assert.equal(grant.body.chosen, minutes);
+      bonusSoFar += minutes;
+      assert.equal(grant.body.bonusMinutes, bonusSoFar);
+      assert.equal(grant.body.quietPaused, true);
     }
-    const { CalmStore, MAX_BONUS_MINUTES } = await import('./src/calm-store.mjs');
+    assert.equal((await quiet.post('/api/calm/bridge', { action: 'start' })).status, 200, 'added time lets the bridge run');
+    const again = await quiet.post('/api/calm/bonus', { minutes: 120 }, { 'x-parent-token': nightToken });
+    assert.equal(again.body.added, 120, 'a later 2 hour choice still adds 2 hours');
+    assert.equal(again.body.bonusMinutes, bonusSoFar + 120);
+    const { CalmStore, BONUS_CHOICES } = await import('./src/calm-store.mjs');
+    assert.deepEqual(BONUS_CHOICES, [15, 30, 60, 120]);
     const store = new CalmStore(null, () => night);
     store.data.profiles.young.quietOn = true;
-    store.data.bonusMinutes = 1095 * 60;
-    for (let i = 0; i < 4000; i++) store.addBonus(15);
-    assert.equal(store.data.bonusMinutes, MAX_BONUS_MINUTES);
-    assert.ok(store.minutesLeft() <= 60);
+    let total = 0;
+    for (const n of BONUS_CHOICES) {
+      const got = store.addBonus(n);
+      assert.equal(got.added, n);
+      total += n;
+      assert.equal(store.data.bonusMinutes, total);
+    }
+    assert.equal(store.addBonus(120).added, 120);
+    assert.equal(store.addBonus(7).added, 0);
     assert.equal(store.quietNow(), false, 'the grant pauses quiet hours');
-    assert.equal(store.view().bonusMinutes, 15);
+    assert.equal(store.view().bonusMinutes, total + 120);
   });
 
   test('quiet hours show the saved time, and Add 15 Minutes asks for the parent PIN', () => {
@@ -4625,6 +4633,10 @@ describe('Phase 1: calm safety, games, and local AI', () => {
     assert.match(js, /bonus-ask/);
     assert.match(js, /id="bonus-pin" type="password"/);
     assert.match(js, /confirmBonus/);
+    assert.match(js, /\[15, 30, 60, 120\]/);
+    assert.match(js, /data-action="bonus-confirm" data-value="\$\{n\}"/);
+    assert.match(js, /minutes: Number\(mins\)/);
+    assert.ok(!/MAX_BONUS_MINUTES\s*=\s*15/.test(fs.readFileSync(path.join(ROOT, 'src', 'calm-store.mjs'), 'utf8')));
     assert.match(js, /timerQuiet/);
     assert.match(js, /clockLabel\(young\.start\)/);
     assert.ok(!js.includes('8:00 pm'), 'the page does not bake in 8:00 pm');
@@ -4634,6 +4646,8 @@ describe('Phase 1: calm safety, games, and local AI', () => {
       assert.match(home.timerQuiet, /\{time\}/);
       assert.ok(!/8:00 pm|às 20:00/.test(home.timerBody + home.timerQuiet), code);
       assert.match(home.bonusAsk, /PIN/);
+      assert.equal(home.bonus15, home.bonus15.trim());
+      for (const key of ['bonus15', 'bonus30', 'bonus60', 'bonus120', 'bonusPick']) assert.ok(home[key], code + ' ' + key);
     }
   });
 

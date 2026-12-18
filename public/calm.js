@@ -283,9 +283,13 @@ function timerLine() {
   }
   return L.home.timerBody.replace('{mins}', mins);
 }
+function bonusLabel(mins) {
+  return { 15: L.home.bonus15, 30: L.home.bonus30, 60: L.home.bonus60, 120: L.home.bonus120 }[mins] || '';
+}
 function bonusBox() {
   if (!state.askingParent) return `${btn('quiet', 'bonus-ask', 'clock', L.home.bonus)}<p class="hint">${esc(L.home.bonusHelp)}</p>`;
-  return `<label class="field" for="bonus-pin"><span class="lbl">${esc(L.home.bonusAsk)}</span><input id="bonus-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" value="${esc(state.bonusPin)}"></label>${btn('primary', 'bonus-confirm', 'clock', L.home.bonusConfirm)}`;
+  const picks = [15, 30, 60, 120].map((n) => `<button type="button" class="btn quiet" data-action="bonus-confirm" data-value="${n}"><span>${esc(bonusLabel(n))}</span></button>`).join('');
+  return `<label class="field" for="bonus-pin"><span class="lbl">${esc(L.home.bonusAsk)}</span><input id="bonus-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" value="${esc(state.bonusPin)}"></label><p class="hint">${esc(L.home.bonusPick)}</p><div class="pair">${picks}</div>`;
 }
 async function api(method, path, body, token) {
   const headers = { 'content-type': 'application/json' };
@@ -412,18 +416,20 @@ async function flipToggle(key) {
   if (state.setupDone) await pushSafety(); else render();
 }
 
-async function confirmBonus() {
+async function confirmBonus(mins) {
   const pin = state.bonusPin;
+  const amount = bonusLabel(Number(mins));
+  if (!amount) return;
   if (!/^\d{4}$/.test(pin)) { state.homeNotice = L.parent.pinWrong; return render(); }
   const unlocked = await api('POST', '/api/calm/unlock', { pin });
   if (!unlocked.data || unlocked.status >= 400) { state.homeNotice = (unlocked.data && unlocked.data.error) || L.parent.pinWrong; return render(); }
-  const res = await api('POST', '/api/calm/bonus', {}, unlocked.data.token);
+  const res = await api('POST', '/api/calm/bonus', { minutes: Number(mins) }, unlocked.data.token);
   if (!res.data || res.status >= 400) { state.homeNotice = (res.data && res.data.error) || L.common.saveFailed; return render(); }
   applyServer(res.data);
   state.askingParent = false;
   state.bonusPin = '';
-  if (res.data.added > 0 && res.data.quietPaused) state.homeNotice = L.home.bonusQuiet;
-  else if (res.data.added > 0) state.homeNotice = L.home.bonusDone;
+  if (res.data.added > 0 && res.data.quietPaused) state.homeNotice = L.home.bonusQuiet.replace('{amount}', amount);
+  else if (res.data.added > 0) state.homeNotice = L.home.bonusDone.replace('{amount}', amount);
   else if (res.data.minutesLeft > 0) state.homeNotice = L.home.bonusAlready.replace('{mins}', String(res.data.minutesLeft));
   else state.homeNotice = L.home.bonusNone;
   render();
@@ -449,7 +455,7 @@ app.addEventListener('click', (e) => {
     if (!state.pinSet) { state.homeNotice = L.home.bonusNeedPin; return render(); }
     state.askingParent = true; state.bonusPin = ''; state.homeNotice = ''; return render();
   }
-  if (action === 'bonus-confirm') return confirmBonus();
+  if (action === 'bonus-confirm') return confirmBonus(value);
   if (action === 'quiet-toggle') {
     const id = el.dataset.profile;
     if (!state.profiles[id]) return;
@@ -510,7 +516,7 @@ app.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   if (e.target.id === 'pin') { e.preventDefault(); finish(); }
   if (e.target.id === 'parent-pin') { e.preventDefault(); unlock(); }
-  if (e.target.id === 'bonus-pin') { e.preventDefault(); confirmBonus(); }
+  if (e.target.id === 'bonus-pin') { e.preventDefault(); }
 });
 
 app.addEventListener('change', (e) => {

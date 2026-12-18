@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
-import { CalmStore, cleanProfile, blocklistOf, PROFILES } from './calm-store.mjs';
+import { CalmStore, cleanProfile, blocklistOf, PROFILES, BONUS_CHOICES } from './calm-store.mjs';
 import { filterText, testSafetyRules, validPin } from './calm-safety.mjs';
 import { discoverLan, MINECRAFT_COMPAT } from './minecraft-lan.mjs';
 import { detectLocalEngines, ollamaChat } from './local-ai.mjs';
@@ -162,9 +162,11 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
 
   function bonus(body, token) {
     if (!store.pinSet() || !authed(token)) return { status: 401, body: { ok: false, error: 'A parent PIN is required to add time.' } };
-    const grant = store.addBonus(15);
-    if (grant.added > 0) store.addLog({ rule: 'bonus', summary: grant.quietPaused ? 'A parent added 15 minutes and paused quiet hours for that time.' : 'A parent added 15 minutes.' });
-    return { status: 200, body: { ...store.view(), added: grant.added, already: grant.already, quietPaused: grant.quietPaused } };
+    const minutes = Math.round(Number(body && body.minutes));
+    if (!BONUS_CHOICES.includes(minutes)) return { status: 400, body: { ok: false, error: 'Pick 15 minutes, 30 minutes, 1 hour, or 2 hours.' } };
+    const grant = store.addBonus(minutes);
+    if (grant.added > 0) store.addLog({ rule: 'bonus', summary: grant.quietPaused ? 'A parent added ' + minutes + ' minutes and paused quiet hours for that time.' : 'A parent added ' + minutes + ' minutes.' });
+    return { status: 200, body: { ...store.view(), added: grant.added, already: grant.already, quietPaused: grant.quietPaused, chosen: minutes } };
   }
   function timer(body, token) {
     if (!store.pinSet() || !authed(token)) return { status: 401, body: { ok: false, error: 'A parent PIN is required to reset play time.' } };

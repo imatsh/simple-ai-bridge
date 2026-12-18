@@ -6,8 +6,8 @@ import path from 'node:path';
 import { hashPin, pinMatches, validPin, parseBlocklist, inQuietHours } from './calm-safety.mjs';
 
 export const PROFILES = ['young', 'older', 'guest'];
-/** One parent grant. Further presses do not stack this into hours. */
-export const MAX_BONUS_MINUTES = 15;
+/** Parent picks one of these. Each press adds that many minutes, with no 15-minute total cap. */
+export const BONUS_CHOICES = [15, 30, 60, 120];
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export function defaultCalm() {
@@ -38,10 +38,10 @@ export function mergeProfiles(saved) {
   return out;
 }
 
-function cappedBonus(value) {
+function storedBonus(value) {
   const n = Number(value);
-  if (!Number.isFinite(n)) return 0;
-  return Math.max(0, Math.min(MAX_BONUS_MINUTES, Math.round(n)));
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.round(n);
 }
 
 export class CalmStore {
@@ -50,7 +50,7 @@ export class CalmStore {
     if (file && fs.existsSync(file)) {
       try {
         const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) this.data = { ...defaultCalm(), ...parsed, toggles: { ...defaultCalm().toggles, ...(parsed.toggles || {}) }, profiles: mergeProfiles(parsed.profiles), bots: { ...defaultCalm().bots, ...(parsed.bots || {}) }, bonusMinutes: cappedBonus(parsed.bonusMinutes), quietPauseUntil: Number(parsed.quietPauseUntil) || 0 };
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) this.data = { ...defaultCalm(), ...parsed, toggles: { ...defaultCalm().toggles, ...(parsed.toggles || {}) }, profiles: mergeProfiles(parsed.profiles), bots: { ...defaultCalm().bots, ...(parsed.bots || {}) }, bonusMinutes: storedBonus(parsed.bonusMinutes), quietPauseUntil: Number(parsed.quietPauseUntil) || 0 };
       } catch { /* a broken file starts fresh; the old bytes stay on disk */ }
     }
   }
@@ -73,7 +73,7 @@ export class CalmStore {
       ok: true, setupDone: !!d.setupDone, lang: d.lang, game: d.game, ai: d.ai, safety: d.safety,
       pinSet: this.pinSet(), proMode: !!d.proMode, toggles: { ...d.toggles }, blockText: d.blockText,
       profiles: d.profiles, bots: d.bots, running: !!d.running, minutesLeft: this.minutesLeft(),
-      quiet: this.quietNow(), autoWipe: !!d.autoWipe, sessionMinutes: d.sessionMinutes, bonusMinutes: cappedBonus(d.bonusMinutes),
+      quiet: this.quietNow(), autoWipe: !!d.autoWipe, sessionMinutes: d.sessionMinutes, bonusMinutes: storedBonus(d.bonusMinutes),
       lowSpec: !!d.lowSpec, publicGuard: d.publicGuard !== false, streamer: !!d.streamer,
     };
   }
@@ -111,15 +111,15 @@ export class CalmStore {
     return ms;
   }
   minutesLeft() {
-    const cap = (Number(this.data.sessionMinutes) || 0) + cappedBonus(this.data.bonusMinutes);
+    const cap = (Number(this.data.sessionMinutes) || 0) + storedBonus(this.data.bonusMinutes);
     return Math.max(0, cap - Math.floor(this.elapsedMs() / 60000));
   }
   sessionOver() { return this.elapsedMs() > 0 && this.minutesLeft() <= 0; }
-  addBonus(mins = 15) {
+  addBonus(mins) {
     this.rollDay();
-    const before = cappedBonus(this.data.bonusMinutes);
-    const grant = Math.min(MAX_BONUS_MINUTES, Math.max(0, Math.round(Number(mins) || 0)));
-    const added = Math.min(grant, MAX_BONUS_MINUTES - before);
+    const choice = Math.round(Number(mins));
+    const added = BONUS_CHOICES.includes(choice) ? choice : 0;
+    const before = storedBonus(this.data.bonusMinutes);
     this.data.bonusMinutes = before + added;
     let quietPaused = false;
     if (this.quietWouldBlock() && this.minutesLeft() > 0) {
