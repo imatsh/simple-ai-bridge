@@ -9,6 +9,7 @@ function defaults() {
   return {
     lang: 'en', step: 1, game: '', ai: '', safety: 'family',
     pin: '', pinDraft: '', parentPinDraft: '', pinSet: false, parentUnlocked: false, running: false, proMode: false, logEntries: null,
+    lowSpec: false, publicGuard: true, streamer: false, updateNote: '', skillNote: '', skillReady: '',
     toggles: { pii: true, buddy: true, block: false }, blockText: '',
     profiles: {
       young: { filter: 80, start: '19:00', end: '07:00' },
@@ -55,8 +56,14 @@ function choice(action, value, title, hint, selected) {
     ${selected ? `<span class="choice-mark">${icon('check')}<span>${esc(L.common.chosen)}</span></span>` : ''}
   </button>`;
 }
+function flagOn(key) {
+  if (key === 'lowSpec') return !!state.lowSpec;
+  if (key === 'publicGuard') return state.publicGuard !== false;
+  if (key === 'streamer') return !!state.streamer;
+  return !!state.toggles[key];
+}
 function toggleRow(key, title, hint) {
-  const on = !!state.toggles[key];
+  const on = flagOn(key);
   return `<button type="button" class="switch-row" role="switch" aria-checked="${on}" data-action="toggle" data-value="${key}">
     <span class="choice-copy"><span class="choice-title">${esc(title)}</span><span class="choice-hint">${esc(hint)}</span></span>
     <span class="switch-side"><span class="switch" aria-hidden="true"><span class="knob"></span></span><span class="switch-word">${esc(on ? L.common.on : L.common.off)}</span></span>
@@ -209,6 +216,20 @@ function renderParent() {
       <p class="hint">${esc(L.parent.logNote)}</p>
       <ul class="log">${(state.logEntries && state.logEntries.length ? state.logEntries : [L.parent.log1, L.parent.log2, L.parent.log3]).map((line) => '<li>' + esc(line) + '</li>').join('')}</ul>
     </section>
+    <section class="box">
+      <h2>${esc(L.parent.moreTitle)}</h2>
+      <p class="hint">${esc(L.parent.moreHint)}</p>
+      ${btn('quiet', 'updates', 'search', L.parent.updates)}
+      ${state.updateNote ? `<p class="note" role="status">${esc(state.updateNote)}</p>` : ''}
+      ${toggleRow('lowSpec', L.parent.lowSpec, L.parent.lowSpecHint)}
+      ${toggleRow('publicGuard', L.parent.publicGuard, L.parent.publicGuardHint)}
+      ${toggleRow('streamer', L.parent.streamer, L.parent.streamerHint)}
+      ${btn('quiet', 'forget', 'stop', L.parent.forget)}
+      <p class="hint">${esc(L.parent.skillsHint)}</p>
+      ${btn('quiet', 'preview-skill', 'check', L.parent.preview)}
+      ${state.skillNote ? `<p class="note">${esc(state.skillNote)}</p>` : ''}
+      ${state.skillReady ? btn('quiet', 'approve-skill', 'check', L.parent.approve) : ''}
+    </section>
     <p class="link-row"><button type="button" class="link" data-action="home">${esc(L.parent.back)}</button><button type="button" class="link" data-action="lock">${esc(L.parent.lock)}</button><a class="link" href="/index.html">${esc(L.parent.advanced)}</a></p>
     ${notice()}
   </main>${footer(true)}`;
@@ -255,6 +276,9 @@ function applyServer(data) {
   state.running = !!data.running;
   if (typeof data.minutesLeft === 'number') state.minutes = data.minutesLeft;
   if (typeof data.proMode === 'boolean') state.proMode = data.proMode;
+  if (typeof data.lowSpec === 'boolean') state.lowSpec = data.lowSpec;
+  if (typeof data.publicGuard === 'boolean') state.publicGuard = data.publicGuard;
+  if (typeof data.streamer === 'boolean') state.streamer = data.streamer;
   if (data.toggles) state.toggles = { ...state.toggles, ...data.toggles };
   if (typeof data.blockText === 'string') state.blockText = data.blockText;
   if (data.profiles) {
@@ -344,6 +368,14 @@ async function pushSafety() {
   render();
 }
 async function flipToggle(key) {
+  if (key === 'lowSpec' || key === 'publicGuard' || key === 'streamer') {
+    state[key] = !flagOn(key);
+    if (state.setupDone) {
+      const res = await api('POST', '/api/calm/flags', { lowSpec: !!state.lowSpec, publicGuard: state.publicGuard !== false, streamer: !!state.streamer });
+      if (res.data && res.status < 400) applyServer(res.data);
+    }
+    return render();
+  }
   const next = !state.toggles[key];
   if (key === 'block' && next && !state.blockText) state.blockText = L.parent.blockSample;
   state.toggles[key] = next;
@@ -375,6 +407,25 @@ app.addEventListener('click', (e) => {
   if (action === 'lock') { try { sessionStorage.removeItem('sab-parent-token'); } catch { /* already locked */ } state.parentUnlocked = false; state.parentPinDraft = ''; state.step = 'gate'; return render(); }
   if (action === 'mode') { state.proMode = value === 'pro'; return state.setupDone ? pushSafety() : render(); }
   if (action === 'toggle') return flipToggle(value);
+  if (action === 'updates') return (async () => {
+    const res = await api('POST', '/api/calm/updates', {});
+    const data = res.data || {};
+    state.updateNote = data.offline ? data.message : (data.steps || []).join(' ');
+    if (!state.updateNote) state.updateNote = data.message || L.parent.updatesHint;
+    render();
+  })();
+  if (action === 'forget') return (async () => { const res = await api('POST', '/api/calm/forget', {}); state.updateNote = res.status < 400 ? L.parent.forgetHint : ((res.data && res.data.error) || L.common.saveFailed); render(); })();
+  if (action === 'preview-skill') return (async () => {
+    const res = await api('POST', '/api/calm/skills/preview', { skill: state.skillDraft || null });
+    if (!res.data || res.status >= 400) { state.skillNote = (res.data && res.data.error) || L.parent.skillsHint; state.skillReady = ''; return render(); }
+    state.skillReady = res.data.id; state.skillNote = res.data.title + ' · ' + res.data.steps; render();
+  })();
+  if (action === 'approve-skill') return (async () => {
+    const res = await api('POST', '/api/calm/skills/approve', { id: state.skillReady });
+    state.skillNote = res.data && res.data.ok ? L.parent.approve : ((res.data && res.data.error) || L.parent.skillsHint);
+    if (res.data && res.data.ok) state.skillReady = '';
+    render();
+  })();
   if (action === 'test-rules') return (async () => {
     const res = await api('POST', '/api/calm/test-rules', {});
     if (!res.data || res.status >= 400) { state.testResult = (res.data && res.data.error) || L.parent.testResult; return render(); }

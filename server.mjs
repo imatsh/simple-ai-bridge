@@ -83,7 +83,7 @@ export async function createApp(opts = {}) {
   const dataDir = opts.dataDir || process.env.DATA_DIR || path.join(ROOT, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
   const publicDir = path.join(ROOT, 'public');
-  const calmApi = createCalmApi({ dataDir, now, fetchImpl: appFetch });
+  const calmApi = createCalmApi({ dataDir, now, fetchImpl: appFetch, updateFetch: opts.updateFetch || null });
 
   const settings = new JsonStore(path.join(dataDir, 'settings.json'), { uiMode: config.uiMode, pgSafe: config.pgSafe, secretsHidden: true, safeZero: false, dryRun: false, vibe: null });
   // v0.8 lanes: "home" (Home & Mates, free) or "streamer" (Streamer Pro), saved as "lane" in config.json.

@@ -68,6 +68,81 @@ Players.PlayerRemoving:Connect(function(player)
 end)
 
 -- Player chat goes through TextChatService. NPC lines stay in sessionChat and are dropped when the player leaves.
+local PathfindingService = game:GetService("PathfindingService")
+local RunService = game:GetService("RunService")
+local lastPathAt = 0
+
+local function claimOwner(part)
+  if part:IsA("BasePart") and not part.Anchored then
+    part:SetNetworkOwner(nil)
+  end
+end
+
+local function claimModel(model)
+  for _, part in ipairs(model:GetDescendants()) do
+    if part:IsA("BasePart") or part:IsA("VehicleSeat") then
+      claimOwner(part)
+    end
+  end
+end
+
+local function afterUnseat(model)
+  RunService.Heartbeat:Wait()
+  claimModel(model)
+end
+
+local function watchSeat(humanoid, model)
+  humanoid.Seated:Connect(function(seated, seatPart)
+    if seated and seatPart == nil then
+      return
+    end
+    if not seated then
+      task.spawn(function()
+        afterUnseat(model)
+      end)
+    end
+  end)
+end
+
+local function hoverPath(fromPos, toPos)
+  local now = os.clock()
+  if now - lastPathAt < 0.5 then
+    return nil
+  end
+  lastPathAt = now
+  local path = PathfindingService:CreatePath({ AgentHeight = 5, AgentCanJump = true })
+  path:ComputeAsync(fromPos, toPos)
+  return path
+end
+
+local function buildFerrisWheel(parent)
+  local hub = Instance.new("Part")
+  hub.Name = "FerrisHub"
+  hub.Anchored = true
+  hub.Parent = parent
+  local wheel = Instance.new("Part")
+  wheel.Name = "FerrisWheel"
+  wheel.Anchored = false
+  wheel.Parent = parent
+  local hinge = Instance.new("HingeConstraint")
+  hinge.ActuatorType = Enum.ActuatorType.Motor
+  hinge.AngularVelocity = 0.35
+  hinge.Parent = wheel
+  for index = 1, 8 do
+    local cabin = Instance.new("Part")
+    cabin.Name = "Cabin"
+    cabin.Anchored = false
+    cabin.Parent = wheel
+    local seat = Instance.new("Seat")
+    seat.Name = "CabinSeat"
+    seat.Parent = cabin
+    claimOwner(cabin)
+    claimOwner(seat)
+  end
+  claimOwner(wheel)
+  return hinge
+end
+
 local chatReady = TextChatService ~= nil
 
 return {
@@ -75,4 +150,5 @@ return {
   filterText = filterText,
   sayAsNpc = sayAsNpc,
   chatReady = chatReady,
+  buildFerrisWheel = buildFerrisWheel,
 }

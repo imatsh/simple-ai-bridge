@@ -14,6 +14,13 @@
 
 **Zero npm dependencies. Zero server bills. Five-minute setup. Starts in Safe $0 Mode: no key, nothing sent to any AI service, nothing that can cost money.**
 
+### Two ways to play / No surprise bills
+
+1. **Plug in your own AI agent.** Claude Desktop, Cursor, Grok Bot, or a free local AI on this PC can drive the bridge. No API key is required for the local one, and nothing is billed from here.
+2. **Ride with the in-game buddy.** That is the fun mode: a kids-friendly buddy that walks, flies, and plays mini-games with you, including carnival rides. Shortcuts such as `!menu` and `!build` work even at $0.
+
+Bills only happen if you later choose a paid key of your own. Safe $0 Mode never sends a paid call.
+
 ---
 
 ## Built Live in Minecraft (1-Click Safe $0 Mode)
@@ -311,7 +318,7 @@ Anything that talks MCP over HTTP POST (protocol 2025-06-18, 2025-03-26, 2024-11
 node setup.mjs          # friendly wizard: PC or rented server, RCON, cap, Safe $0 / Ollama, Discord; writes config.json
 node setup.mjs --check  # health check only
 node server.mjs         # or double-click a launcher
-npm test                # 362 automated tests (no network, no real AI)
+npm test                # 369 automated tests (no network, no real AI)
 node scripts/build-release.mjs   # optional: a clean release zip + SHA256SUMS.txt in dist-release/
 ```
 More in **SETUP.md** (real server, AI keys, OBS, relay), **FAQ.md** and **HELP.md**.
@@ -327,7 +334,7 @@ More in **SETUP.md** (real server, AI keys, OBS, relay), **FAQ.md** and **HELP.m
 
 ## What's Live vs Coming Soon
 
-- **Live in the code now (362/362 automated tests passing):** everything described above, including Safe $0 Mode, the status pill, the demo banner, `$0` Local Learning, the viral moment, the chaos poll, the spend simulator, the launchers, and the setup wizard. Live-playtested on Paper 1.21.6 and free local Ollama.
+- **Live in the code now (369/369 automated tests passing):** everything described above, including Safe $0 Mode, the status pill, the demo banner, `$0` Local Learning, the viral moment, the chaos poll, the spend simulator, the launchers, and the setup wizard. Live-playtested on Paper 1.21.6 and free local Ollama.
 - **Coming Soon:**
   - One-click desktop installers (`.exe` / `.dmg`); today it runs from the launchers or `node server.mjs`.
   - A public hosted relay URL for Cross-Stream Sabotage (the Worker code and `wrangler.toml` are ready to self-host).

@@ -9,6 +9,14 @@ import { filterText, testSafetyRules, validPin } from './calm-safety.mjs';
 import { discoverLan, MINECRAFT_COMPAT } from './minecraft-lan.mjs';
 import { detectLocalEngines, ollamaChat } from './local-ai.mjs';
 import { listLocaleFiles, safeLocalePath } from './locales-pack.mjs';
+import { checkForUpdates } from './updates.mjs';
+import { createSkillGate } from './skills.mjs';
+import { createBuildLog } from './builds.mjs';
+import { catalog, chatMenu, parseShortcut, robloxMenu } from './catalog.mjs';
+import { STARTER_GAMES } from './arcade.mjs';
+import { minecraftCarnivalSkill } from './carnival.mjs';
+import { publicServerBlocked, contextLimit } from './home-guard.mjs';
+import { voiceStatus } from './voice-offline.mjs';
 import { ROOT } from './config.mjs';
 
 const LANG = /^[A-Za-z0-9_-]{1,40}$/;
@@ -17,9 +25,13 @@ const AIS = new Set(['', 'local', 'cloud', 'none']);
 
 function tokenHash(token) { return createHash('sha256').update(token).digest('hex'); }
 
-export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = globalThis.fetch, discover = discoverLan, localesDir = path.join(ROOT, 'locales') } = {}) {
+export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = globalThis.fetch, updateFetch = null, discover = discoverLan, localesDir = path.join(ROOT, 'locales') } = {}) {
   const store = new CalmStore(path.join(dataDir, 'calm.json'), now);
   const tokens = new Map();
+  const chat = [];
+  const skills = createSkillGate();
+  const builds = createBuildLog();
+  const calls = { updates: 0 };
   const issue = () => {
     const token = randomBytes(24).toString('hex');
     tokens.set(tokenHash(token), now() + 12 * 60 * 60 * 1000);
@@ -61,6 +73,18 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'POST' && sub === 'test-rules') return rules(token);
     if (method === 'POST' && sub === 'filter') return runFilter(body);
     if (method === 'POST' && sub === 'wipe-log') return wipe(token);
+    if (method === 'POST' && sub === 'updates') return updates(token);
+    if (method === 'POST' && sub === 'forget') return forget(token);
+    if (method === 'POST' && sub === 'flags') return flags(body, token);
+    if (method === 'POST' && sub === 'skills/preview') return skillPreview(body, token);
+    if (method === 'POST' && sub === 'skills/approve') return skillApprove(body, token);
+    if (method === 'POST' && sub === 'build') return pushBuild(body, token);
+    if (method === 'POST' && sub === 'undo') return undo(token);
+    if (method === 'POST' && sub === 'save-build') return saveBuild(token);
+    if (method === 'POST' && sub === 'shortcut') return shortcut(body);
+    if (method === 'GET' && sub === 'catalog') return { status: 200, body: { ok: true, ...menu() } };
+    if (method === 'POST' && sub === 'connect') return connect(body);
+    if (method === 'POST' && sub === 'chat') return remember(body);
     return { status: 404, body: { ok: false, error: 'No such calm action.' } };
   }
 
@@ -197,5 +221,76 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     return { status: 200, body: { ok: true, entries: [] } };
   }
 
-  return { handle, store };
+  function parent(token) {
+    if (!guard(token)) return { status: 401, body: { ok: false, error: 'A parent PIN is required.' } };
+    return null;
+  }
+  async function updates(token) {
+    const denied = parent(token); if (denied) return denied;
+    calls.updates += 1;
+    const report = await checkForUpdates({ fetchImpl: updateFetch, current: '0.9.5' });
+    return { status: 200, body: report };
+  }
+  function forget(token) {
+    const denied = parent(token); if (denied) return denied;
+    const n = chat.length; chat.length = 0;
+    return { status: 200, body: { ok: true, cleared: n } };
+  }
+  function flags(body, token) {
+    const denied = parent(token); if (denied) return denied;
+    if (typeof body.lowSpec === 'boolean') store.data.lowSpec = body.lowSpec;
+    if (typeof body.publicGuard === 'boolean') store.data.publicGuard = body.publicGuard;
+    if (typeof body.streamer === 'boolean') store.data.streamer = body.streamer;
+    store.save();
+    return { status: 200, body: { ...store.view(), context: contextLimit(store.data.lowSpec), voice: voiceStatus({ enabled: false, binaryPresent: false }) } };
+  }
+  function skillPreview(body, token) {
+    const denied = parent(token); if (denied) return denied;
+    try { return { status: 200, body: skills.preview(body.skill || body) }; }
+    catch (e) { return { status: 400, body: { ok: false, error: e.message } }; }
+  }
+  function skillApprove(body, token) {
+    const denied = parent(token); if (denied) return denied;
+    const result = skills.approve(String(body.id || ''));
+    return { status: result.ok ? 200 : 400, body: result };
+  }
+  function pushBuild(body, token) {
+    const denied = parent(token); if (denied) return denied;
+    const row = builds.push({ label: body.label, block: body.block, at: body.at });
+    return { status: 200, body: { ok: true, step: row, left: builds.size() } };
+  }
+  function undo(token) {
+    const denied = parent(token); if (denied) return denied;
+    return { status: 200, body: builds.undo() };
+  }
+  function saveBuild(token) {
+    const denied = parent(token); if (denied) return denied;
+    return { status: 200, body: { ok: true, skill: builds.save('Saved build') } };
+  }
+  function menu() {
+    const cat = catalog({ packs: skills.list(), builds: builds.size() ? [{ id: 'saved-build', title: 'Saved build' }] : [], games: STARTER_GAMES });
+    return { catalog: cat, chat: chatMenu(cat), roblox: robloxMenu(cat) };
+  }
+  function shortcut(body) {
+    const parsed = parseShortcut(body.text);
+    if (!parsed) return { status: 400, body: { ok: false, error: 'That shortcut is not in the menu.' } };
+    if (parsed.cmd === 'undo') return { status: 200, body: { ok: true, cmd: 'undo', ...builds.undo() } };
+    if (parsed.cmd === 'save') return { status: 200, body: { ok: true, cmd: 'save', skill: builds.save('Saved build') } };
+    if (parsed.cmd === 'menu' || parsed.cmd === 'game') return { status: 200, body: { ok: true, cmd: parsed.cmd, ...menu() } };
+    if (parsed.cmd === 'build') {
+      const skill = minecraftCarnivalSkill();
+      return { status: 200, body: { ok: true, cmd: 'build', skill, note: skill.note } };
+    }
+    return { status: 200, body: { ok: true, cmd: parsed.cmd } };
+  }
+  function connect(body) {
+    if (publicServerBlocked(body.host, store.data.publicGuard !== false)) return { status: 403, body: { ok: false, error: 'That server is on the public internet. The home guard is on.' } };
+    return { status: 200, body: { ok: true, host: body.host || 'localhost' } };
+  }
+  function remember(body) {
+    chat.push(String(body.text || '').slice(0, 200));
+    return { status: 200, body: { ok: true, lines: chat.length } };
+  }
+
+  return { handle, store, calls, chat };
 }

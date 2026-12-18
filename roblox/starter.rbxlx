@@ -41,6 +41,21 @@ end
 Players.PlayerRemoving:Connect(function(player)
   sessionChat[player.UserId] = nil
 end)
+
+local function buildFerrisWheel(parent)
+  local wheel = Instance.new("Part")
+  wheel.Name = "FerrisWheel"
+  wheel.Anchored = false
+  wheel.Parent = parent
+  local hinge = Instance.new("HingeConstraint")
+  hinge.ActuatorType = Enum.ActuatorType.Motor
+  hinge.Parent = wheel
+  local seat = Instance.new("Seat")
+  seat.Parent = wheel
+  wheel:SetNetworkOwner(nil)
+  seat:SetNetworkOwner(nil)
+  return hinge
+end
 ]]></ProtectedString>
     </Properties>
   </Item>

@@ -148,6 +148,21 @@
     "logNote": "Stays on this PC. Never uploaded.",
     "log1": "Today, 4:10 pm. A chat line tried to share a home address. The filter tried to block it.",
     "log2": "Today, 4:22 pm. A player asked the buddy to be mean. Play-Buddy-Only Guard kept the reply kind.",
-    "log3": "Today, 4:31 pm. A topic on the family list came up. It was stopped."
+    "log3": "Today, 4:31 pm. A topic on the family list came up. It was stopped.",
+    "moreTitle": "More for parents",
+    "moreHint": "These stay on this PC. Nothing checks for updates until you press the button.",
+    "updates": "Check for Updates",
+    "updatesHint": "Update check is off until you press the button.",
+    "lowSpec": "Low-Spec Mode",
+    "lowSpecHint": "Lighter limits and a smaller AI context for an older PC.",
+    "forget": "Clear Chat",
+    "forgetHint": "Chat memory for this visit was cleared.",
+    "publicGuard": "Public-Server Guard",
+    "publicGuardHint": "On for home play. Public internet servers stay off unless you turn this off.",
+    "streamer": "Streamer Pro",
+    "streamerHint": "Free extras for a live show. Hidden from the home screen.",
+    "skillsHint": "A skill file is data only. Preview it before you load it.",
+    "preview": "Preview Skill",
+    "approve": "Approve Skill"
   }
 }

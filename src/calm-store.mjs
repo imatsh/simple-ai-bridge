@@ -21,7 +21,7 @@ export function defaultCalm() {
     },
     bots: { buddy: { filter: 80 } },
     sessionMinutes: 45, bonusMinutes: 0, bridgeStartedAt: null, running: false,
-    autoWipe: false, log: [],
+    autoWipe: false, log: [], lowSpec: false, publicGuard: true, streamer: false,
   };
 }
 
@@ -55,6 +55,7 @@ export class CalmStore {
       pinSet: this.pinSet(), proMode: !!d.proMode, toggles: { ...d.toggles }, blockText: d.blockText,
       profiles: d.profiles, bots: d.bots, running: !!d.running, minutesLeft: this.minutesLeft(),
       quiet: this.quietNow(), autoWipe: !!d.autoWipe, sessionMinutes: d.sessionMinutes, bonusMinutes: d.bonusMinutes,
+      lowSpec: !!d.lowSpec, publicGuard: d.publicGuard !== false, streamer: !!d.streamer,
     };
   }
   quietNow(profile = 'young') {

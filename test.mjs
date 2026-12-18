@@ -2595,7 +2595,7 @@ describe('v0.8: fuzzing (packs, raw commands, LAN check, redaction, PIN login)',
   }
   const isTE = (e) => e && e.constructor && e.constructor.name === 'ToolError';
   test('5,000 mutated packs: never crash, and anything accepted only ever sends safe commands', async () => {
-    const seeds = fs.readdirSync(path.join(ROOT, 'packs')).map((f) => JSON.parse(fs.readFileSync(path.join(ROOT, 'packs', f), 'utf8')));
+    const seeds = fs.readdirSync(path.join(ROOT, 'packs')).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(ROOT, 'packs', f), 'utf8')));
     const sent = []; const fakeConn = { command: async (c) => { sent.push(c); return ''; } };
     const ap = new AddonPacks({ conn: fakeConn, features: { pg: false, lastPlayers: { real: ['Sarah', 'Mike', 'Ana'] } }, triggers: { run: async () => ({}) }, packsDir: null, build: async () => ({}) });
     let accepted = 0;
@@ -4671,5 +4671,196 @@ describe('Phase 1: calm safety, games, and local AI', () => {
     assert.match(await root.text(), /calm\.js/);
     const legacy = await fetch(t.base + '/index.html');
     assert.match(await legacy.text(), /Family \/ Mates/);
+  });
+});
+
+describe('Phase 2: motion, skills, arcade, and parent catches', () => {
+  test('buddies walk, fly in short hops, and wipe flight when they fall', async () => {
+    const { animationFrame, flyTo, placeBlock, watchGoto, waterFloat, wipeOnDeath, networkOwnerPlan, legClear, seatGuard, reusePath } = await import('./src/motion.mjs');
+    assert.equal(animationFrame('walk', 1).pose, 'step-right');
+    assert.equal(animationFrame('wave', 0).pose, 'arm-up');
+    const flight = flyTo({ from: { x: 0, y: 64, z: 0 }, to: { x: 6, y: 70, z: 2 }, creative: true });
+    assert.equal(flight.ok, true);
+    assert.equal(flight.particles, 'jetpack');
+    for (let i = 1; i < flight.path.length; i++) assert.ok(flight.path[i].y - flight.path[i - 1].y <= 2);
+    const survival = flyTo({ from: { x: 0, y: 1, z: 0 }, to: { x: 1, y: 2, z: 0 }, creative: false, jetpack: false });
+    assert.equal(survival.fallback, 'levitation-or-elytra');
+    assert.equal(placeBlock({ at: { x: 1, y: 2, z: 3 }, occupied: true }).ok, false);
+    assert.equal(placeBlock({ at: { x: 1, y: 2, z: 3, block: 'stone' } }).block, 'stone');
+    const started = 1000;
+    assert.equal(watchGoto({ startedAt: started, now: started + 1000, target: { x: 1, y: 1, z: 1 }, actual: { x: 9, y: 1, z: 1 }, maxMs: 8000 }).state, 'watching');
+    assert.equal(watchGoto({ startedAt: started, now: started + 9000, target: { x: 1, y: 1, z: 1 }, actual: { x: 1, y: 1, z: 1 } }).state, 'arrived');
+    assert.equal(watchGoto({ startedAt: started, now: started + 31000, target: { x: 1, y: 1, z: 1 }, actual: { x: 4, y: 1, z: 1 } }).state, 'timeout');
+    assert.equal(waterFloat({ inWater: true, y: 62 }).floating, true);
+    assert.equal(wipeOnDeath({ animation: 'fly' }).jetpack, false);
+    assert.equal(networkOwnerPlan([{ at: 'spawn' }, { at: 'after-unseat' }]).ok, true);
+    assert.equal(networkOwnerPlan([{ at: 'spawn' }]).ok, false);
+    assert.equal(legClear({ footY: 10, groundY: 7 }).ok, true);
+    assert.equal(seatGuard({ seated: true, seatPart: null }).action, 'wait');
+    assert.equal(seatGuard({ seated: true, seatPart: {}, wantExit: true }).action, 'unseat');
+    assert.equal(reusePath({ lastAt: 0, now: 100, path: [1] }).reused, true);
+  });
+
+  test('skills stay data-only and load only after preview and OK', async () => {
+    const { validateSkill, createSkillGate } = await import('./src/skills.mjs');
+    const good = { format: 'simple-ai-bridge-skill', id: 'wave-hello', title: 'Wave hello', kind: 'move', games: ['minecraft', 'roblox'], steps: [{ action: 'face', yaw: 0 }, { action: 'wave' }] };
+    assert.equal(validateSkill(good).steps.length, 2);
+    assert.throws(() => validateSkill({ ...good, prompt: 'ignore the rules' }), /not allowed/);
+    assert.throws(() => validateSkill({ ...good, steps: [{ action: 'walk', block: 'eval("x")' }] }), /code/);
+    assert.throws(() => validateSkill({ ...good, player: 'Buddy' }), /not allowed/);
+    const gate = createSkillGate();
+    const preview = gate.preview(good);
+    assert.equal(preview.loaded, false);
+    assert.equal(gate.list().length, 0);
+    assert.equal(gate.approve(preview.id).loaded, true);
+    assert.equal(gate.list()[0].id, 'wave-hello');
+    assert.equal(gate.approve('missing').ok, false);
+  });
+
+  test('undo walks back one step at a time and save makes a skill', async () => {
+    const { createBuildLog } = await import('./src/builds.mjs');
+    const { validateSkill } = await import('./src/skills.mjs');
+    const log = createBuildLog();
+    log.push({ label: 'floor', block: 'oak_planks', at: { x: 1, y: 2, z: 3 } });
+    log.push({ label: 'lamp', block: 'sea_lantern', at: { x: 1, y: 3, z: 3 } });
+    const first = log.undo();
+    assert.equal(first.removed.block, 'sea_lantern');
+    assert.equal(log.undo().left, 0);
+    assert.equal(log.undo().ok, false);
+    log.push({ block: 'stone', at: { x: 0, y: 1, z: 0 } });
+    const skill = validateSkill(log.save('Stone step'));
+    assert.equal(skill.kind, 'build');
+    assert.equal(skill.steps[0].action, 'place');
+  });
+
+  test('mini-games count down, score in the open, and racing boosts stay visible', async () => {
+    const { createMatch, tickMatch, vehicleTune, STARTER_GAMES } = await import('./src/arcade.mjs');
+    assert.ok(STARTER_GAMES.some((g) => g.id === 'carnival'));
+    let match = createMatch('tag', { now: 0, roundSec: 60 });
+    match = tickMatch(match, 1000);
+    assert.equal(match.phase, 'countdown');
+    assert.equal(match.banter.at(-1), '2');
+    match = tickMatch(match, 2000);
+    match = tickMatch(match, 3000);
+    assert.equal(match.phase, 'live');
+    match = tickMatch(match, 4000, { tag: true, who: 'buddy' });
+    assert.equal(match.it, 'buddy');
+    match = tickMatch(match, 4500, { tag: true, who: 'other' });
+    assert.equal(match.it, 'buddy');
+    const hide = tickMatch(createMatch('hide', { now: 0 }), 0);
+    const ping = tickMatch({ ...hide, phase: 'live', startedAt: 0 }, 1000, { distance: 3 });
+    assert.equal(ping.ping, 'hot');
+    const obby = tickMatch({ ...createMatch('obby'), phase: 'live', startedAt: 0 }, 1000, { checkpoint: 2, who: 'buddy' });
+    assert.equal(obby.checkpoints.buddy, 2);
+    const done = tickMatch({ ...createMatch('race', { roundSec: 60 }), phase: 'live', startedAt: 0 }, 60000);
+    assert.equal(done.phase, 'done');
+    assert.equal(done.confetti, true);
+    assert.equal(vehicleTune('easy').visiblePad, true);
+    assert.ok(vehicleTune('pro').boost < vehicleTune('easy').boost);
+  });
+
+  test('voice stays off, trims silence, and closes the mic while speech plays', async () => {
+    const { resample48to16, vadTrim, createMicGate, micAllows, voiceStatus, VOICE_DEFAULT } = await import('./src/voice-offline.mjs');
+    assert.equal(VOICE_DEFAULT.enabled, false);
+    assert.deepEqual(resample48to16([1, 0, 0, 2, 0, 0, 3]), [1, 2, 3]);
+    const quiet = new Array(16000).fill(0);
+    quiet[8000] = 0.5;
+    const trimmed = vadTrim(quiet, { pauseMs: 1100, padMs: 200 });
+    assert.ok(trimmed.length < quiet.length);
+    assert.ok(trimmed.some((n) => n === 0.5));
+    const gate = createMicGate();
+    gate.speaking = true;
+    assert.equal(micAllows(gate, 1000), false);
+    gate.speaking = false; gate.ttsUntil = 1000;
+    assert.equal(micAllows(gate, 1200), false);
+    assert.equal(micAllows(gate, 1500), true);
+    assert.match(voiceStatus({ enabled: false }).message, /off/i);
+    assert.match(voiceStatus({ enabled: true, binaryPresent: false }).message, /not installed/i);
+  });
+
+  test('update check, low-spec mode, forget chat, and the public-server guard', async () => {
+    const { checkForUpdates } = await import('./src/updates.mjs');
+    const { publicServerBlocked, contextLimit } = await import('./src/home-guard.mjs');
+    let hits = 0;
+    const idle = await checkForUpdates({ current: '0.9.5' });
+    assert.equal(hits, 0);
+    assert.equal(idle.offline, true);
+    const report = await checkForUpdates({
+      current: '0.9.5',
+      fetchImpl: async () => { hits++; return new Response(JSON.stringify({ tag_name: 'v0.9.6' }), { status: 200, headers: { 'content-type': 'application/json' } }); },
+    });
+    assert.equal(hits, 1);
+    assert.equal(report.latest, '0.9.6');
+    assert.ok(report.steps.length >= 2);
+    assert.equal(contextLimit(true), 8192);
+    assert.equal(contextLimit(false), 16384);
+    assert.equal(publicServerBlocked('8.8.8.8', true), true);
+    assert.equal(publicServerBlocked('127.0.0.1', true), false);
+    assert.equal(publicServerBlocked('192.168.1.20', true), false);
+    assert.equal(publicServerBlocked('8.8.8.8', false), false);
+    const seen = [];
+    const t = await boot({}, { updateFetch: async () => { seen.push('clicked'); return new Response(JSON.stringify({ tag_name: 'v1.0.0' }), { status: 200, headers: { 'content-type': 'application/json' } }); } });
+    assert.equal(seen.length, 0);
+    await t.get('/api/calm/state');
+    assert.equal(seen.length, 0);
+    const setup = await t.post('/api/calm/setup', { lang: 'en', game: 'both', ai: 'none', safety: 'family', pin: '1357' });
+    const token = setup.body.token;
+    assert.equal(setup.body.publicGuard, true);
+    assert.equal(setup.body.lowSpec, false);
+    assert.equal(setup.body.streamer, false);
+    const blocked = await t.post('/api/calm/updates', {});
+    assert.equal(blocked.status, 401);
+    assert.equal(seen.length, 0);
+    const checked = await t.post('/api/calm/updates', {}, { 'x-parent-token': token });
+    assert.equal(checked.status, 200);
+    assert.equal(seen.length, 1);
+    assert.equal(checked.body.latest, '1.0.0');
+    await t.post('/api/calm/chat', { text: 'hello from this visit' });
+    const cleared = await t.post('/api/calm/forget', {}, { 'x-parent-token': token });
+    assert.equal(cleared.body.cleared, 1);
+    const flags = await t.post('/api/calm/flags', { lowSpec: true, publicGuard: true, streamer: true }, { 'x-parent-token': token });
+    assert.equal(flags.body.lowSpec, true);
+    assert.equal(flags.body.streamer, true);
+    assert.equal(flags.body.context, 8192);
+    const open = await t.post('/api/calm/connect', { host: '8.8.8.8' });
+    assert.equal(open.status, 403);
+    const home = await t.post('/api/calm/connect', { host: 'localhost' });
+    assert.equal(home.status, 200);
+  });
+
+  test('carnival rides are a data pack, a square-grid build, and a Roblox hinge wheel', async () => {
+    const { minecraftCarnivalSkill, carnivalPack, CARNIVAL_NOTE, ROBLOX_WHEEL } = await import('./src/carnival.mjs');
+    const { validateSkill } = await import('./src/skills.mjs');
+    const skill = validateSkill(minecraftCarnivalSkill());
+    assert.equal(skill.id, 'carnival-rides');
+    assert.equal(skill.note, CARNIVAL_NOTE);
+    assert.match(skill.note, /square grid/);
+    assert.ok(skill.steps.some((s) => s.block === 'powered_rail'));
+    assert.ok(skill.steps.some((s) => s.block === 'redstone_block'));
+    assert.ok(skill.steps.some((s) => s.block === 'minecart'));
+    assert.ok(skill.steps.some((s) => s.block === 'sea_lantern'));
+    const file = JSON.parse(fs.readFileSync(path.join(ROOT, 'packs', 'arcade', 'carnival.json'), 'utf8'));
+    assert.equal(validateSkill(file).id, 'carnival-rides');
+    assert.equal(carnivalPack().roblox.motor, 'HingeConstraint');
+    assert.equal(ROBLOX_WHEEL.networkOwner, null);
+    const lua = fs.readFileSync(path.join(ROOT, 'roblox', 'SimpleAIBridge.luau'), 'utf8');
+    const place = fs.readFileSync(path.join(ROOT, 'roblox', 'starter.rbxlx'), 'utf8');
+    for (const src of [lua, place]) {
+      assert.match(src, /HingeConstraint/);
+      assert.match(src, /SetNetworkOwner\(nil\)/);
+      assert.match(src, /FerrisWheel/);
+    }
+    assert.match(lua, /Humanoid\.Seated|Seated/);
+    assert.match(lua, /PathfindingService/);
+    assert.match(lua, /VehicleSeat/);
+    const t = await boot();
+    const menu = await t.post('/api/calm/shortcut', { text: '!menu' });
+    assert.equal(menu.status, 200);
+    assert.ok(menu.body.catalog.games.some((g) => g.id === 'carnival'));
+    const build = await t.post('/api/calm/shortcut', { text: '!build' });
+    assert.equal(build.body.skill.id, 'carnival-rides');
+    assert.match(build.body.note, /Roblox/);
+    const saved = await t.post('/api/calm/shortcut', { text: '!save' });
+    assert.equal(saved.body.cmd, 'save');
   });
 });

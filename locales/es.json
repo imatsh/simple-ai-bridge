@@ -148,6 +148,21 @@
     "logNote": "Se queda en esta PC. Nunca se sube.",
     "log1": "Hoy, 4:10 pm. Una línea de chat intentó compartir una dirección de casa. El filtro intentó bloquearla.",
     "log2": "Hoy, 4:22 pm. Un jugador pidió al amigo ser cruel. El guardián de compañero de juego mantuvo la respuesta amable.",
-    "log3": "Hoy, 4:31 pm. Apareció un tema de la lista familiar. Se detuvo."
+    "log3": "Hoy, 4:31 pm. Apareció un tema de la lista familiar. Se detuvo.",
+    "moreTitle": "Más para padres",
+    "moreHint": "Esto se queda en esta PC. Nada busca actualizaciones hasta que pulses el botón.",
+    "updates": "Buscar actualizaciones",
+    "updatesHint": "La búsqueda está apagada hasta que pulses el botón.",
+    "lowSpec": "Modo equipo sencillo",
+    "lowSpecHint": "Límites más ligeros y un contexto de IA más pequeño para un PC antiguo.",
+    "forget": "Borrar chat",
+    "forgetHint": "La memoria del chat de esta visita se borró.",
+    "publicGuard": "Guardia de servidor público",
+    "publicGuardHint": "Activa para jugar en casa. Los servidores de internet siguen apagados salvo que lo desactives.",
+    "streamer": "Streamer Pro",
+    "streamerHint": "Extras gratis para un directo. Ocultos en la pantalla de inicio.",
+    "skillsHint": "Un archivo de habilidad es solo datos. Revísalo antes de cargarlo.",
+    "preview": "Revisar habilidad",
+    "approve": "Aprobar habilidad"
   }
 }
