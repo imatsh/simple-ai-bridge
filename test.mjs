@@ -5427,7 +5427,7 @@ describe('Phase 3: Cosmo fixes and worldwide PII', () => {
     assert.match(css, /position: sticky/);
     assert.match(css, /\.dot/);
     const { detectMinecraftEditions } = await import('./src/launch.mjs');
-    const javaOnly = detectMinecraftEditions({ platform: 'linux', home: '/home/you', exists: (p) => p === '/home/you' + path.sep + '.minecraft' || String(p).endsWith('/.minecraft') });
+    const javaOnly = detectMinecraftEditions({ platform: 'linux', home: '/home/you', exists: (p) => String(p).replace(/\\/g, '/').endsWith('/.minecraft') });
     assert.equal(javaOnly.java, true);
     assert.equal(javaOnly.bedrock, false);
     const bedrockOnly = detectMinecraftEditions({ platform: 'win32', env: { LOCALAPPDATA: 'C:\\Users\\you\\AppData\\Local', APPDATA: 'C:\\Users\\you\\AppData\\Roaming' }, exists: (p) => String(p).includes('Microsoft.MinecraftUWP_8wekyb3d8bbwe') });
