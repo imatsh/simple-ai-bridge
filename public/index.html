@@ -1396,13 +1396,20 @@ loadConnectAi().catch(() => {});
     if (/safe|pin|family/i.test(title)) return 'safety';
     return 'overview';
   }
+  function clipBlurb(text) {
+    const raw = String(text || '').replace(/\s+/g, ' ').trim();
+    if (raw.length <= 90) return raw;
+    const cut = raw.slice(0, 90);
+    const at = cut.lastIndexOf(' ');
+    return (at >= 24 ? cut.slice(0, at) : cut).replace(/[.,;:!?]+$/, '') + '…';
+  }
   function collapse(panel) {
     if (panel.dataset.collapsed === '1') return;
     panel.dataset.collapsed = '1';
     const title = panel.querySelector('h2, summary');
     const blurb = document.createElement('p');
     blurb.className = 'muted pro-blurb';
-    blurb.textContent = ((panel.querySelector('.muted') || {}).textContent || 'Open this card to change it.').slice(0, 90);
+    blurb.textContent = clipBlurb((panel.querySelector('.muted') || {}).textContent || 'Open this card to change it.');
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'sm ghost pro-open';

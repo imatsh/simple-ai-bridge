@@ -152,6 +152,9 @@
     "helperAsk": "Digite uma pergunta de preparo",
     "helperSend": "Perguntar",
     "guideStart": "A IA ainda não está pronta. Toque em Iniciar Ollama, ou Baixar IA inicial se o Ollama estiver sem modelo.",
+    "guideNeedBridge": "Toque em Iniciar ponte para ligar a ponte.",
+    "guideStartWorld": "Toque em {label}. Quando estiver pronto, abra Multijogador, Conexão direta, e digite localhost.",
+    "guideNeedEula": "Toque em {label} depois de marcar a caixa do EULA do Minecraft.",
     "chipBedrock": "Estou no Bedrock",
     "chipEsc": "Não consigo entrar no mundo",
     "packCommand": "No chat, digite !menu para ver os packs, ou !build para uma construção inicial.",
@@ -304,6 +307,8 @@
     "patient": "Modo paciente",
     "patientHint": "Espera um pouco mais antes de ouvir, para o amigo não escutar a si mesmo.",
     "gameMaster": "Mestre do jogo",
+    "gameMasterMode": "Modo mestre do jogo",
+    "gameMasterHint": "Enigmas e histórias para um responsável. Isto fica fora da tela Simples.",
     "approve": "Aprovar habilidade"
   }
 }

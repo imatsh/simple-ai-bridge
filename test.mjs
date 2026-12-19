@@ -2718,8 +2718,9 @@ describe('v0.8.1: World Notebook, Connect My AI, MCP checks and hardening', () =
     for (const u of ['ws://192.168.1.20:4455', 'wss://127.0.0.1:4455', 'ws://user:pw@127.0.0.1:4455', 'http://127.0.0.1:4455', 'nonsense']) assert.ok(obsUrlProblem(u), u);
     const t = await boot(); assert.equal((await t.tool('obs_connect', { action: 'connect', url: 'ws://10.0.0.9:4455' })).isError, true);
     const ctrls = [];
+    const responses = [];
     try {
-      for (let i = 0; i < 32; i++) { const ac = new AbortController(); ctrls.push(ac); const r = await fetch(t.base + '/api/events', { signal: ac.signal }); assert.equal(r.status, 200); }
+      for (let i = 0; i < 32; i++) { const ac = new AbortController(); ctrls.push(ac); const r = await fetch(t.base + '/api/events', { signal: ac.signal }); responses.push(r); assert.equal(r.status, 200); }
       const over = await fetch(t.base + '/api/events'); assert.equal(over.status, 503); await over.text();
     } finally { for (const c of ctrls) c.abort(); }
   });
@@ -5977,5 +5978,55 @@ describe('test7: localhost bind, Minecraft chat builds, private world, and paren
     await skipped.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family' });
     const state = await skipped.get('/api/calm/state');
     assert.equal(state.body.pinSet, false);
+  });
+});
+
+describe('v1 test8 final polish', () => {
+  test('Roblox-only Live Test returns 200 after a recent ping', async () => {
+    const t = await boot();
+    await t.post('/api/calm/setup', { lang: 'en', game: 'roblox', ai: 'none', safety: 'family' });
+    await t.post('/api/calm/bridge', { action: 'start' });
+    const before = await t.post('/api/calm/live', {});
+    assert.equal(before.status, 409);
+    const ping = await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    assert.equal(ping.status, 200);
+    const live = await t.post('/api/calm/live', {});
+    assert.equal(live.status, 200, live.body && live.body.error);
+    assert.equal(live.body.ok, true);
+    assert.match(String(live.body.summary || ''), /Roblox is connected|Live Test worked|Say hi in chat/i);
+  });
+
+  test('casual chat does not build, and an explicit build verb still does', async () => {
+    const { detectBuildShape } = await import('./src/local-world.mjs');
+    assert.equal(detectBuildShape('my house is here'), '');
+    assert.equal(detectBuildShape('build a house here'), 'house');
+    assert.equal(detectBuildShape('make a tower here'), 'tower');
+    assert.equal(detectBuildShape('build it here', 'castle'), 'castle');
+    assert.equal(detectBuildShape('!build house'), 'house');
+  });
+
+  test('Calm Home copy, Game Master label, saved-note clear, click-lock, and Pro blurbs stay readable', () => {
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+    const css = fs.readFileSync(path.join(ROOT, 'public', 'calm.css'), 'utf8');
+    const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'locales', 'en.json'), 'utf8'));
+    assert.equal(en.home.start, 'Start Bridge');
+    assert.equal(en.home.startWorld, 'Start Private World (This PC only)');
+    assert.match(en.home.guideNeedBridge, /Start Bridge/);
+    assert.match(js, /function helperLine/);
+    assert.match(js, /guideNeedBridge/);
+    assert.match(js, /Game Master mode|gameMasterMode/);
+    assert.match(js, /gameMasterHint/);
+    assert.match(js, /function clearSavedNotes/);
+    assert.match(js, /clearSavedNotes\(\)/);
+    assert.match(js, /clickLockUntil/);
+    assert.match(js, /Date\.now\(\) \+ 700/);
+    assert.match(html, /function clipBlurb/);
+    assert.match(html, /lastIndexOf\(' '\)/);
+    assert.doesNotMatch(html, /textContent \|\| 'Open this card to change it\.'\)\.slice\(0, 90\)/);
+    assert.match(css, /\.pro-blurb/);
+    assert.match(css, /line-clamp:\s*2/);
+    const sse = fs.readFileSync(path.join(ROOT, 'test.mjs'), 'utf8');
+    assert.match(sse, /responses\.push\(r\)/);
   });
 });

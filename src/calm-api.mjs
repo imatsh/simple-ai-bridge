@@ -251,20 +251,23 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const game = link.conn && typeof link.conn.status === 'function' ? link.conn.status() : null;
     const liveGame = game && game.mode === 'rcon' && !game.demo;
     const privateReady = !!(world.view && world.view().ready);
-    if (!liveGame && !privateReady) return { status: 409, body: { ok: false, error: game && game.demo ? 'This is the practice world, not a connected Minecraft or Roblox game.' : 'No game is connected. Start Minecraft or Roblox, then try Live Test again.' } };
+    const robloxReady = robloxPingAt > 0 && now() - robloxPingAt <= 15000;
+    if (!liveGame && !privateReady && !robloxReady) return { status: 409, body: { ok: false, error: game && game.demo ? 'This is the practice world, not a connected Minecraft or Roblox game.' : 'No game is connected. Start Minecraft or Roblox, then try Live Test again.' } };
     const incoming = filterText('A player waved hello.', { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'in', topics: store.topicsFor() });
     if (!incoming.ok) {
       store.addLog({ rule: incoming.flags[0] || 'filter', summary: 'Live test input was stopped.' });
       return { status: 200, body: { ok: true, summary: incoming.text, filtered: true } };
     }
     if (store.data.ai === 'none' || !store.data.ai) {
-      const line = 'A player waved. Shortcuts are ready. No AI was called. The cost stays at $0.';
+      const line = robloxReady && !privateReady && !liveGame
+        ? 'Roblox is connected. Live Test worked. Say hi in chat to your AI buddy. The cost stays at $0.'
+        : 'A player waved. Shortcuts are ready. No AI was called. The cost stays at $0.';
       const out = filterText(line, { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
       try {
         if (privateReady) await world.say(out.text);
-        else await link.conn.command('tellraw @a ' + JSON.stringify({ text: out.text, color: 'green' }));
+        else if (liveGame && link.conn && typeof link.conn.command === 'function') await link.conn.command('tellraw @a ' + JSON.stringify({ text: out.text, color: 'green' }));
       } catch { /* the summary still says what happened */ }
-      return { status: 200, body: { ok: true, summary: out.text, mode: 'none' } };
+      return { status: 200, body: { ok: true, summary: out.text, mode: robloxReady && !privateReady && !liveGame ? 'roblox' : 'none' } };
     }
     if (store.data.ai === 'local') {
       try {
@@ -275,6 +278,9 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
           return { status: 200, body: { ok: true, summary: out.ok ? out.text : out.text, mode: 'local' } };
         }
       } catch { /* the engine is not required for the $0 fallback */ }
+    }
+    if (robloxReady && !privateReady && !liveGame) {
+      return { status: 200, body: { ok: true, summary: 'Roblox is connected. Live Test worked. Say hi in chat to your AI buddy.', mode: 'roblox' } };
     }
     const fallback = store.data.ai === 'cloud'
       ? 'Cloud AI is chosen. Bring your own key in Advanced tools. This test did not send anything.'
@@ -474,7 +480,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (snap.privateReady || snap.gameReady) return 'The private world is ready. In Minecraft: Multiplayer, Direct Connection, type localhost.';
     const editions = snap.minecraftEditions || {};
     if (snap.aiReady && editions.bedrock && !editions.java) return 'I see Minecraft for Windows (Bedrock) on this PC — open the Minecraft Launcher and pick Minecraft: Java Edition on the left sidebar (it\'s included with PC Minecraft), then click Play.';
-    if (snap.aiReady && editions.java) return 'Java Edition is on this PC. Click Start Private World, then join with localhost.';
+    if (snap.aiReady && editions.java) return 'Java Edition is on this PC. Click Start Private World (This PC only), then join with localhost.';
     if (snap.aiReady) return snap.selectedGame === 'roblox' ? 'AI is ready. Click Open starter.rbxlx in Roblox Studio.' : 'AI is ready. Click Start Private World (This PC only).';
     return 'AI is not ready yet. Click Start Ollama, or click Download Starter AI if Ollama is running with no model.';
   }
@@ -773,7 +779,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const q = String(question || '').toLowerCase();
     if (snap.selectedGame === 'roblox' || /roblox|studio/.test(q)) return 'Open starter.rbxlx in Roblox Studio. Turn on Allow HTTP Requests in Game Settings, Security, then press Play and say hi in chat.';
     if (/bedrock|windows/.test(q) || (snap.minecraftEditions && snap.minecraftEditions.bedrock && !snap.minecraftEditions.java)) return 'I see Minecraft for Windows (Bedrock) on this PC — open the Minecraft Launcher and pick Minecraft: Java Edition on the left sidebar (it\'s included with PC Minecraft), then click Play.';
-    if (snap.minecraftEditions && snap.minecraftEditions.java && !/roblox|pack|server|curse|mod/.test(q)) return 'Java Edition is on this PC. Click Start Private World, then join with localhost.';
+    if (snap.minecraftEditions && snap.minecraftEditions.java && !/roblox|pack|server|curse|mod/.test(q)) return 'Java Edition is on this PC. Click Start Private World (This PC only), then join with localhost.';
     if (/server|curse|mod|mate/.test(q)) return 'A mate world needs a parent PIN. This PC stays the usual home.';
     if (/pack/.test(q)) return 'Starter packs appear after the game is connected. Press Try a starter pack.';
     return 'Click Start Private World (This PC only). When it is ready, open Multiplayer, Direct Connection, and type localhost.';

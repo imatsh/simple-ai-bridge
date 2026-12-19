@@ -188,6 +188,7 @@ input[type="range"] { width: 100%; height: 48px; margin: 0; accent-color: var(--
 .pro-side .btn { margin-top: 0; }
 .panel.pro-flash { outline: 3px solid #0F5132; }
 .panel:not(.pro-open-card) > :not(h2):not(summary):not(.pro-blurb):not(.pro-open) { display: none; }
+.pro-blurb { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; word-break: normal; }
 @media (min-width: 900px) {
   body:has(.pro-side) { display: grid; grid-template-columns: 240px 1fr; }
   .pro-side { grid-row: 1 / span 8; }

@@ -124,10 +124,10 @@ export function detectBuildShape(text, lastShape = '') {
   const cmd = q.match(/^!build\s+(tower|house|arch|bridge|castle)\b/);
   if (cmd) return cmd[1];
   const named = BUILD_SHAPES.find((shape) => new RegExp('\\b' + shape + '\\b').test(q));
-  const wantsBuild = /\b(build|make)\b/.test(q) || /^!build\b/.test(q);
+  const wantsBuild = /\b(build|make|create|place|spawn|put)\b/.test(q) || /^!build\b/.test(q);
   if (wantsBuild && named) return named;
   if ((/\bbuild it here\b/.test(q) || /\bbuild here\b/.test(q) || q === '!build') && BUILD_SHAPES.includes(lastShape)) return lastShape;
-  if (named && /\bhere\b/.test(q)) return named;
+  if (named && wantsBuild && /\bhere\b/.test(q)) return named;
   return '';
 }
 

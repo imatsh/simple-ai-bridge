@@ -18,7 +18,7 @@ function defaults() {
     },
     notice: '', checkNote: '', homeNotice: '', testResult: false, minutes: 45, setupDone: false,
     askingParent: false, bonusPin: '', aiBadge: '', aiModels: [], aiModel: '', cloudProvider: 'gemini', keyDraft: '', keyNote: '', launchNote: '', aiReady: false, gameReady: false, pulling: false, pullPercent: 0,
-    homeTab: '', world: null, eulaTick: false, matePin: '', mateHost: '', mateOwner: '', mateNote: '', worldMode: 'creative',
+    homeTab: '', world: null, eulaTick: false, matePin: '', mateHost: '', mateOwner: '', mateNote: '', worldMode: 'creative', clickLockUntil: {},
   };
 }
 let state = defaults();
@@ -248,7 +248,7 @@ function connectCard() {
     ${tab === 'minecraft' ? picker : ''}
     ${tab === 'minecraft' ? runningNote : ''}
     ${modePick}
-    <p class="next-step-wrap">${btn('primary next-step', next.action, 'play', next.label)}</p>
+    <p class="next-step-wrap"><button type="button" class="btn primary next-step" data-action="${esc(next.action)}" ${clickLocked(next.action) ? 'disabled' : ''}>${icon('play')}<span>${esc(next.label)}</span></button></p>
     ${worldNote}
     ${btn('quiet', 'recheck-connect', 'search', L.step2.checkAgain)}
     ${state.launchNote ? `<p class="note" role="status">${esc(state.launchNote)}</p>` : ''}
@@ -265,17 +265,46 @@ function connectCard() {
     <p><a class="link" href="/advanced">${esc(L.home.openAdvanced)}</a></p>
   </section>`;
 }
+function clickLocked(action) {
+  return !!(state.clickLockUntil && state.clickLockUntil[action] > Date.now());
+}
+function helperLine() {
+  const next = nextStep();
+  if (!state.running) return L.home.guideNeedBridge || ('Click ' + (L.home.start || 'Start Bridge') + ' to turn the bridge on.');
+  let guide = String(state.helperGuide || L.home.guideStart || '');
+  if (next.action === 'world-start') {
+    const label = next.label || L.home.startWorld;
+    guide = guide.replace(/Start Private World(?: \(This PC only\))?/g, label);
+    if (!guide.includes(label) && /private world|mundo privado/i.test(guide)) {
+      guide = (L.home.guideStartWorld || 'Click {label}. When it is ready, open Multiplayer, Direct Connection, and type localhost.').replace('{label}', label);
+    }
+  }
+  if (next.action === 'world-eula' && next.label && !guide.includes(next.label)) {
+    guide = (L.home.guideNeedEula || 'Click {label} after you tick the Minecraft EULA box.').replace('{label}', next.label);
+  }
+  if (next.label && /Start Bridge|Start Private World/.test(guide) && !guide.includes(next.label)) {
+    guide = guide.replace(/Start Bridge|Start Private World(?: \(This PC only\))?/g, next.label);
+  }
+  return guide;
+}
 function helperBox() {
   return `<section class="box"><h2>${esc(L.home.helperTitle)}</h2>
     <p class="hint">${esc(L.home.helperLead)}</p>
-    <p class="note" role="status">${esc(state.helperGuide || L.home.guideStart)}</p>
+    <p class="note" role="status">${esc(helperLine())}</p>
     <p class="pair"><button type="button" class="btn quiet" data-action="helper-chip" data-value="bedrock">${esc(L.home.chipBedrock)}</button><button type="button" class="btn quiet" data-action="helper-chip" data-value="esc">${esc(L.home.chipEsc)}</button><button type="button" class="btn quiet" data-action="helper-chip" data-value="pack">${esc(L.home.chipPack)}</button></p>
     <label class="field" for="helper-text"><span class="lbl">${esc(L.home.helperAsk)}</span><textarea id="helper-text">${esc(state.helperDraft || '')}</textarea></label>
     ${btn('quiet', 'helper-send', 'check', L.home.helperSend)}
     ${state.helperReply ? `<p class="note helper-reply" role="status">${esc(state.helperReply)}</p>` : ''}
   </section>`;
 }
+function clearSavedNotes() {
+  const saved = L && L.parent ? L.parent.saved : 'Saved ✓';
+  if (state.notice === saved) state.notice = '';
+  if (state.timeNote === saved) state.timeNote = '';
+  if (state.pinNote === saved) state.pinNote = '';
+}
 function renderGate() {
+  clearSavedNotes();
   const hasPin = !!state.pinSet;
   const primary = hasPin ? btn('primary', 'unlock', 'parent', L.parent.unlock) : btn('primary', 'home', 'back', L.parent.back);
   const back = hasPin ? btn('quiet', 'home', 'back', L.parent.back) : '<span></span>';
@@ -424,7 +453,7 @@ function renderParent() {
       ${toggleRow('lowSpec', L.parent.lowSpec, L.parent.lowSpecHint)}
       ${toggleRow('publicGuard', L.parent.publicGuard, L.parent.publicGuardHint)}
       ${toggleRow('streamer', L.parent.streamer, L.parent.streamerHint)}
-      ${state.proMode ? toggleRow('voiceOn', L.parent.voice, L.parent.voiceHint) + toggleRow('patient', L.parent.patient, L.parent.patientHint) + btn('quiet', 'game-master', 'check', L.parent.gameMaster) : ''}
+      ${state.proMode ? toggleRow('voiceOn', L.parent.voice, L.parent.voiceHint) + toggleRow('patient', L.parent.patient, L.parent.patientHint) + `<button type="button" class="switch-row" data-action="game-master"><span class="choice-copy"><span class="choice-title">${esc(L.parent.gameMasterMode || L.parent.gameMaster)}</span><span class="choice-hint">${esc(L.parent.gameMasterHint || 'Riddles and story prompts for a parent. This stays off the Simple home screen.')}</span></span><span class="switch-side"><span class="switch" aria-hidden="true"><span class="knob"></span></span><span class="switch-word">${esc(L.common.off)}</span></span></button>` : ''}
       ${state.gameMasterNote ? `<p class="note" role="status">${esc(state.gameMasterNote)}</p>` : ''}
       ${btn('quiet', 'forget', 'stop', L.parent.forget)}
       <p class="hint">${esc(L.parent.skillsHint)}</p>
@@ -697,8 +726,15 @@ app.addEventListener('click', (e) => {
   if (action === 'launch-minecraft') return launchNow('minecraft');
   if (action === 'launch-roblox') return launchNow('roblox_starter');
   if (action === 'home-tab') { if (value === 'minecraft' || value === 'roblox') state.homeTab = value; render(); return refreshConnect(); }
-  if (action === 'world-eula') return acceptWorld();
-  if (action === 'world-start') return startWorld();
+  if (action === 'world-eula' || action === 'world-start') {
+    if (clickLocked(action)) return;
+    state.clickLockUntil = state.clickLockUntil || {};
+    state.clickLockUntil[action] = Date.now() + 700;
+    el.disabled = true;
+    el.dataset.lock = '1';
+    setTimeout(() => { if (state.clickLockUntil) state.clickLockUntil[action] = 0; if (state.step === 'home') render(); }, 700);
+    return action === 'world-eula' ? acceptWorld() : startWorld();
+  }
   if (action === 'world-stop') return stopWorld();
   if (action === 'world-mode') return setWorldMode(value);
   if (action === 'copy-join') return copyJoin();
@@ -740,7 +776,7 @@ app.addEventListener('click', (e) => {
   if (action === 'home') { state.notice = ''; state.step = state.setupDone ? 'home' : 1; return render(); }
   if (action === 'edit') { state.notice = ''; state.step = 1; return render(); }
   if (action === 'unlock') return unlock();
-  if (action === 'lock') { try { sessionStorage.removeItem('sab-parent-token'); } catch { /* already locked */ } try { document.cookie = 'sab-parent-token=; path=/; max-age=0; SameSite=Strict'; } catch { /* the cookie may already be gone */ } state.parentUnlocked = false; state.parentPinDraft = ''; state.step = 'gate'; return render(); }
+  if (action === 'lock') { try { sessionStorage.removeItem('sab-parent-token'); } catch { /* already locked */ } try { document.cookie = 'sab-parent-token=; path=/; max-age=0; SameSite=Strict'; } catch { /* the cookie may already be gone */ } state.parentUnlocked = false; state.parentPinDraft = ''; clearSavedNotes(); state.step = 'gate'; return render(); }
   if (action === 'mode') { state.simpleFocus = null; state.proMode = value === 'pro'; return state.setupDone ? pushSafety() : render(); }
   if (action === 'play-time') return savePlayTime(Number(value));
   if (action === 'play-custom') return savePlayTime(Number((document.getElementById('play-custom') || {}).value));
