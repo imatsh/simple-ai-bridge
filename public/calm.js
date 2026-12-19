@@ -335,7 +335,7 @@ function simpleLinks() {
   const people = [['young', 'profileYoung'], ['older', 'profileOlder'], ['guest', 'profileGuest']];
   const picked = people.some(([id]) => id === state.simpleProfile) ? state.simpleProfile : 'young';
   const picks = people.map(([id, titleKey]) => `<button type="button" class="btn quiet" data-action="simple-profile" data-value="${id}">${esc(L.parent[titleKey])}</button>`).join('');
-  const rows = keys.map(([key, labelKey]) => `<p><span>${esc(L.parent[labelKey])}: ${esc(settingValue(picked, key))}</span> <button type="button" class="link" data-action="simple-edit" data-profile="${picked}" data-key="${key}">${esc(L.parent.clickHere)}</button></p>`).join('');
+    const rows = keys.map(([key, labelKey]) => `<p><span>${esc(L.parent[labelKey])}: ${esc(settingValue(picked, key))}</span> <button type="button" class="link" data-action="simple-edit" data-profile="${picked}" data-key="${key}">${esc(L.parent.clickHere)}</button> <a class="link" href="/advanced?focus=${esc(key)}">${esc(L.parent.openPro)}</a></p>`).join('');
   return `<section class="box"><h2>${esc(L.parent.profilePick)}</h2><p class="pair">${picks}</p></section><section class="box"><h2>${esc(L.parent[people.find(([id]) => id === picked)[1]])}</h2>${rows}</section>`;
 }
 function renderSimpleEdit() {
@@ -347,6 +347,26 @@ function renderSimpleEdit() {
     <p><button type="button" class="btn" data-action="simple-back">${esc(L.parent.done)}</button></p>
     ${notice()}
   </main>${footer(true)}`;
+}
+function pinAndTimeBox() {
+  const presets = [[15, L.parent.time15], [30, L.parent.time30], [45, L.parent.time45], [60, L.parent.time60], [120, L.parent.time120], [0, L.parent.timeNone]];
+  const buttons = presets.map(([n, label]) => `<button type="button" class="btn quiet" data-action="play-time" data-value="${n}">${esc(label)}</button>`).join('');
+  const pin = state.pinSet
+    ? `<label class="field" for="pin-now"><span class="lbl">${esc(L.parent.pinNow)}</span><input id="pin-now" type="password" inputmode="numeric" maxlength="4"></label>
+       <label class="field" for="pin-next"><span class="lbl">${esc(L.parent.pinNext)}</span><input id="pin-next" type="password" inputmode="numeric" maxlength="4"></label>
+       ${btn('quiet', 'pin-change', 'check', L.parent.pinChange)}
+       ${btn('quiet', 'pin-reset-start', 'search', L.parent.pinForgot)}
+       <label class="field" for="pin-code"><span class="lbl">${esc(L.parent.pinCode)}</span><input id="pin-code" type="text" autocomplete="off"></label>
+       ${btn('quiet', 'pin-reset', 'check', L.parent.pinReset)}`
+    : `<label class="field" for="pin-new"><span class="lbl">${esc(L.parent.pinSet)}</span><input id="pin-new" type="password" inputmode="numeric" maxlength="4"></label>
+       ${btn('quiet', 'pin-set', 'check', L.parent.pinSet)}`;
+  return `<section class="box" id="play-time-card"><h2>${esc(L.parent.timeTitle)}</h2><p class="hint">${esc(L.parent.timeHint)}</p><div class="pair">${buttons}</div>
+    <label class="field" for="play-custom"><span class="lbl">${esc(L.parent.timeCustom)}</span><input id="play-custom" type="text" inputmode="numeric"></label>
+    ${btn('quiet', 'play-custom', 'check', L.parent.timeSave)}
+    ${state.timeNote ? `<p class="note" role="status">${esc(state.timeNote)}</p>` : ''}
+    <h2>${esc(L.parent.pinTitle)}</h2><p class="hint">${esc(L.parent.pinSaved)}</p>${pin}
+    ${state.pinNote ? `<p class="note" role="status">${esc(state.pinNote)}</p>` : ''}
+  </section>`;
 }
 function renderParent() {
   if (!state.proMode && state.simpleFocus) return renderSimpleEdit();
@@ -401,7 +421,8 @@ function renderParent() {
       ${state.skillNote ? `<p class="note">${esc(state.skillNote)}</p>` : ''}
       ${state.skillReady ? btn('quiet', 'approve-skill', 'check', L.parent.approve) : ''}
     </section>
-    <p class="link-row"><button type="button" class="link" data-action="home">${esc(L.parent.back)}</button><button type="button" class="link" data-action="lock">${esc(L.parent.lock)}</button><a class="link" href="/index.html">${esc(L.parent.advanced)}</a></p>
+    ${pinAndTimeBox()}
+    <p class="link-row"><button type="button" class="link" data-action="home">${esc(L.parent.back)}</button><button type="button" class="link" data-action="lock">${esc(L.parent.lock)}</button><a class="link" href="/advanced">${esc(L.parent.advanced)}</a></p>
     ${notice()}
   </main>${footer(true)}`;
 }
@@ -445,6 +466,7 @@ function timerProfile() {
 function timerLine() {
   const mins = String(state.minutes);
   const profile = timerProfile();
+  if (state.sessionMinutes === 0) return L.home.timerOpen;
   if (profile) {
     const time = clockLabel(profile.start);
     if (time) return L.home.timerQuiet.replace('{mins}', mins).replace('{time}', time);
@@ -477,6 +499,7 @@ function applyServer(data) {
   state.setupDone = !!data.setupDone;
   state.running = !!data.running;
   if (typeof data.minutesLeft === 'number') state.minutes = data.minutesLeft;
+  if (typeof data.sessionMinutes === 'number') state.sessionMinutes = data.sessionMinutes;
   if (typeof data.proMode === 'boolean') state.proMode = data.proMode;
   if (typeof data.lowSpec === 'boolean') state.lowSpec = data.lowSpec;
   if (typeof data.publicGuard === 'boolean') state.publicGuard = data.publicGuard;
@@ -492,6 +515,7 @@ function applyServer(data) {
 function rememberToken(token) {
   if (!token) return;
   try { sessionStorage.setItem('sab-parent-token', token); } catch { /* the unlock still stands for this render */ }
+  try { document.cookie = 'sab-parent-token=' + encodeURIComponent(token) + '; path=/; SameSite=Strict'; } catch { /* the Pro page can still ask for the PIN */ }
   state.parentUnlocked = true;
 }
 
@@ -680,6 +704,12 @@ app.addEventListener('click', (e) => {
   if (action === 'unlock') return unlock();
   if (action === 'lock') { try { sessionStorage.removeItem('sab-parent-token'); } catch { /* already locked */ } state.parentUnlocked = false; state.parentPinDraft = ''; state.step = 'gate'; return render(); }
   if (action === 'mode') { state.simpleFocus = null; state.proMode = value === 'pro'; return state.setupDone ? pushSafety() : render(); }
+  if (action === 'play-time') return savePlayTime(Number(value));
+  if (action === 'play-custom') return savePlayTime(Number((document.getElementById('play-custom') || {}).value));
+  if (action === 'pin-set') return setPinLater();
+  if (action === 'pin-change') return changePin();
+  if (action === 'pin-reset-start') return startPinReset();
+  if (action === 'pin-reset') return finishPinReset();
   if (action === 'simple-edit') {
     if (!state.parentUnlocked) { state.step = state.pinSet ? 'gate' : 'parent'; return render(); }
     const id = el.dataset.profile;
@@ -907,6 +937,42 @@ async function joinMate() {
   const res = await api('POST', '/api/calm/mate-world', { pin: state.matePin, host: state.mateHost, owner: state.mateOwner });
   state.mateNote = res.status < 400 ? (res.data.warning || L.home.mateOk) : ((res.data && res.data.error) || L.common.saveFailed);
   state.matePin = '';
+  render();
+}
+async function savePlayTime(minutes) {
+  const res = await api('POST', '/api/calm/play-time', { minutes });
+  state.timeNote = res.status < 400 ? L.parent.saved : ((res.data && res.data.error) || L.common.saveFailed);
+  if (res.data && typeof res.data.sessionMinutes === 'number') state.sessionMinutes = res.data.sessionMinutes;
+  if (res.data && typeof res.data.minutesLeft === 'number') state.minutes = res.data.minutesLeft;
+  render();
+}
+async function setPinLater() {
+  const pin = ((document.getElementById('pin-new') || {}).value || '').trim();
+  const res = await api('POST', '/api/calm/pin/set', { pin });
+  state.pinNote = res.status < 400 ? L.parent.saved : ((res.data && res.data.error) || L.common.saveFailed);
+  if (res.data && res.data.token) rememberToken(res.data.token);
+  if (res.status < 400) state.pinSet = true;
+  render();
+}
+async function changePin() {
+  const pin = ((document.getElementById('pin-now') || {}).value || '').trim();
+  const next = ((document.getElementById('pin-next') || {}).value || '').trim();
+  const res = await api('POST', '/api/calm/pin/change', { pin, next });
+  state.pinNote = res.status < 400 ? L.parent.saved : ((res.data && res.data.error) || L.common.saveFailed);
+  if (res.data && res.data.token) rememberToken(res.data.token);
+  render();
+}
+async function startPinReset() {
+  const res = await api('POST', '/api/calm/pin/reset-start', {});
+  state.pinNote = (res.data && (res.data.message || res.data.error)) || L.common.saveFailed;
+  render();
+}
+async function finishPinReset() {
+  const code = ((document.getElementById('pin-code') || {}).value || '').trim();
+  const pin = ((document.getElementById('pin-next') || document.getElementById('pin-new') || {}).value || '').trim();
+  const res = await api('POST', '/api/calm/pin/reset', { code, pin });
+  state.pinNote = res.status < 400 ? L.parent.saved : ((res.data && res.data.error) || L.common.saveFailed);
+  if (res.data && res.data.token) rememberToken(res.data.token);
   render();
 }
 async function sendHelper() {

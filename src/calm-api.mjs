@@ -130,6 +130,11 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'POST' && sub === 'mate-world') return mateConnect(body, token);
     if (method === 'POST' && sub === 'mate-chat') return mateSay(body);
     if (method === 'POST' && sub === 'chat') return remember(body);
+    if (method === 'POST' && sub === 'pin/set') return pinSetLater(body, token);
+    if (method === 'POST' && sub === 'pin/change') return pinChange(body, token);
+    if (method === 'POST' && sub === 'pin/reset-start') return pinResetStart();
+    if (method === 'POST' && sub === 'pin/reset') return pinReset(body);
+    if (method === 'POST' && sub === 'play-time') return playTime(body, token);
     return { status: 404, body: { ok: false, error: 'No such calm action.' } };
   }
 
@@ -204,7 +209,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (body.action !== 'start' && body.action !== 'stop') return { status: 400, body: { ok: false, error: 'Use start or stop.' } };
     if (on && store.quietNow()) return { status: 409, body: { ok: false, error: 'Quiet hours are on. The bridge stays off for now.', quiet: true } };
     if (on && store.scheduleBlocks()) return { status: 409, body: { ok: false, error: 'This is outside the play time a parent set.', schedule: true } };
-    if (on && store.sessionOver()) return { status: 409, body: { ok: false, error: 'Play time is used up. A parent can add 15 minutes.' } };
+    if (on && store.sessionOver()) return { status: 409, body: { ok: false, error: 'Play time is used up. A parent can add more time.' } };
     store.setRunning(on);
     return { status: 200, body: store.view() };
   }
@@ -240,7 +245,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   async function live() {
     if (!store.data.running) return { status: 409, body: { ok: false, error: 'Start the bridge first.' } };
     if (store.quietNow()) return { status: 409, body: { ok: false, error: 'Quiet hours are on.' } };
-    if (store.sessionOver()) return { status: 409, body: { ok: false, error: 'Play time is used up. A parent can add 15 minutes.' } };
+    if (store.sessionOver()) return { status: 409, body: { ok: false, error: 'Play time is used up. A parent can add more time.' } };
     const game = link.conn && typeof link.conn.status === 'function' ? link.conn.status() : null;
     const liveGame = game && game.mode === 'rcon' && !game.demo;
     if (!liveGame) return { status: 409, body: { ok: false, error: game && game.demo ? 'This is the practice world, not a connected Minecraft or Roblox game.' : 'No game is connected. Start Minecraft or Roblox, then try Live Test again.' } };
@@ -757,6 +762,42 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
     const ok = blockAllowed(body.block, { pg: kids });
     return { status: 200, body: { ok, kids } };
+  }
+  function pinSetLater(body, token) {
+    if (store.pinSet()) return { status: 400, body: { ok: false, error: 'A parent PIN is already set. Use Change PIN.' } };
+    if (!validPin(String(body.pin || ''))) return { status: 400, body: { ok: false, error: 'Use exactly four digits.' } };
+    store.setPin(String(body.pin));
+    return { status: 200, body: { ok: true, pinSet: true, token: issue() } };
+  }
+  function pinChange(body, token) {
+    const blocked = pinGate(body.pin);
+    if (blocked) return blocked;
+    if (!validPin(String(body.next || ''))) return { status: 400, body: { ok: false, error: 'Use exactly four digits for the new PIN.' } };
+    store.setPin(String(body.next));
+    return { status: 200, body: { ok: true, token: issue() } };
+  }
+  function resetFile() { return path.join(dataDir, 'pin-reset.txt'); }
+  function pinResetStart() {
+    const code = randomBytes(4).toString('hex');
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(resetFile(), code + '\n', { mode: 0o600 });
+    return { status: 200, body: { ok: true, message: 'A reset code was saved on this computer in the data folder, in pin-reset.txt. Open that file and type the code. A browser button alone cannot clear the PIN.' } };
+  }
+  function pinReset(body) {
+    let saved = '';
+    try { saved = fs.readFileSync(resetFile(), 'utf8').trim(); } catch { saved = ''; }
+    if (!saved || String(body.code || '').trim() !== saved) return { status: 401, body: { ok: false, error: 'That reset code does not match the file on this computer.' } };
+    if (!validPin(String(body.pin || ''))) return { status: 400, body: { ok: false, error: 'Use exactly four digits.' } };
+    store.setPin(String(body.pin));
+    try { fs.unlinkSync(resetFile()); } catch { /* the code is already used */ }
+    pinTries.n = 0; pinTries.until = 0;
+    return { status: 200, body: { ok: true, token: issue() } };
+  }
+  function playTime(body, token) {
+    if (!guard(token)) return { status: 401, body: { ok: false, error: 'A parent PIN is required to change play time.' } };
+    const saved = store.setSessionMinutes(body.minutes);
+    if (saved === null) return { status: 400, body: { ok: false, error: 'Pick 15, 30, 45, 60, 120, no limit, or a number of minutes from 1 to 240.' } };
+    return { status: 200, body: { ...store.view(), saved: true } };
   }
   function remember(body) {
     if (typeof body.text !== 'string') return { status: 400, body: { ok: false, error: 'Chat text must be words.' } };

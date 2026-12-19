@@ -119,11 +119,22 @@ export class CalmStore {
     if (this.data.running && this.data.bridgeStartedAt) ms += Math.max(0, this.now() - this.data.bridgeStartedAt);
     return ms;
   }
+  noLimit() { return Number(this.data.sessionMinutes) === 0; }
   minutesLeft() {
+    if (this.noLimit()) return 0;
     const cap = (Number(this.data.sessionMinutes) || 0) + storedBonus(this.data.bonusMinutes);
     return Math.max(0, cap - Math.floor(this.elapsedMs() / 60000));
   }
-  sessionOver() { return this.elapsedMs() > 0 && this.minutesLeft() <= 0; }
+  sessionOver() { return !this.noLimit() && this.elapsedMs() > 0 && this.minutesLeft() <= 0; }
+  setSessionMinutes(value) {
+    if (value === 0 || value === '0' || value === 'none') { this.data.sessionMinutes = 0; this.save(); return 0; }
+    const n = Math.round(Number(value));
+    if (!Number.isFinite(n) || n < 1 || n > 240) return null;
+    this.data.sessionMinutes = n;
+    this.save();
+    return n;
+  }
+  clearPin() { this.data.pin = null; this.save(); }
   addBonus(mins) {
     this.rollDay();
     const choice = Math.round(Number(mins));

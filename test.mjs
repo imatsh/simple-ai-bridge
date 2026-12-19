@@ -5707,4 +5707,57 @@ describe('Playable Roblox place, private world, and cloud key setup', () => {
     assert.match(js, /console\.anthropic\.com\/settings\/keys/);
     assert.match(js, /console\.x\.ai/);
   });
+
+  test('Pro page keeps every panel and adds the six sidebar groups', async () => {
+    const t = await boot();
+    const html = await (await fetch(t.base + '/advanced')).text();
+    for (const s of ['Overview', 'Safety &amp; Family', 'AI &amp; Voice', 'Worlds &amp; Packs', 'Connections', 'Streamer Studio', 'App &amp; Updates', 'Simple', 'Pro', 'Back to Simple', 'bedtime', 'id="safetyPanel"', 'id="remotePanel"', 'id="aiPanel"', 'Saved ✓']) {
+      assert.ok(html.includes(s), s);
+    }
+    assert.doesNotMatch(html, /Paste your Streamer Pro key/);
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    assert.match(js, /\/advanced\?focus=/);
+  });
+
+  test('parent PIN can be set later, changed, and reset only with the local file code', async () => {
+    const t = await boot();
+    const set = await t.post('/api/calm/pin/set', { pin: '2468' });
+    assert.equal(set.status, 200);
+    assert.equal(set.body.pinSet, true);
+    const changed = await t.post('/api/calm/pin/change', { pin: '2468', next: '1357' });
+    assert.equal(changed.status, 200);
+    const started = await t.post('/api/calm/pin/reset-start', {});
+    assert.equal(started.status, 200);
+    assert.match(started.body.message, /pin-reset\.txt/);
+    assert.equal(started.body.code, undefined);
+    const bad = await t.post('/api/calm/pin/reset', { code: 'nope', pin: '1111' });
+    assert.equal(bad.status, 401);
+    assert.ok(started.body.message.includes('data folder'));
+    assert.equal(JSON.stringify(started.body).includes('pin-reset'), true);
+    for (const f of ['en.json', 'es.json', 'pt-BR.json']) {
+      const text = fs.readFileSync(path.join(ROOT, 'locales', f), 'utf8');
+      assert.doesNotMatch(text, /browser tab only|pestaña del navegador|aba do navegador/);
+      assert.match(text, /pinSaved/);
+    }
+  });
+
+  test('daily play time can be changed and no limit stays open', async () => {
+    const { CalmStore } = await import('./src/calm-store.mjs');
+    const store = new CalmStore(null, () => Date.now());
+    assert.equal(store.data.sessionMinutes, 45);
+    assert.equal(store.setSessionMinutes(30), 30);
+    assert.equal(store.setSessionMinutes(0), 0);
+    store.data.playedMs = 10 * 60000;
+    assert.equal(store.sessionOver(), false);
+    const t = await boot();
+    const saved = await t.post('/api/calm/play-time', { minutes: 60 });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.body.sessionMinutes, 60);
+    const none = await t.post('/api/calm/play-time', { minutes: 0 });
+    assert.equal(none.body.sessionMinutes, 0);
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    assert.match(js, /play-time/);
+    assert.match(fs.readFileSync(path.join(ROOT, 'src', 'calm-api.mjs'), 'utf8'), /add more time/);
+    assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'src', 'calm-api.mjs'), 'utf8'), /add 15 minutes/);
+  });
 });
