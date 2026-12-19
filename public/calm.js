@@ -138,6 +138,7 @@ function renderStep2() {
       <label class="field" for="cloud-provider"><span class="lbl">${esc(L.step2.providerLabel)}</span><select id="cloud-provider"><option value="gemini"${state.cloudProvider === 'gemini' ? ' selected' : ''}>Gemini</option><option value="openai"${state.cloudProvider === 'openai' ? ' selected' : ''}>OpenAI</option><option value="anthropic"${state.cloudProvider === 'anthropic' ? ' selected' : ''}>Anthropic</option><option value="xai"${state.cloudProvider === 'xai' ? ' selected' : ''}>xAI</option></select></label>
       <label class="field" for="cloud-key"><span class="lbl">${esc(L.step2.keyLabel)}</span><input id="cloud-key" type="password" autocomplete="off" value="${esc(state.keyDraft)}"></label>
       <p><a class="link" id="key-page" href="${esc(keyLinks[state.cloudProvider] || keyLinks.gemini)}">${esc(L.step2.getKey)}</a></p>
+      <p class="hint">${esc(L.step2.cloudAge)}</p>
       ${btn('quiet', 'save-key', 'check', L.step2.saveKey)}
       ${state.keyNote ? `<p class="note" role="status">${esc(state.keyNote)}</p>` : ''}
     </section>` : '';
@@ -162,7 +163,7 @@ function renderStep3() {
 function renderHome() {
   const help = state.running ? L.home.readyHelp : L.home.lockedHelp;
   const disabled = state.running ? '' : 'disabled';
-  const start = state.running ? '' : btn('primary', 'start', 'play', L.home.start);
+  const start = '';
   const stop = state.running ? `<div class="stop-zone"><p>${esc(L.home.stopLead)}</p>${btn('stop', 'stop', 'stop', L.home.stop)}</div>` : '';
   const heard = state.homeNotice ? `<p class="note" role="status">${esc(state.homeNotice)}</p>` : '';
   const bonus = bonusBox();
@@ -179,7 +180,7 @@ function renderHome() {
     ${stop}
     ${connectCard()}
     ${helperBox()}
-    <section class="box" id="starter-packs"><h2>${esc(L.home.packsTitle)}</h2><p>${esc(L.home.packsLead)}</p><p class="packs">${esc(L.home.packs)}</p></section>
+    <section class="box" id="starter-packs"><h2>${esc(L.home.packsTitle)}</h2><p>${esc(L.home.packsLead)}</p><p class="packs">${esc(L.home.packs)}</p><p class="hint">${esc(L.home.packCommand)}</p></section>
     <section class="box"><h2>${esc(L.home.timerTitle)}</h2><p>${esc(timerLine())}</p>${bonus}</section>
     ${notice()}
   </main>${footer(true)}`;
@@ -189,7 +190,7 @@ function downloadBox() {
   const busy = state.pulling;
   return `<p class="hint">${esc(L.step2.downloadSize)}</p>
     ${busy ? '' : btn('primary', state.pullError ? 'pull-model' : 'pull-model', 'play', state.pullError ? L.step2.retryDownload : L.step2.downloadStarter)}
-    ${busy ? `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Number(state.pullPercent) || 0}"><span style="width:${Number(state.pullPercent) || 0}%"></span></div><p class="note" role="status">${esc((state.pullStage === 'Verifying…' ? L.step2.verifying : L.step2.downloading).replace('{pct}', String(state.pullPercent || 0)))}</p>${btn('quiet', 'pull-cancel', 'stop', L.step2.cancelDownload)}` : ''}
+    ${busy ? `<div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Number(state.pullPercent) || 0}"><span style="width:${Number(state.pullPercent) || 0}%"></span></div><p class="note" role="status">${esc((state.pullStage === 'Verifying…' ? L.step2.verifying : L.step2.downloading).replace('{pct}', String(state.pullPercent || 0)))}</p>${btn('quiet', 'pull-cancel', 'stop', L.step2.cancelDownload)}` : ''}
     ${state.pullError ? `<p class="note" role="status">${esc(state.pullError)}</p>` : ''}`;
 }
 function launchBtn(action, label) {
@@ -223,12 +224,13 @@ function connectCard() {
   const world = state.world || {};
   const join = world.ready ? `<div class="join-row"><p>${esc(L.home.joinLine)}</p><button type="button" class="btn quiet" data-action="copy-join">${esc(L.home.copyJoin)}</button></div>` : '';
   const versions = Array.isArray(world.versions) ? world.versions : [];
-  const picker = versions.length > 1 ? `<label class="field" for="world-version"><span class="lbl">${esc(L.home.versionPick)}</span><select id="world-version">${versions.map((v) => `<option value="${esc(v)}"${v === (state.worldVersion || world.version) ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>` : '';
-  const eula = tab === 'minecraft' && !world.eula ? `<label class="field"><span><input id="eula-tick" type="checkbox" ${state.eulaTick ? 'checked' : ''}> ${esc(L.home.eulaLabel)}</span></label>` : '';
+  const picker = versions.length > 1 ? `<label class="field" for="world-version"><span class="lbl">${esc(L.home.versionPick)}</span><select id="world-version">${versions.map((v) => `<option value="${esc(v)}"${v === (state.worldVersion || world.version) ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select><span class="hint">${esc(L.home.versionHint)}</span></label>` : '';
+  const eula = tab === 'minecraft' && !world.eula ? `<label class="field"><span><input id="eula-tick" type="checkbox" ${state.eulaTick ? 'checked' : ''}> ${esc(L.home.eulaLabel)}</span></label><p><a class="link" href="https://aka.ms/MinecraftEULA">${esc(L.home.eulaLink)}</a></p>` : '';
   const javaMiss = world.javaDownload && world.message && /Java/.test(world.message) ? `<p><a class="link" href="${esc(world.javaDownload)}">${esc(L.home.getJava)}</a></p>` : '';
   const worldNote = world.message && !world.ready ? `<p class="note" role="status">${esc(world.message)}</p>` : '';
   return `<section class="box"><h2>${esc(L.home.connectTitle)}</h2>
     <ol class="steps">${step(1, L.home.stepAi, state.aiReady, !state.aiReady)}${step(2, L.home.stepGame, state.gameOpen, state.aiReady && !state.gameOpen)}${step(3, L.home.stepConnected, state.gameReady, state.gameOpen && !state.gameReady)}</ol>
+    ${state.gameReady ? `<p class="ready-banner" role="status">${esc(L.home.readyBanner)}</p>` : ''}
     ${state.aiReady ? `<p class="note"><span class="dot on" aria-hidden="true"></span>${esc(L.home.aiQuiet)}</p>` : ''}
     ${downloadBox()}
     ${missingLink('ollama')}
@@ -537,6 +539,15 @@ async function finish() {
   rememberToken(res.data.token);
   applyServer(res.data);
   state.pinDraft = ''; state.notice = ''; state.step = 'home'; render();
+  startHomePoll();
+}
+function startHomePoll() {
+  if (state.polling) return;
+  state.polling = true;
+  refreshConnect();
+  if (state.ai === 'local') autoLocal();
+  setInterval(() => { if (state.step === 'home' && document.visibilityState !== 'hidden') refreshConnect(); }, 4000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.step === 'home') refreshConnect(); });
 }
 async function checkSetup() {
   if (!state.ai && state.step === 2) { state.checkNote = ''; state.notice = L.step2.needChoice; return render(); }
@@ -805,11 +816,14 @@ async function autoLocal() {
   }
 }
 async function startPull() {
-  state.pulling = true; state.pullPercent = 0; state.pullError = ''; render();
+  if (state.pulling) return;
+  state.pulling = true; state.pullPercent = 0; state.pullError = ''; state.pullFails = 0; render();
   const res = await api('POST', '/api/calm/pull-model', { model: 'llama3.2' });
   if (!res.data || res.status >= 400) { state.pulling = false; state.pullError = (res.data && res.data.error) || L.common.saveFailed; return render(); }
   const tick = async () => {
-    const st = await api('GET', '/api/calm/pull-status');
+    let st;
+    try { st = await api('GET', '/api/calm/pull-status'); state.pullFails = 0; }
+    catch { state.pullFails = (state.pullFails || 0) + 1; if (state.pullFails >= 3) { state.pulling = false; state.pullError = L.common.saveFailed; return render(); } setTimeout(tick, 700); return; }
     if (st.data && typeof st.data.percent === 'number') state.pullPercent = Math.max(state.pullPercent || 0, st.data.percent);
     if (st.data && st.data.stage) state.pullStage = st.data.stage;
     if (st.data && st.data.cancelled) { state.pulling = false; return render(); }
@@ -927,12 +941,7 @@ async function boot() {
   } catch { /* a missing save still opens the wizard */ }
   try {
     await loadLocale(state.lang); render();
-    if (state.step === 'home') {
-      refreshConnect();
-      if (state.ai === 'local') autoLocal();
-      setInterval(() => { if (state.step === 'home' && document.visibilityState !== 'hidden') refreshConnect(); }, 4000);
-      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.step === 'home') refreshConnect(); });
-    }
+    if (state.step === 'home') startHomePoll();
   }
   catch {
     app.dataset.ready = '0';

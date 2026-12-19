@@ -181,8 +181,9 @@ input[type="range"] { width: 100%; height: 48px; margin: 0; accent-color: var(--
 .join-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
 .join-row .btn { width: auto; margin-top: 0; }
 .helper-reply { white-space: pre-wrap; }
-.bar { height: 12px; background: var(--line); border-radius: 999px; overflow: hidden; margin-top: 8px; }
-.bar span { display: block; height: 100%; background: var(--primary); }
+.progress-bar { height: 12px; background: var(--line); border-radius: 999px; overflow: hidden; margin-top: 8px; }
+.progress-bar span { display: block; height: 100%; background: var(--primary); }
+.ready-banner { margin: 16px 0 0; padding: 18px 16px; border-radius: 16px; background: #0F5132; color: #fff; font-size: 1.45rem; font-weight: 750; }
 .foot { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 36px; }
 .byline, .promise { margin: 0; }
 .promise { color: var(--soft); }

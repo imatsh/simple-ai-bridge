@@ -5,6 +5,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
+import { isLoopbackIp, isPrivateLanIp } from './lan-remote.mjs';
+import { RconClient } from './rcon.mjs';
+
+export const CHAT_LINE = /^\[[^\]]+\] \[Server thread\/INFO\]: <([A-Za-z0-9_.]{1,16})> (.+)$/;
 
 export const MANIFEST_URL = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
 export const JAVA_DOWNLOAD = 'https://adoptium.net/temurin/releases/?version=21';
@@ -71,7 +75,9 @@ export function readInstalledVersions({ dir, exists = fs.existsSync, readdir = (
   if (dir && exists(profiles)) {
     try {
       const data = JSON.parse(readFile(profiles));
-      for (const row of Object.values(data.profiles || {})) add(row && row.lastVersionId);
+      const rows = Object.values(data.profiles || {}).filter((row) => row && typeof row === 'object');
+      rows.sort((a, b) => String(b.lastUsed || '').localeCompare(String(a.lastUsed || '')));
+      for (const row of rows) add(row.lastVersionId);
     } catch { /* a broken launcher file is ignored */ }
   }
   return found;
@@ -87,13 +93,18 @@ export function plainWorldError(log) {
 
 export function mateHostKind(host) {
   const h = String(host || '').trim().toLowerCase();
-  if (!h || h === 'localhost' || h === '127.0.0.1' || h === '::1') return 'local';
-  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(h) || /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)) return 'lan';
+  if (!h || h === 'localhost' || isLoopbackIp(h)) return 'local';
+  if (isPrivateLanIp(h)) return 'lan';
   if (/^[a-z0-9.-]+$/.test(h) || /^\d{1,3}(\.\d{1,3}){3}$/.test(h)) return 'public';
   return 'bad';
 }
 
-export function serverPropertiesText(password) {
+export function worldFolderName(version) {
+  const clean = String(version || '').replace(/[^0-9.]/g, '');
+  return clean ? 'world-' + clean : 'world';
+}
+
+export function serverPropertiesText(password, version) {
   return [
     'server-ip=127.0.0.1',
     'server-port=25565',
@@ -101,8 +112,8 @@ export function serverPropertiesText(password) {
     'rcon.port=25575',
     'rcon.password=' + password,
     'online-mode=true',
-    'motd=Private world on this PC',
-    'level-name=world',
+    'motd=Private world on this computer',
+    'level-name=' + worldFolderName(version),
     'spawn-protection=0',
     'max-players=8',
     '',
@@ -127,9 +138,12 @@ export function createLocalWorld({
   platform = process.platform,
   env = process.env,
   home = '',
+  onChat = null,
+  rconFactory = null,
 } = {}) {
   const worldDir = path.join(root, 'worlds', 'private');
-  const state = { eula: false, running: false, ready: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '' };
+  const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false };
+  const chatCool = new Map();
   const gameDir = minecraftDir({ platform, env, home });
 
   function secretPath() { return path.join(worldDir, 'rcon.secret'); }
@@ -248,7 +262,7 @@ export function createLocalWorld({
     state.eula = true;
     const password = readPassword();
     fs.writeFileSync(secretPath(), password + '\n', { mode: 0o600 });
-    fs.writeFileSync(propsPath(), serverPropertiesText(password));
+    fs.writeFileSync(propsPath(), serverPropertiesText(password, state.version), { mode: 0o600 });
     if (!exists(jarPath())) {
       const got = await downloadJar();
       if (!got.ok) return got;
@@ -256,57 +270,141 @@ export function createLocalWorld({
     return { ok: true, ...view() };
   }
 
+  function makeRcon() {
+    if (typeof rconFactory === 'function') return rconFactory({ password: readPassword() });
+    return new RconClient({ host: '127.0.0.1', port: 25575, password: readPassword(), timeoutMs: 1500 });
+  }
+
+  async function probeRcon() {
+    const client = makeRcon();
+    try {
+      await client.connect();
+      state.ready = true;
+      state.message = 'The private world is ready.';
+      return true;
+    } catch { return false; }
+    finally { try { client.close(); } catch { /* already closed */ } }
+  }
+
+  async function say(text) {
+    const clean = String(text || '').replace(/[\r\n\u0000§]/g, ' ').slice(0, 240);
+    if (!clean) return false;
+    const client = makeRcon();
+    try {
+      await client.connect();
+      await client.send('tellraw @a ' + JSON.stringify({ text: clean, color: 'green' }));
+      return true;
+    } catch { return false; }
+    finally { try { client.close(); } catch { /* already closed */ } }
+  }
+
+  function takeLines(chunk, carry) {
+    const next = carry + String(chunk);
+    const lines = next.split(/\r?\n/);
+    return { lines: lines.slice(0, -1), rest: lines[lines.length - 1] || '' };
+  }
+
   async function start(wanted) {
     if (!view().eula) return { ok: false, error: 'Accept the Minecraft EULA first.' };
-    if (state.running) return { ok: true, ...view() };
-    const java = await findJava();
-    if (!java.ok) return { ok: false, error: state.message, download: JAVA_DOWNLOAD };
+    if (state.starting) return { ok: true, ...view() };
     const saved = exists(versionPath()) ? fs.readFileSync(versionPath(), 'utf8').trim() : '';
-    if (!exists(jarPath()) || (wanted && wanted !== saved) || !saved) {
-      const got = await downloadJar(wanted);
-      if (!got.ok) return got;
+    if (state.running && wanted && saved && wanted !== saved) {
+      await stop();
+      state.version = wanted;
+      state.message = 'Version changed to ' + wanted + '. Click Start Private World again, then log back into localhost in Minecraft.';
+      return { ok: false, error: state.message, versionChanged: true, ...view() };
     }
-    const password = readPassword();
-    fs.writeFileSync(propsPath(), serverPropertiesText(password));
-    const mem = lowSpec() ? '-Xmx1G' : '-Xmx2G';
-    const child = spawnImpl(java.bin, ['-Xms512M', mem, '-jar', 'server.jar', 'nogui'], { cwd: worldDir, stdio: ['pipe', 'pipe', 'pipe'] });
-    state.child = child;
-    state.running = true;
-    state.ready = false;
-    state.message = 'The private world is starting.';
-    state.log = '';
-    const onText = (chunk) => {
-      state.log = (state.log + String(chunk)).slice(-4000);
-      if (/Done \(/i.test(String(chunk))) { state.ready = true; state.message = 'The private world is ready.'; }
-      else if (/UnsupportedClassVersionError/i.test(state.log)) {
-        state.ready = false;
-        state.running = false;
-        state.message = plainWorldError(state.log);
+    if (state.running) return { ok: true, ...view() };
+    state.starting = true;
+    try {
+      const java = await findJava();
+      if (!java.ok) return { ok: false, error: state.message, download: JAVA_DOWNLOAD };
+      const label = wanted || saved || 'Minecraft';
+      state.message = 'Gathering info for Minecraft ' + label + '...';
+      if (!exists(jarPath()) || (wanted && wanted !== saved) || !saved) {
+        state.message = 'Downloading ' + label + ' server...';
+        const got = await downloadJar(wanted);
+        if (!got.ok) return got;
       }
-    };
-    child.stdout?.on?.('data', onText);
-    child.stderr?.on?.('data', onText);
-    child.on?.('error', (err) => {
-      state.running = false;
+      const password = readPassword();
+      fs.writeFileSync(propsPath(), serverPropertiesText(password, state.version || wanted), { mode: 0o600 });
+      state.message = 'Starting ' + (state.version || label) + ' private world...';
+      const mem = lowSpec() ? '-Xmx1G' : '-Xmx2G';
+      const child = spawnImpl(java.bin, ['-Xms512M', mem, '-jar', 'server.jar', 'nogui'], { cwd: worldDir, stdio: ['pipe', 'pipe', 'pipe'] });
+      state.child = child;
+      state.running = true;
       state.ready = false;
-      state.child = null;
-      state.message = plainWorldError(err && err.message);
+      state.log = '';
+      let outCarry = '';
+      let errCarry = '';
+      const onLine = (line) => {
+        state.log = (state.log + line + '\n').slice(-4000);
+        if (/Done \(/i.test(line)) { state.ready = true; state.message = 'The private world is ready.'; }
+        else if (/UnsupportedClassVersionError/i.test(line)) {
+          state.ready = false;
+          state.running = false;
+          state.message = plainWorldError(line);
+        }
+        const chat = CHAT_LINE.exec(line);
+        if (!chat || typeof onChat !== 'function') return;
+        const name = chat[1];
+        const text = chat[2];
+        if (text.startsWith('/')) return;
+        const last = chatCool.get(name) || 0;
+        if (now() - last < 2000) return;
+        chatCool.set(name, now());
+        Promise.resolve(onChat(name, text)).catch(() => {});
+      };
+      child.stdout?.on?.('data', (chunk) => {
+        const part = takeLines(chunk, outCarry);
+        outCarry = part.rest;
+        for (const line of part.lines) onLine(line);
+      });
+      child.stderr?.on?.('data', (chunk) => {
+        const part = takeLines(chunk, errCarry);
+        errCarry = part.rest;
+        for (const line of part.lines) onLine(line);
+      });
+      child.on?.('error', (err) => {
+        state.running = false;
+        state.ready = false;
+        state.child = null;
+        state.message = plainWorldError(err && err.message);
+      });
+      child.on?.('exit', () => {
+        const failed = !state.ready;
+        state.running = false;
+        state.ready = false;
+        state.child = null;
+        if (failed) state.message = plainWorldError(state.log);
+      });
+      child.unref?.();
+      return { ok: true, ...view() };
+    } finally { state.starting = false; }
+  }
+
+  function waitExit(child, ms) {
+    if (!child) return Promise.resolve(true);
+    if (!child.pid && typeof child.kill !== 'function') return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(false), ms);
+      child.on?.('exit', () => { clearTimeout(timer); resolve(true); });
     });
-    child.on?.('exit', () => {
-      const failed = !state.ready;
-      state.running = false;
-      state.ready = false;
-      state.child = null;
-      if (failed) state.message = plainWorldError(state.log);
-    });
-    child.unref?.();
-    return { ok: true, ...view() };
   }
 
   async function stop() {
     const child = state.child;
     if (child && child.stdin && typeof child.stdin.write === 'function') {
       try { child.stdin.write('stop\n'); } catch { /* the process may already be gone */ }
+    }
+    let exited = await waitExit(child, child && child.pid ? 8000 : 20);
+    if (!exited && child && typeof child.kill === 'function') {
+      try { child.kill('SIGTERM'); } catch { /* already gone */ }
+      exited = await waitExit(child, 2000);
+    }
+    if (!exited && child && typeof child.kill === 'function') {
+      try { child.kill('SIGKILL'); } catch { /* already gone */ }
+      await waitExit(child, 1000);
     }
     state.running = false;
     state.ready = false;
@@ -316,13 +414,17 @@ export function createLocalWorld({
   }
 
   function deleteWorld(confirm) {
+    if (state.running) return { ok: false, error: 'Stop the private world before deleting it.' };
     if (confirm !== true) return { ok: false, error: 'Deleting the saved world needs a clear yes.' };
-    const world = path.join(worldDir, 'world');
-    if (exists(world)) fs.rmSync(world, { recursive: true, force: true });
+    const folder = worldFolderName(state.version || (exists(versionPath()) ? fs.readFileSync(versionPath(), 'utf8').trim() : ''));
+    for (const name of [folder, 'world']) {
+      const world = path.join(worldDir, name);
+      if (exists(world)) fs.rmSync(world, { recursive: true, force: true });
+    }
     return { ok: true, deleted: true };
   }
 
-  return { view, acceptEula, start, stop, deleteWorld, findJava, worldDir, readPassword, propsPath };
+  return { view, acceptEula, start, stop, deleteWorld, findJava, worldDir, readPassword, propsPath, probeRcon, say };
 }
 
 export function createMateWorld({ now = () => Date.now() } = {}) {

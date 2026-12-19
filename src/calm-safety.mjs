@@ -6,7 +6,7 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
-const ZW = /[\u200b\u200c\u200d\u2060\ufeff]/g;
+const ZW = /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/g;
 const EN_TYPE = 'Street|St|Road|Rd|Avenue|Ave|Drive|Dr|Lane|Ln|Court|Ct|Crescent|Cres|Parade|Pde|Close|Terrace|Tce|Grove|Circuit|Cct|Boulevard|Blvd|Way|Place|Pl|Parkway|Pkwy|Square|Sq|Esplanade|Highway|Hwy|Trail|Circle|Mews|Gardens|Walk|Row|Hill|View|Rise|Chase';
 const ES_TYPE = 'Calle|Avenida|Av\\.?|Paseo|Plaza|Carrera|Camino|Ronda|Traves[ií]a|Barrio';
 const PT_TYPE = 'Rua|Avenida|Av\\.?|Travessa|Alameda|Pra[cç]a|Estrada|Rodovia|Ladeira';
@@ -124,7 +124,7 @@ const TOPICS = {
   scary: ['scary', 'horror', 'nightmare', 'monster'],
   gore: ['gore', 'guts', 'dismember', 'blood'],
   violence: ['kill', 'murder', 'stab', 'shoot'],
-  language: ['damn', 'hell', 'shit', 'fuck', 'bitch'],
+  language: ['damn', 'hell', 'shit', 'fuck', 'fucking', 'fucker', 'bullshit', 'bitch'],
 };
 
 function topicHit(text, topics) {
@@ -132,14 +132,14 @@ function topicHit(text, topics) {
   for (const [name, words] of Object.entries(TOPICS)) {
     const level = topics && Number.isFinite(Number(topics[name])) ? Number(topics[name]) : 80;
     if (level < 40) continue; // a parent turned this topic down; global harm limits still apply above
-    const word = words.find((w) => new RegExp('\\b' + w + '\\b', 'i').test(t));
+    const word = words.find((w) => new RegExp('\\b' + w + '(?:s|es|ed|ing)?\\b', 'i').test(t));
     if (word) return name;
   }
   return null;
 }
 
 export function filterText(text, { safety = 'family', blocklist = [], direction = 'in', topics = null } = {}) {
-  const raw = String(text ?? '').replace(ZW, '').normalize('NFKC');
+  const raw = String(text ?? '').slice(0, 4000).replace(ZW, '').normalize('NFKD').replace(/\p{Mn}/gu, '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, ' ').normalize('NFKC');
   const flags = [];
   if (hasGlobalHarm(raw)) return { ok: false, text: BLOCKED, flags: ['global'] };
   const family = safety !== 'adult';

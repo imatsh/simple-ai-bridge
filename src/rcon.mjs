@@ -421,6 +421,7 @@ export class Connection {
   }
 
   async getPlayerPos(name) {
+    if (!/^\.?[A-Za-z0-9_]{1,16}$/.test(String(name || ''))) return null;
     const out = await this.command('data get entity ' + name + ' Pos');
     const nums = [...out.matchAll(/(-?\d+(?:\.\d+)?)d/g)].map((m) => Math.floor(Number(m[1])));
     return nums.length >= 3 ? { x: nums[0], y: nums[1], z: nums[2] } : null;

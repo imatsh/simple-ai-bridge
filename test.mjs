@@ -2784,7 +2784,8 @@ describe('v0.8.1 polish pass', () => {
     assert.match(rd('README.md'), /Nothing is for sale/);
     assert.match(rd('FAQ.md'), /no trial timer, no price, and no licence check/);
     assert.match(rd('README.md'), /PolyForm Small Business License 1\.0\.0/);
-    assert.doesNotMatch(rd('README.md'), /MIT License/);
+    assert.match(rd('README.md'), /Versions up to v0\.9\.5 remain available under the MIT License/);
+    assert.doesNotMatch(rd('README.md'), /licensed under the MIT License/);
     assert.doesNotMatch(rd('FAQ.md'), /\| 30-day trial \|/);
     assert.doesNotMatch(rd('HELP.md'), /Demo \(RCON unreachable\)|every 30 seconds/);
     assert.doesNotMatch(rd('SETUP.md'), /If OBS runs on another PC/);
@@ -4453,7 +4454,7 @@ describe('Calm v1 UI shell', () => {
     assert.notEqual(maps.es['step1.title'], maps.en['step1.title']);
     assert.notEqual(maps['pt-BR']['step1.title'], maps.en['step1.title']);
     const en = maps.en;
-    for (const s of ['Simple AI Bridge', 'Connect Any AI to Minecraft & Roblox', 'Simple AI by imatsh', 'PolyForm Small Business License 1.0.0', 'Kids & Family Safe', 'Adult / Unfiltered', 'Kids PII Scrubber', 'Play-Buddy-Only Guard', 'tries to block', 'kids-friendly', 'Ollama', 'LM Studio', 'Jan', 'Check Setup', 'Finish Setup', 'Start Bridge', 'Stop Bridge', 'Live Test', 'Test My Safety Rules', 'Flagged Only', 'Tag', 'Hide & Seek', 'Obby', 'Racing', 'Building']) assert.ok(Object.values(en).some((v) => v.includes(s)), 'missing ' + s);
+    for (const s of ['Simple AI Bridge', 'Connect Any AI to Minecraft & Roblox', 'Simple AI by imatsh', 'PolyForm Small Business License 1.0.0', 'Kids & Family Safe', 'Adult', 'Kids PII Scrubber', 'Play-Buddy-Only Guard', 'tries to block', 'kids-friendly', 'Ollama', 'LM Studio', 'Jan', 'Check Setup', 'Finish Setup', 'Start Bridge', 'Stop Bridge', 'Live Test', 'Test My Safety Rules', 'Flagged Only', 'Tag', 'Hide & Seek', 'Obby', 'Racing', 'Building']) assert.ok(Object.values(en).some((v) => v.includes(s)), 'missing ' + s);
     const joined = JSON.stringify(maps);
     assert.ok(!/user discretion advised/i.test(joined));
     for (const rel of ['public/calm.html', 'public/calm.css', 'public/calm.js']) {
@@ -5457,6 +5458,10 @@ describe('Playable Roblox place, private world, and cloud key setup', () => {
     assert.match(place, /<bool name="CanCollide">true<\/bool>/);
     assert.match(place, /class="SpawnLocation"/);
     assert.match(place, /AI character/);
+    assert.match(place, /not a real person/);
+    assert.match(place, /FireServer/);
+    assert.match(place, /Torso/);
+    assert.doesNotMatch(place.split('<Item class="LocalScript"')[0], /\nreturn \{/);
     assert.match(place, /Say hi in chat to talk to your AI buddy!/);
     const cdata = [...place.matchAll(/<!\[CDATA\[([\s\S]*?)\]\]>/g)].map((m) => m[1]).join('\n');
     assert.ok(cdata.includes('FilterStringAsync'));
@@ -5494,12 +5499,13 @@ describe('Playable Roblox place, private world, and cloud key setup', () => {
     assert.equal(after.body.robloxConnected, true);
     assert.equal(after.body.gameReady, true);
     assert.equal(after.body.step, 3);
+    await t.post('/api/calm/bridge', { action: 'start' });
     const chat = await t.post('/api/calm/roblox/chat', { text: 'Please build a tower', player: 'Sam' });
     assert.equal(chat.status, 200);
     assert.equal(chat.body.action, 'tower');
     assert.match(chat.body.reply, /buddy|Hello|Hi/i);
     const samplePhone = '0412' + ' 345 ' + '678';
-    const blocked = await t.post('/api/calm/roblox/chat', { text: 'my phone is ' + samplePhone });
+    const blocked = await t.post('/api/calm/roblox/chat', { text: 'my phone is ' + samplePhone, player: 'Sam2' });
     assert.ok(!JSON.stringify(blocked.body).includes('0412'));
     assert.ok(!JSON.stringify(blocked.body).includes('345'));
     const away = await boot({}, { peerAddress: () => '192.168.1.20', fetchImpl });
@@ -5550,6 +5556,10 @@ describe('Playable Roblox place, private world, and cloud key setup', () => {
     wipeSavedAppData(dataDir, root);
     assert.equal(fs.readFileSync(path.join(world.worldDir, 'world', 'level.dat'), 'utf8'), 'keep');
     assert.equal(world.deleteWorld(false).ok, false);
+    assert.match(fs.readFileSync(world.propsPath(), 'utf8'), /level-name=world/);
+    const chatHit = (await import('./src/local-world.mjs')).CHAT_LINE.exec('[12:00:00] [Server thread/INFO]: <Alex> hello buddy');
+    assert.equal(chatHit[1], 'Alex');
+    assert.equal((await import('./src/local-world.mjs')).CHAT_LINE.exec('[12:00:00] [Server thread/INFO]: [Not Secure] hi'), null);
     assert.equal(fs.existsSync(path.join(world.worldDir, 'world', 'level.dat')), true);
 
     const t = await boot({}, { appRoot: root, dataDir: path.join(root, 'data-live'), fetchImpl: async (url) => {
@@ -5558,7 +5568,7 @@ describe('Playable Roblox place, private world, and cloud key setup', () => {
       return new Response('{}', { status: 404 });
     } });
     const noPin = await t.post('/api/calm/mate-world', { host: '192.168.1.20', owner: 'Alex', pin: '0000' });
-    assert.equal(noPin.status, 401);
+    assert.equal(noPin.status, 400);
     const page = await fetch(t.base + '/advanced');
     const html = await page.text();
     assert.match(html, /Back to Simple View/);
@@ -5646,6 +5656,16 @@ describe('Playable Roblox place, private world, and cloud key setup', () => {
     const status = await t.get('/api/calm/connect-status?tab=roblox');
     assert.match(status.body.guide, /Roblox|starter\.rbxlx/);
     assert.doesNotMatch(status.body.guide, /Java Edition is on this PC/);
+  });
+
+  test('safety filter folds hidden characters and inflected language', async () => {
+    const { filterText } = await import('./src/calm-safety.mjs');
+    const hidden = filterText('fu\u200bcking', { safety: 'family', topics: { language: 90 } });
+    assert.equal(hidden.ok, false);
+    const bent = filterText('bullshit', { safety: 'family', topics: { language: 90 } });
+    assert.equal(bent.ok, false);
+    const quote = filterText('don\u2019t tell your parents', { safety: 'family' });
+    assert.equal(quote.ok, false);
   });
 
   test('cloud keys are detected, verified, masked, and local AI still auto-picks a chat model', async () => {

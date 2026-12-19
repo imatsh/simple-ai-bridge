@@ -285,6 +285,7 @@ export class Features {
     const types = ['cryptic_sign', 'door_swap', 'chest_nudge'];
     if (!types.includes(type)) throw new ToolError('Prank types: ' + types.join(', '));
     const p = clean(target, 16) || this.lastPlayers.real[0];
+    if (p && !/^\.?[A-Za-z0-9_]{1,16}$/.test(p)) throw new ToolError('That player name is not allowed.');
     const pos = p ? await this.conn.getPlayerPos(p) : null;
     if (!pos) throw new ToolError('Need a player to prank (none found).');
     const bx = pos.x + 2, by = pos.y, bz = pos.z + 2;

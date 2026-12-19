@@ -45,9 +45,10 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   const launchCool = new Map();
   let launcherOpened = false;
   const lanWatch = createLanWatch({ now });
-  const world = createLocalWorld({ root: appRoot, now, fetchImpl, lowSpec: () => !!store.data.lowSpec, ...(worldDeps || {}) });
+  const world = createLocalWorld({ root: appRoot, now, fetchImpl, lowSpec: () => !!store.data.lowSpec, onChat: (name, text) => { worldChat(name, text); }, ...(worldDeps || {}) });
   const mate = createMateWorld({ now });
   let robloxPingAt = 0;
+  let disclosedOnce = false;
   const mateChat = { last: 0 };
   const builds = createBuildLog();
   const calls = { updates: 0 };
@@ -102,7 +103,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'POST' && sub === 'build') return pushBuild(body, token);
     if (method === 'POST' && sub === 'undo') return undo(token);
     if (method === 'POST' && sub === 'save-build') return saveBuild(token);
-    if (method === 'POST' && sub === 'shortcut') return shortcut(body);
+    if (method === 'POST' && sub === 'shortcut') return shortcut(body, token);
     if (method === 'POST' && sub === 'game-chat') return gameChat(body);
     if (method === 'GET' && sub === 'catalog') return { status: 200, body: { ok: true, ...menu() } };
     if (method === 'GET' && sub === 'voice') return { status: 200, body: { ok: true, voice: voiceStatus({ enabled: !!store.data.voiceOn, binaryPresent: voiceBinaryPresent(), micPresent: false, patient: store.data.patient !== false }), micOpen: micAllows(micGate, now()) } };
@@ -111,8 +112,8 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'POST' && sub === 'part-check') return partCheck(body);
     if (method === 'POST' && sub === 'connect') return connect(body);
     if (method === 'GET' && sub === 'ai-status') return aiStatus();
-    if (method === 'POST' && sub === 'ai-model') return saveModel(body);
-    if (method === 'POST' && sub === 'ai-key') return saveKey(body);
+    if (method === 'POST' && sub === 'ai-model') return saveModel(body, token);
+    if (method === 'POST' && sub === 'ai-key') return saveKey(body, token);
     if (method === 'GET' && sub === 'connect-status') return connectStatus(query && typeof query.get === 'function' ? query.get('tab') : '');
     if (method === 'POST' && sub === 'launch') return launch(body);
     if (method === 'POST' && sub === 'pull-model') return pullModel(body);
@@ -126,7 +127,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'POST' && sub === 'world/start') return worldStart(body);
     if (method === 'POST' && sub === 'world/stop') return worldStop();
     if (method === 'POST' && sub === 'world/delete') return worldDelete(body, token);
-    if (method === 'POST' && sub === 'mate-world') return mateConnect(body);
+    if (method === 'POST' && sub === 'mate-world') return mateConnect(body, token);
     if (method === 'POST' && sub === 'mate-chat') return mateSay(body);
     if (method === 'POST' && sub === 'chat') return remember(body);
     return { status: 404, body: { ok: false, error: 'No such calm action.' } };
@@ -159,15 +160,20 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   }
 
   function unlock(body) {
+    const blocked = pinGate(body.pin);
+    if (blocked) return blocked;
+    return { status: 200, body: { ok: true, token: issue() } };
+  }
+  function pinGate(pin) {
     if (pinTries.until > now()) return { status: 429, body: { ok: false, error: 'Too many tries. Wait a moment and try again.' } };
-    if (!store.pinSet()) return { status: 400, body: { ok: false, error: 'Set a 4-digit PIN on the safety step first.' } };
-    if (!store.checkPin(String(body.pin || ''))) {
+    if (!store.pinSet()) return { status: 400, body: { ok: false, error: 'Set a 4-digit PIN first.' } };
+    if (!store.checkPin(String(pin || ''))) {
       pinTries.n += 1;
       if (pinTries.n >= 5) { pinTries.until = now() + 60000; pinTries.n = 0; }
       return { status: 401, body: { ok: false, error: 'That PIN does not match.' } };
     }
     pinTries.n = 0;
-    return { status: 200, body: { ok: true, token: issue() } };
+    return null;
   }
 
   function saveSafety(body, token) {
@@ -340,8 +346,10 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const cat = catalog({ packs: [...starters, ...skills.list()], builds: builds.size() ? [{ id: 'saved-build', title: 'Saved build' }] : [], games: STARTER_GAMES, kids: store.data.safety !== 'adult' });
     return { catalog: cat, chat: chatMenu(cat), roblox: robloxMenu(cat) };
   }
-  function shortcut(body) {
+  function shortcut(body, token) {
+    if (typeof body.text !== 'string') return { status: 400, body: { ok: false, error: 'Type a shortcut.' } };
     const parsed = parseShortcut(body.text);
+    if (parsed && (parsed.cmd === 'undo' || parsed.cmd === 'save') && !guard(token)) return { status: 401, body: { ok: false, error: 'A parent PIN is required for undo or save.' } };
     if (!parsed) return { status: 400, body: { ok: false, error: 'That shortcut is not in the menu.' } };
     if (parsed.cmd === 'undo') return { status: 200, body: { ok: true, cmd: 'undo', ...builds.undo() } };
     if (parsed.cmd === 'save') return { status: 200, body: { ok: true, cmd: 'save', skill: builds.save('Saved build') } };
@@ -385,7 +393,8 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const xai = maskSecret(config?.ai?.xai?.apiKey);
     return { status: 200, body: { ok: true, ...local, model, picked: model, gemini, openai, anthropic, xai, provider: config?.ai?.provider || 'auto', keyLinks: Object.fromEntries(Object.entries(CLOUD_DEFAULTS).map(([id, row]) => [id, row.keyUrl])), pull: { ...pull } } };
   }
-  function saveModel(body) {
+  function saveModel(body, token) {
+    if (!guard(token)) return { status: 401, body: { ok: false, error: 'A parent PIN is required to change the AI model.' } };
     const model = String(body.model || '').trim();
     if (!/^[A-Za-z0-9._:/-]{1,80}$/.test(model)) return { status: 400, body: { ok: false, error: 'Choose a model from the list.' } };
     if (typeof saveConfig === 'function') saveConfig({ ai: { ollama: { enabled: true, model }, provider: 'auto' } });
@@ -404,7 +413,8 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       return !!(res && res.ok);
     } catch { return false; }
   }
-  async function saveKey(body) {
+  async function saveKey(body, token) {
+    if (!guard(token)) return { status: 401, body: { ok: false, error: 'A parent PIN is required to save a key.' } };
     const key = String(body.key || '').trim();
     const guessed = detectCloudProvider(key);
     const asked = ['gemini', 'openai', 'anthropic', 'xai'].includes(body.provider) ? body.provider : '';
@@ -438,6 +448,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const lanWorlds = lanWatch.list();
     const lanWorldFound = lanWorlds.length > 0;
     const robloxConnected = robloxPingAt > 0 && now() - robloxPingAt <= 15000;
+    if (world.view().running && !world.view().ready) await world.probeRcon();
     const privateReady = world.view().ready;
     const mateReady = mate.view().connected;
     const gameReady = rconReady || privateReady || mateReady || robloxConnected;
@@ -469,9 +480,9 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   }
   async function askAi(text) {
     const model = config?.ai?.ollama?.model || 'llama3.2';
-    if (store.data.ai === 'local' || !store.data.ai || store.data.ai === 'none') {
+    if (store.data.ai === 'local' || !store.data.ai) {
       try {
-        const chat = await ollamaChat({ model, timeoutMs: 8000, fetchImpl, messages: [
+        const chat = await ollamaChat({ model, timeoutMs: 20000, fetchImpl, messages: [
           { role: 'system', content: 'You are a kids-friendly play buddy. Reply in one or two short sentences. You may suggest a tower, an arch, or a ferris wheel.' },
           { role: 'user', content: text },
         ] });
@@ -485,7 +496,8 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
           const res = await fetchImpl('https://api.anthropic.com/v1/messages', {
             method: 'POST',
             headers: { 'content-type': 'application/json', 'x-api-key': anthropicKey, 'anthropic-version': '2023-06-01' },
-            body: JSON.stringify({ model: config.ai.anthropic.model || CLOUD_DEFAULTS.anthropic.model, max_tokens: 120, messages: [{ role: 'user', content: text }] }),
+            body: JSON.stringify({ model: config.ai.anthropic.model || CLOUD_DEFAULTS.anthropic.model, max_tokens: 120, system: 'You are a kids-friendly play buddy. Reply in one or two short sentences.', messages: [{ role: 'user', content: text }] }),
+            signal: AbortSignal.timeout(20000),
           });
           const data = res && res.ok ? await res.json() : null;
           const line = data?.content?.[0]?.text;
@@ -497,7 +509,8 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
         try {
           const res = await fetchImpl((config.ai.openai.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '') + '/chat/completions', {
             method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
-            body: JSON.stringify({ model: config.ai.openai.model || 'gpt-4o-mini', messages: [{ role: 'user', content: text }] }),
+            body: JSON.stringify({ model: config.ai.openai.model || 'gpt-4o-mini', messages: [{ role: 'system', content: 'You are a kids-friendly play buddy. Reply in one or two short sentences.' }, { role: 'user', content: text }] }),
+            signal: AbortSignal.timeout(20000),
           });
           const data = res && res.ok ? await res.json() : null;
           const line = data?.choices?.[0]?.message?.content;
@@ -505,9 +518,10 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
         } catch { /* canned line below */ }
       } else if (key) {
         try {
-          const res = await fetchImpl('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' + encodeURIComponent(key), {
-            method: 'POST', headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ contents: [{ parts: [{ text }] }] }),
+          const res = await fetchImpl('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent', {
+            method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+            body: JSON.stringify({ contents: [{ parts: [{ text: 'You are a kids-friendly play buddy. ' + text }] }] }),
+            signal: AbortSignal.timeout(20000),
           });
           const data = res && res.ok ? await res.json() : null;
           const line = data?.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -517,8 +531,23 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
     return 'Hi! I am your AI buddy. Ask me to build a tower, an arch, or a ferris wheel.';
   }
+  function playBlocked() {
+    if (!store.data.running) return 'Start the bridge first.';
+    if (store.quietNow()) return 'Quiet hours are on.';
+    if (store.scheduleBlocks()) return 'This is outside the play time a parent set.';
+    if (store.sessionOver()) return 'Play time is used up.';
+    return '';
+  }
+  const robloxCool = new Map();
+  const sessionChat = new Map();
   async function robloxChat(body) {
-    const incoming = filterText(String(body.text || '').slice(0, 240), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'in', topics: store.topicsFor() });
+    if (typeof body.text !== 'string') return { status: 400, body: { ok: false, error: 'Chat text must be words.' } };
+    const blockedPlay = playBlocked();
+    if (blockedPlay) return { status: 200, body: { ok: true, allowed: false, reply: blockedPlay, action: '' } };
+    const who = String(body.userId || body.player || 'guest');
+    if (now() - (robloxCool.get(who) || 0) < 1500) return { status: 200, body: { ok: true, allowed: false, reply: 'Wait a moment before the next chat line.', action: '' } };
+    robloxCool.set(who, now());
+    const incoming = filterText(body.text.slice(0, 240), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'in', topics: store.topicsFor() });
     if (!incoming.ok) {
       store.addLog({ rule: incoming.flags[0] || 'filter', summary: 'A Roblox chat line was stopped.' });
       const blocked = filterText(incoming.text, { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
@@ -526,7 +555,25 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
     const raw = await askAi(incoming.text);
     const outgoing = filterText(String(raw).slice(0, 400), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
+    if (!outgoing.ok) store.addLog({ rule: outgoing.flags[0] || 'filter', summary: plainFlag(outgoing.flags[0]) });
+    const lines = sessionChat.get(who) || [];
+    lines.push(outgoing.text);
+    sessionChat.set(who, lines.slice(-20));
     return { status: 200, body: { ok: true, allowed: outgoing.ok, reply: outgoing.text, action: outgoing.ok ? buildAction(incoming.text) : '' } };
+  }
+  function plainFlag(flag) {
+    return ({ secrecy: 'A line asked a child to keep a secret.', heavy: 'A heavy topic was stopped.', blocklist: 'A family blocklist word was stopped.', romantic: 'A romantic line was stopped.', global: 'A harmful line was stopped.', language: 'A language filter stopped a line.', scary: 'A scary line was stopped.', gore: 'A gore line was stopped.', violence: 'A violence line was stopped.' })[flag] || 'A chat line was stopped.';
+  }
+  async function worldChat(name, text) {
+    if (playBlocked()) return;
+    const incoming = filterText(String(text || '').slice(0, 240), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'in', topics: store.topicsFor() });
+    if (!incoming.ok) { store.addLog({ rule: incoming.flags[0] || 'filter', summary: plainFlag(incoming.flags[0]) }); return; }
+    const raw = await askAi(incoming.text);
+    const outgoing = filterText(String(raw).slice(0, 300), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
+    if (!outgoing.ok) { store.addLog({ rule: outgoing.flags[0] || 'filter', summary: plainFlag(outgoing.flags[0]) }); return; }
+    const prefix = disclosedOnce ? '' : '[AI Buddy — not a real person] ';
+    disclosedOnce = true;
+    await world.say(prefix + outgoing.text);
   }
   async function worldEula(body) {
     if (body.accept !== true) return { status: 400, body: { ok: false, error: 'Tick Accept Minecraft EULA and Set Up first.' } };
@@ -542,22 +589,34 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     return { status: 200, body: await world.stop() };
   }
   function worldDelete(body, token) {
-    if (store.pinSet() && !authed(token) && !store.checkPin(body.pin)) return { status: 401, body: { ok: false, error: 'A parent PIN is required to delete the saved world.' } };
+    if (store.pinSet() && !authed(token)) {
+      const blocked = pinGate(body.pin);
+      if (blocked) return blocked;
+    }
     const result = world.deleteWorld(body.confirm === true);
     return { status: result.ok ? 200 : 400, body: result };
   }
-  function mateConnect(body) {
-    const pinOk = store.checkPin(body.pin) || authed(body.token);
+  function mateConnect(body, token) {
+    let pinOk = authed(token);
+    if (!pinOk) {
+      const blocked = pinGate(body.pin);
+      if (blocked) return blocked;
+      pinOk = true;
+    }
     const result = mate.connect({ host: body.host, owner: body.owner, pinOk });
     const status = result.ok ? 200 : (result.error && /PIN/.test(result.error) ? 401 : 400);
     return { status, body: result };
   }
   function mateSay(body) {
+    if (typeof body.text !== 'string') return { status: 400, body: { ok: false, error: 'Chat text must be words.' } };
+    const blockedPlay = playBlocked();
+    if (blockedPlay) return { status: 200, body: { ok: true, allowed: false, reply: blockedPlay } };
     const gate = mate.allowChat(body.player);
     if (!gate.ok) return { status: 200, body: { ok: true, allowed: false, reply: gate.error } };
     const incoming = filterText(String(body.text || '').slice(0, 240), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'in', topics: store.topicsFor() });
     if (!incoming.ok) return { status: 200, body: { ok: true, allowed: false, reply: incoming.text } };
     const outgoing = filterText(incoming.text, { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
+    if (!outgoing.ok) store.addLog({ rule: outgoing.flags[0] || 'filter', summary: plainFlag(outgoing.flags[0]) });
     return { status: 200, body: { ok: true, allowed: outgoing.ok, reply: outgoing.text } };
   }
   async function launch(body) {
@@ -603,6 +662,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
         }
         if (buf.trim()) applyPullLine(pull, buf);
         if (signal.aborted) return;
+        if (pull.error) { pull.running = false; pull.done = false; return; }
         pull.percent = 100; pull.done = true; pull.running = false;
         if (typeof saveConfig === 'function') saveConfig({ ai: { ollama: { enabled: true, model }, provider: 'auto' } });
       } catch (e) {
@@ -617,6 +677,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (!String(line || '').trim()) return;
     let row = null;
     try { row = JSON.parse(line); } catch { return; }
+    if (row.error) { state.error = 'The starter AI download stopped. Press Retry. Ollama can continue a partial download.'; state.running = false; state.done = false; return; }
     const status = String(row.status || '');
     if (/verif/i.test(status)) state.stage = 'Verifying…';
     else if (/download|pull/i.test(status)) state.stage = 'Downloading…';
@@ -665,7 +726,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       try {
         const chat = await ollamaChat({
           model: snap.modelName || 'llama3.2',
-          timeoutMs: 9000,
+          timeoutMs: 20000,
           fetchImpl,
           messages: [
             { role: 'system', content: 'Answer only from this verified setup sheet. Do not invent menu names. ' + CHEAT + ' Status: ' + JSON.stringify(snap) },
@@ -676,7 +737,8 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       } catch { /* the verified sheet is the answer when the local AI is slow */ }
     }
     const outgoing = filterText(String(reply).slice(0, 600), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
-    return { status: 200, body: { ok: true, readOnly: true, reply: outgoing.text, fallback, guide: liveGuide({ aiReady: snap.ollamaReady || store.data.ai === 'none', gameOpen: launcherOpened || snap.lanWorldFound, gameReady: false, lanWorldFound: snap.lanWorldFound, selectedGame: snap.selectedGame, minecraftEditions: snap.minecraftEditions }), status: snap } };
+    const readyNow = world.view().ready || (robloxPingAt > 0 && now() - robloxPingAt <= 15000);
+    return { status: 200, body: { ok: true, readOnly: true, reply: outgoing.text, fallback, guide: liveGuide({ aiReady: snap.ollamaReady || store.data.ai === 'none', gameOpen: launcherOpened || snap.lanWorldFound || readyNow, gameReady: readyNow, lanWorldFound: snap.lanWorldFound, selectedGame: snap.selectedGame, minecraftEditions: snap.minecraftEditions }), status: snap } };
   }
   function connect(body) {
     if (publicServerBlocked(body.host, store.data.publicGuard !== false)) return { status: 403, body: { ok: false, error: 'That server is on the public internet. The home guard is on.' } };
@@ -697,9 +759,16 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     return { status: 200, body: { ok, kids } };
   }
   function remember(body) {
-    chat.push(String(body.text || '').slice(0, 200));
-    return { status: 200, body: { ok: true, lines: chat.length } };
+    if (typeof body.text !== 'string') return { status: 400, body: { ok: false, error: 'Chat text must be words.' } };
+    const incoming = filterText(body.text.slice(0, 400), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'in', topics: store.topicsFor() });
+    if (!incoming.ok) {
+      store.addLog({ rule: incoming.flags[0] || 'filter', summary: plainFlag(incoming.flags[0]) });
+      return { status: 200, body: { ok: true, allowed: false, lines: chat.length } };
+    }
+    chat.push(incoming.text.slice(0, 200));
+    if (chat.length > 50) chat.splice(0, chat.length - 50);
+    return { status: 200, body: { ok: true, allowed: true, lines: chat.length } };
   }
 
-  return { handle, store, calls, chat, link, world, mate };
+  return { handle, store, calls, chat, link, world, mate, parentOk: (token) => authed(token) };
 }

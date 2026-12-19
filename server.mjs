@@ -923,7 +923,16 @@ export async function createApp(opts = {}) {
       }
       // Calm shell is the front door. The older dashboard stays at /index.html for a parent who asks for it.
       if ((pathname === '/' || pathname === '/calm' || pathname === '/calm/') && (req.method === 'GET' || req.method === 'HEAD')) return serveStatic(req, res, '/calm.html');
-      if ((pathname === '/advanced' || pathname === '/advanced/') && (req.method === 'GET' || req.method === 'HEAD')) return serveStatic(req, res, '/index.html');
+      if ((pathname === '/advanced' || pathname === '/advanced/') && (req.method === 'GET' || req.method === 'HEAD')) {
+        if (calmApi.store.pinSet()) {
+          const headerToken = req.headers['x-parent-token'];
+          const cookie = String(req.headers.cookie || '');
+          const fromCookie = /(?:^|;\s*)sab-parent-token=([^;]+)/.exec(cookie);
+          const tok = typeof headerToken === 'string' ? headerToken : (fromCookie ? decodeURIComponent(fromCookie[1]) : '');
+          if (!calmApi.parentOk(tok)) return json(res, 401, { ok: false, error: 'A parent PIN is required to open the Pro dashboard.' });
+        }
+        return serveStatic(req, res, '/index.html');
+      }
       const localeFile = /^\/locales\/([A-Za-z0-9_-]{1,40})\.json$/.exec(pathname);
       if (localeFile && (req.method === 'GET' || req.method === 'HEAD')) {
         const fp = safeLocalePath(path.join(ROOT, 'locales'), localeFile[1]);

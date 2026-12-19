@@ -27,7 +27,7 @@ local function showAiBadge(parent)
   label.Size = UDim2.fromScale(1, 1)
   label.BackgroundTransparency = 0.15
   label.TextScaled = true
-  label.Text = "AI character"
+  label.Text = "AI character — not a real person"
   label.Parent = gui
   gui.Parent = parent
   return gui
@@ -73,6 +73,9 @@ local function filterText(text, fromUserId)
     return TextService:FilterStringAsync(text, fromUserId)
   end)
   if not ok then
+    if not RunService:IsStudio() then
+      return nil
+    end
     local clean = tostring(text or ""):gsub("[%c]", " "):sub(1, 180)
     if clean == "" then
       return nil
@@ -101,7 +104,11 @@ local function rememberLine(userId, line)
 end
 
 local function sayAsNpc(npc, player, text)
-  local filtered = filterText(text, FROM_USER_ID)
+  local fromId = FROM_USER_ID
+  if player and type(player.UserId) == "number" and player.UserId > 0 then
+    fromId = player.UserId
+  end
+  local filtered = filterText(text, fromId)
   if filtered == nil then
     return false
   end
@@ -318,7 +325,28 @@ local function askBuddy(player, text)
   return data
 end
 
+local recentChat = {}
+local chatCool = {}
+
 local function handleChat(player, text)
+  if typeof(text) ~= "string" then
+    return
+  end
+  text = string.gsub(text, "^%s+", "")
+  text = string.gsub(text, "%s+$", "")
+  if text == "" or #text > 240 or string.sub(text, 1, 1) == "/" then
+    return
+  end
+  local stamp = tostring(player.UserId) .. "\n" .. text
+  local now = os.clock()
+  if recentChat[stamp] and now - recentChat[stamp] < 1.5 then
+    return
+  end
+  if chatCool[player.UserId] and now - chatCool[player.UserId] < 2 then
+    return
+  end
+  recentChat[stamp] = now
+  chatCool[player.UserId] = now
   local data = askBuddy(player, text)
   if data == nil or type(data.reply) ~= "string" then
     sayAsNpc(nil, player, "I could not reach the buddy on this computer. Leave Simple AI Bridge open and try again.")
@@ -326,14 +354,31 @@ local function handleChat(player, text)
   end
   sayAsNpc(nil, player, data.reply)
   local origin = Vector3.new(0, 3, 0)
+  local function replaceNamed(name, builder)
+    local old = workspace:FindFirstChild(name)
+    if old then
+      old:Destroy()
+    end
+    return builder()
+  end
   if data.action == "tower" then
-    buildTower(workspace, origin)
+    replaceNamed("BuddyTower", function()
+      return buildTower(workspace, origin)
+    end)
   elseif data.action == "arch" then
-    buildArch(workspace, origin)
+    replaceNamed("BuddyArch", function()
+      return buildArch(workspace, origin)
+    end)
   elseif data.action == "ferris" then
-    buildFerrisWheel(workspace)
+    replaceNamed("FerrisWheel", function()
+      return buildFerrisWheel(workspace)
+    end)
   end
 end
+
+chatEvent().OnServerEvent:Connect(function(player, text)
+  handleChat(player, text)
+end)
 
 local function watchPlayer(player)
   player.Chatted:Connect(function(text)
@@ -367,7 +412,7 @@ if buddy then
     local bubble = Instance.new("BillboardGui")
     bubble.Name = "SpeechBubble"
     bubble.Size = UDim2.fromOffset(280, 64)
-    bubble.StudsOffset = Vector3.new(0, 4, 0)
+    bubble.StudsOffset = Vector3.new(0, 5.2, 0)
     bubble.AlwaysOnTop = true
     local speech = Instance.new("TextLabel")
     speech.Name = "SpeechText"

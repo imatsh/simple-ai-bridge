@@ -166,7 +166,8 @@ export async function launchTarget(target, {
   const file = starterPlace(appRoot);
   if (!exists(file)) return { status: 200, body: { ok: false, installed: false, path: file, message: 'The starter place is missing: ' + file } };
   if (!robloxStudioPath({ platform, env, exists, readdir })) return { status: 200, body: { ok: false, installed: false, getUrl: 'https://create.roblox.com/', path: file, message: 'Roblox Studio is not installed yet.' } };
-  const opener = platform === 'win32' ? ['cmd.exe', ['/c', 'start', '', file]] : platform === 'darwin' ? ['open', [file]] : ['xdg-open', [file]];
+  const studioExe = robloxStudioPath({ platform, env, exists, readdir });
+  const opener = platform === 'win32' && studioExe && studioExe.endsWith('.exe') ? [studioExe, [file]] : platform === 'darwin' ? ['open', [file]] : ['xdg-open', [file]];
   const started = await spawnDetached(opener[0], opener[1], spawnImpl);
   if (!started.ok) return { status: 200, body: { ok: false, installed: true, getUrl: 'https://create.roblox.com/', path: file, message: 'Roblox Studio could not open the starter place. Open this file yourself: ' + file } };
   return { status: 200, body: { ok: true, installed: true, opened: true, path: file, message: 'The starter place was asked to open.' } };

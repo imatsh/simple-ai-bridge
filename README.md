@@ -4,6 +4,16 @@
 
 Free for families and small businesses — big companies pay.
 
+As copyright owner, I also grant free, perpetual permission for personal, home, family, and non-commercial use. Versions up to v0.9.5 remain available under the MIT License. The small-business limit is US$1M (2019 USD, inflation-adjusted).
+
+Provided 'as is', without warranty of any kind, to the fullest extent permitted by applicable law. Nothing here limits any mandatory consumer rights you may have in your country or region.
+
+Works in your own Roblox games, or any game built with Simple AI. Runs as an NPC, so it follows Roblox's rules.
+
+Optional Cloud AI keys must be set up and managed by a parent or guardian (18+ or the age of digital consent in your region) under that provider's own age, privacy, and billing terms. Spend figures are local estimates.
+
+`config.json` stores API keys locally. Protect the computer account and never share `config.json`. Anyone who deploys the optional Cloudflare relay operates that relay themselves.
+
 Simple AI Bridge is a local play buddy for Minecraft and Roblox. It runs on your own computer.
 
 PolyForm Small Business License 1.0.0 covers homes, families, and small businesses with fewer than 100 people and less than US$1M annual revenue. There are no nag screens, trials, or licence keys.
@@ -336,7 +346,7 @@ Anything that talks MCP over HTTP POST (protocol 2025-06-18, 2025-03-26, 2024-11
 node setup.mjs          # friendly wizard: PC or rented server, RCON, cap, Safe $0 / Ollama, Discord; writes config.json
 node setup.mjs --check  # health check only
 node server.mjs         # or double-click a launcher
-npm test                # 386 automated tests (no network, no real AI)
+npm test                # 387 automated tests (no network, no real AI)
 node scripts/build-release.mjs   # optional: a clean release zip + SHA256SUMS.txt in dist-release/
 ```
 More in **SETUP.md** (real server, AI keys, OBS, relay), **FAQ.md** and **HELP.md**.
@@ -352,7 +362,7 @@ More in **SETUP.md** (real server, AI keys, OBS, relay), **FAQ.md** and **HELP.m
 
 ## What's Live vs Coming Soon
 
-- **Live in the code now (386/386 automated tests passing):** everything described above, including Safe $0 Mode, the status pill, the demo banner, `$0` Local Learning, the viral moment, the chaos poll, the spend simulator, the launchers, and the setup wizard. Live-playtested on Paper 1.21.6 and free local Ollama.
+- **Live in the code now (387/387 automated tests passing):** everything described above, including Safe $0 Mode, the status pill, the demo banner, `$0` Local Learning, the viral moment, the chaos poll, the spend simulator, the launchers, and the setup wizard. Live-playtested on Paper 1.21.6 and free local Ollama.
 - **Coming Soon:**
   - One-click desktop installers (`.exe` / `.dmg`); today it runs from the launchers or `node server.mjs`.
   - A public hosted relay URL for Cross-Stream Sabotage (the Worker code and `wrangler.toml` are ready to self-host).
