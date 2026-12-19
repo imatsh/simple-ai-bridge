@@ -187,7 +187,14 @@
     "tryPack": "Probar un pack inicial",
     "opening": "Abriendo…",
     "getMinecraft": "Obtener Minecraft",
-    "getRoblox": "Obtener Roblox Studio"
+    "getRoblox": "Obtener Roblox Studio",
+    "switchWorld": "Cambiar y reiniciar el mundo privado",
+    "runningWorld": "Mundo privado {ver} en marcha",
+    "worldReady": "El mundo privado {ver} está listo — entra con localhost en Minecraft.",
+    "creative": "Creativo",
+    "survival": "Supervivencia",
+    "worldModeTitle": "Modo del mundo privado",
+    "worldModeHint": "Creativo es el modo inicial para que puedan construir. Supervivencia es opcional."
   },
   "parent": {
     "title": "Seguridad de padres y Pro",

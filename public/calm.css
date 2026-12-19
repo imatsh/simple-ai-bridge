@@ -41,10 +41,8 @@ p { overflow-wrap: break-word; }
   padding: 12px 0 16px;
   margin: 0;
   border-bottom: 1px solid var(--line);
-  position: sticky;
-  top: 0;
+  position: static;
   background: var(--bg);
-  z-index: 3;
 }
 .brand-name { margin: 0; font-size: 1.25rem; font-weight: 700; }
 .brand-sub { margin: 2px 0 0; color: var(--soft); }

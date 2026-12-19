@@ -187,7 +187,14 @@
     "tryPack": "Try a starter pack",
     "opening": "Opening…",
     "getMinecraft": "Get Minecraft",
-    "getRoblox": "Get Roblox Studio"
+    "getRoblox": "Get Roblox Studio",
+    "switchWorld": "Switch & Restart Private World",
+    "runningWorld": "Running {ver} private world",
+    "worldReady": "{ver} private world is ready — join localhost in Minecraft.",
+    "creative": "Creative",
+    "survival": "Survival",
+    "worldModeTitle": "Private world mode",
+    "worldModeHint": "Creative is the default so kids can build. Survival is optional."
   },
   "parent": {
     "title": "Parent Safety & Pro",

@@ -14,11 +14,11 @@
         <Properties><string name="Name">Head</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><Vector3 name="size"><X>2</X><Y>1</Y><Z>1</Z></Vector3><CoordinateFrame name="CFrame"><X>6</X><Y>4.5</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame></Properties>
         <Item class="BillboardGui" referent="RBXAIBADGE001">
           <Properties><string name="Name">AIDisclosure</string><bool name="AlwaysOnTop">true</bool><UDim2 name="Size"><XS>0</XS><XO>220</XO><YS>0</YS><YO>48</YO></UDim2><Vector3 name="StudsOffset"><X>0</X><Y>2.2</Y><Z>0</Z></Vector3></Properties>
-          <Item class="TextLabel" referent="RBXAIBADGELBL"><Properties><string name="Name">BadgeText</string><string name="Text">AI character — not a real person</string><UDim2 name="Size"><XS>1</XS><XO>0</XO><YS>1</YS><YO>0</YO></UDim2></Properties></Item>
+          <Item class="TextLabel" referent="RBXAIBADGELBL"><Properties><string name="Name">BadgeText</string><string name="Text">AI character — not a real person</string><bool name="TextWrapped">true</bool><bool name="TextScaled">true</bool><UDim2 name="Size"><XS>1</XS><XO>0</XO><YS>1</YS><YO>0</YO></UDim2></Properties><Item class="UITextSizeConstraint" referent="RBXAIBADGESZ"><Properties><string name="Name">UITextSizeConstraint</string><int name="MinTextSize">11</int><int name="MaxTextSize">20</int></Properties></Item></Item>
         </Item>
         <Item class="BillboardGui" referent="RBXSPEECH0001">
-          <Properties><string name="Name">SpeechBubble</string><bool name="AlwaysOnTop">true</bool><UDim2 name="Size"><XS>0</XS><XO>280</XO><YS>0</YS><YO>64</YO></UDim2><Vector3 name="StudsOffset"><X>0</X><Y>5.2</Y><Z>0</Z></Vector3></Properties>
-          <Item class="TextLabel" referent="RBXSPEECHTXT1"><Properties><string name="Name">SpeechText</string><string name="Text">Say hi in chat to talk to your AI buddy!</string><UDim2 name="Size"><XS>1</XS><XO>0</XO><YS>1</YS><YO>0</YO></UDim2></Properties></Item>
+          <Properties><string name="Name">SpeechBubble</string><bool name="AlwaysOnTop">true</bool><UDim2 name="Size"><XS>0</XS><XO>360</XO><YS>0</YS><YO>110</YO></UDim2><Vector3 name="StudsOffset"><X>0</X><Y>5.2</Y><Z>0</Z></Vector3></Properties>
+          <Item class="TextLabel" referent="RBXSPEECHTXT1"><Properties><string name="Name">SpeechText</string><string name="Text">Say hi in chat to talk to your AI buddy!</string><bool name="TextWrapped">true</bool><bool name="TextScaled">true</bool><UDim2 name="Size"><XS>1</XS><XO>0</XO><YS>1</YS><YO>0</YO></UDim2></Properties><Item class="UITextSizeConstraint" referent="RBXSPEECHSZ1"><Properties><string name="Name">UITextSizeConstraint</string><int name="MinTextSize">11</int><int name="MaxTextSize">20</int></Properties></Item></Item>
         </Item>
       </Item>
       <Item class="Humanoid" referent="RBXBUDDYHUMN1"><Properties><string name="Name">Humanoid</string></Properties></Item>
@@ -26,7 +26,7 @@
     <Item class="Part" referent="RBXWELCOME001">
       <Properties><string name="Name">WelcomeSign</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><Vector3 name="size"><X>10</X><Y>4</Y><Z>0.4</Z></Vector3><CoordinateFrame name="CFrame"><X>0</X><Y>3</Y><Z>-8</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame></Properties>
       <Item class="SurfaceGui" referent="RBXWELCOMEGUI"><Properties><string name="Name">WelcomeGui</string></Properties>
-        <Item class="TextLabel" referent="RBXWELCOMETXT"><Properties><string name="Name">WelcomeText</string><string name="Text">Say hi in chat to talk to your AI buddy!</string><UDim2 name="Size"><XS>1</XS><XO>0</XO><YS>1</YS><YO>0</YO></UDim2></Properties></Item>
+        <Item class="TextLabel" referent="RBXWELCOMETXT"><Properties><string name="Name">WelcomeText</string><string name="Text">Say hi in chat to talk to your AI buddy!</string><bool name="TextWrapped">true</bool><bool name="TextScaled">true</bool><UDim2 name="Size"><XS>1</XS><XO>0</XO><YS>1</YS><YO>0</YO></UDim2></Properties><Item class="UITextSizeConstraint" referent="RBXWELCOMESZ"><Properties><string name="Name">UITextSizeConstraint</string><int name="MinTextSize">11</int><int name="MaxTextSize">20</int></Properties></Item></Item>
       </Item>
     </Item>
   </Item>
@@ -45,7 +45,7 @@ local RunService = game:GetService("RunService")
 
 -- Set this to your own Roblox user id before you publish. FilterStringAsync needs a real fromUserId.
 local FROM_USER_ID = 0
-local BRIDGE = "http://127.0.0.1:3850"
+local BRIDGE = "http://localhost:3850"
 local sessionChat = {}
 local pingWait = 4
 local httpNoticeShown = false
@@ -446,7 +446,7 @@ if buddy then
   if head and not head:FindFirstChild("SpeechBubble") then
     local bubble = Instance.new("BillboardGui")
     bubble.Name = "SpeechBubble"
-    bubble.Size = UDim2.fromOffset(280, 64)
+    bubble.Size = UDim2.fromOffset(360, 110)
     bubble.StudsOffset = Vector3.new(0, 5.2, 0)
     bubble.AlwaysOnTop = true
     local speech = Instance.new("TextLabel")
@@ -454,7 +454,12 @@ if buddy then
     speech.Size = UDim2.fromScale(1, 1)
     speech.BackgroundTransparency = 0.2
     speech.TextScaled = true
+    speech.TextWrapped = true
     speech.Text = "Say hi in chat to talk to your AI buddy!"
+    local speechLimit = Instance.new("UITextSizeConstraint")
+    speechLimit.MinTextSize = 11
+    speechLimit.MaxTextSize = 20
+    speechLimit.Parent = speech
     speech.Parent = bubble
     bubble.Parent = head
   end

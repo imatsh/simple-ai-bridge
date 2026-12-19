@@ -24,7 +24,7 @@ import { robloxPartOk } from './roblox-blocks.mjs';
 import { blockAllowed } from './features.mjs';
 import { ROOT } from './config.mjs';
 import { launchTarget, maskSecret, readLocalModels, pickModel, STARTER_MODELS, detectMinecraftEditions, detectCloudProvider, CLOUD_DEFAULTS } from './launch.mjs';
-import { createLocalWorld, createMateWorld } from './local-world.mjs';
+import { createLocalWorld, createMateWorld, detectBuildShape, minecraftHelpLines, PLAYER_NAME, BUILD_SHAPES } from './local-world.mjs';
 
 const LANG = /^[A-Za-z0-9_-]{1,40}$/;
 const GAMES = new Set(['', 'minecraft', 'roblox', 'both']);
@@ -45,7 +45,8 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   const launchCool = new Map();
   let launcherOpened = false;
   const lanWatch = createLanWatch({ now });
-  const world = createLocalWorld({ root: appRoot, now, fetchImpl, lowSpec: () => !!store.data.lowSpec, onChat: (name, text) => { worldChat(name, text); }, ...(worldDeps || {}) });
+  const world = createLocalWorld({ root: appRoot, now, fetchImpl, lowSpec: () => !!store.data.lowSpec, gameMode: () => store.data.worldMode === 'survival' ? 'survival' : 'creative', onChat: (name, text) => { worldChat(name, text); }, ...(worldDeps || {}) });
+  const lastBuildHint = new Map();
   const mate = createMateWorld({ now });
   let robloxPingAt = 0;
   let disclosedOnce = false;
@@ -126,6 +127,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'POST' && sub === 'world/eula') return worldEula(body);
     if (method === 'POST' && sub === 'world/start') return worldStart(body);
     if (method === 'POST' && sub === 'world/stop') return worldStop();
+    if (method === 'POST' && sub === 'world/mode') return worldMode(body, token);
     if (method === 'POST' && sub === 'world/delete') return worldDelete(body, token);
     if (method === 'POST' && sub === 'mate-world') return mateConnect(body, token);
     if (method === 'POST' && sub === 'mate-chat') return mateSay(body);
@@ -248,7 +250,8 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (store.sessionOver()) return { status: 409, body: { ok: false, error: 'Play time is used up. A parent can add more time.' } };
     const game = link.conn && typeof link.conn.status === 'function' ? link.conn.status() : null;
     const liveGame = game && game.mode === 'rcon' && !game.demo;
-    if (!liveGame) return { status: 409, body: { ok: false, error: game && game.demo ? 'This is the practice world, not a connected Minecraft or Roblox game.' : 'No game is connected. Start Minecraft or Roblox, then try Live Test again.' } };
+    const privateReady = !!(world.view && world.view().ready);
+    if (!liveGame && !privateReady) return { status: 409, body: { ok: false, error: game && game.demo ? 'This is the practice world, not a connected Minecraft or Roblox game.' : 'No game is connected. Start Minecraft or Roblox, then try Live Test again.' } };
     const incoming = filterText('A player waved hello.', { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'in', topics: store.topicsFor() });
     if (!incoming.ok) {
       store.addLog({ rule: incoming.flags[0] || 'filter', summary: 'Live test input was stopped.' });
@@ -257,7 +260,10 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (store.data.ai === 'none' || !store.data.ai) {
       const line = 'A player waved. Shortcuts are ready. No AI was called. The cost stays at $0.';
       const out = filterText(line, { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
-      try { await link.conn.command('tellraw @a ' + JSON.stringify({ text: out.text, color: 'green' })); } catch { /* the summary still says what happened */ }
+      try {
+        if (privateReady) await world.say(out.text);
+        else await link.conn.command('tellraw @a ' + JSON.stringify({ text: out.text, color: 'green' }));
+      } catch { /* the summary still says what happened */ }
       return { status: 200, body: { ok: true, summary: out.text, mode: 'none' } };
     }
     if (store.data.ai === 'local') {
@@ -483,12 +489,17 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (/\btower\b/.test(q)) return 'tower';
     return '';
   }
-  async function askAi(text) {
+  function buddyPrompt(game) {
+    if (game === 'minecraft') return 'You are an AI Buddy inside Minecraft on this computer. You are not in a park and there is no Ferris wheel. Reply in one or two short sentences. Never claim that you built something unless the game code already built it. You can tell the player to say build a tower, house, arch, bridge, or castle, or to type !menu.';
+    return 'You are a kids-friendly play buddy in Roblox. Reply in one or two short sentences. You may suggest a tower, an arch, or a ferris wheel.';
+  }
+  async function askAi(text, { game = 'roblox' } = {}) {
     const model = config?.ai?.ollama?.model || 'llama3.2';
+    const system = buddyPrompt(game);
     if (store.data.ai === 'local' || !store.data.ai) {
       try {
         const chat = await ollamaChat({ model, timeoutMs: 20000, fetchImpl, messages: [
-          { role: 'system', content: 'You are a kids-friendly play buddy. Reply in one or two short sentences. You may suggest a tower, an arch, or a ferris wheel.' },
+          { role: 'system', content: system },
           { role: 'user', content: text },
         ] });
         if (chat && chat.ok && chat.text) return chat.text;
@@ -501,7 +512,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
           const res = await fetchImpl('https://api.anthropic.com/v1/messages', {
             method: 'POST',
             headers: { 'content-type': 'application/json', 'x-api-key': anthropicKey, 'anthropic-version': '2023-06-01' },
-            body: JSON.stringify({ model: config.ai.anthropic.model || CLOUD_DEFAULTS.anthropic.model, max_tokens: 120, system: 'You are a kids-friendly play buddy. Reply in one or two short sentences.', messages: [{ role: 'user', content: text }] }),
+            body: JSON.stringify({ model: config.ai.anthropic.model || CLOUD_DEFAULTS.anthropic.model, max_tokens: 120, system, messages: [{ role: 'user', content: text }] }),
             signal: AbortSignal.timeout(20000),
           });
           const data = res && res.ok ? await res.json() : null;
@@ -514,7 +525,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
         try {
           const res = await fetchImpl((config.ai.openai.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '') + '/chat/completions', {
             method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
-            body: JSON.stringify({ model: config.ai.openai.model || 'gpt-4o-mini', messages: [{ role: 'system', content: 'You are a kids-friendly play buddy. Reply in one or two short sentences.' }, { role: 'user', content: text }] }),
+            body: JSON.stringify({ model: config.ai.openai.model || 'gpt-4o-mini', messages: [{ role: 'system', content: system }, { role: 'user', content: text }] }),
             signal: AbortSignal.timeout(20000),
           });
           const data = res && res.ok ? await res.json() : null;
@@ -525,7 +536,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
         try {
           const res = await fetchImpl('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent', {
             method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-            body: JSON.stringify({ contents: [{ parts: [{ text: 'You are a kids-friendly play buddy. ' + text }] }] }),
+            body: JSON.stringify({ contents: [{ parts: [{ text: system + ' ' + text }] }] }),
             signal: AbortSignal.timeout(20000),
           });
           const data = res && res.ok ? await res.json() : null;
@@ -534,7 +545,9 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
         } catch { /* canned line below */ }
       }
     }
-    return 'Hi! I am your AI buddy. Ask me to build a tower, an arch, or a ferris wheel.';
+    return game === 'minecraft'
+      ? 'Hi! I am your AI buddy in Minecraft. Say build a tower here, or type !menu.'
+      : 'Hi! I am your AI buddy. Ask me to build a tower, an arch, or a ferris wheel.';
   }
   function playBlocked() {
     if (!store.data.running) return 'Start the bridge first.';
@@ -558,7 +571,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       const blocked = filterText(incoming.text, { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
       return { status: 200, body: { ok: true, allowed: false, reply: blocked.text, action: '' } };
     }
-    const raw = await askAi(incoming.text);
+    const raw = await askAi(incoming.text, { game: 'roblox' });
     const outgoing = filterText(String(raw).slice(0, 400), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
     if (!outgoing.ok) store.addLog({ rule: outgoing.flags[0] || 'filter', summary: plainFlag(outgoing.flags[0]) });
     const lines = sessionChat.get(who) || [];
@@ -569,16 +582,68 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   function plainFlag(flag) {
     return ({ secrecy: 'A line asked a child to keep a secret.', heavy: 'A heavy topic was stopped.', blocklist: 'A family blocklist word was stopped.', romantic: 'A romantic line was stopped.', global: 'A harmful line was stopped.', language: 'A language filter stopped a line.', scary: 'A scary line was stopped.', gore: 'A gore line was stopped.', violence: 'A violence line was stopped.' })[flag] || 'A chat line was stopped.';
   }
+  function buddyPrefix() {
+    const prefix = disclosedOnce ? '[AI Buddy] ' : '[AI Buddy — not a real person] ';
+    disclosedOnce = true;
+    return prefix;
+  }
+  async function sayBuddy(text) {
+    await world.say(buddyPrefix() + String(text || '').slice(0, 220));
+  }
   async function worldChat(name, text) {
     if (playBlocked()) return;
-    const incoming = filterText(String(text || '').slice(0, 240), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'in', topics: store.topicsFor() });
+    if (!PLAYER_NAME.test(String(name || ''))) return;
+    const rawLine = String(text || '').slice(0, 240).trim();
+    const lower = rawLine.toLowerCase();
+    if (lower === '!menu' || lower === '!help') {
+      await sayBuddy(minecraftHelpLines().join(' '));
+      return;
+    }
+    if (lower === '!undo') {
+      const undone = await world.undoLast();
+      await sayBuddy(undone.ok ? 'The last build was put back. You can build again.' : (undone.error || 'There is no build to undo yet.'));
+      return;
+    }
+    if (lower === '!day') {
+      await world.runSafe('time set day');
+      await sayBuddy('It is daytime now.');
+      return;
+    }
+    if (lower === '!clear') {
+      await world.runSafe('weather clear');
+      await sayBuddy('The weather is clear.');
+      return;
+    }
+    if (lower === '!creative' || lower === '!survival') {
+      const mode = lower === '!survival' ? 'survival' : 'creative';
+      store.data.worldMode = mode;
+      store.save();
+      await world.applyGameMode(mode);
+      await sayBuddy('This private world is now ' + mode + '.');
+      return;
+    }
+    const hinted = BUILD_SHAPES.find((shape) => new RegExp('\\b' + shape + '\\b').test(lower));
+    if (hinted) lastBuildHint.set(name, hinted);
+    const shape = detectBuildShape(rawLine, lastBuildHint.get(name) || '');
+    if (shape) {
+      const built = await world.buildShape(name, shape, { kids: store.data.safety !== 'adult' });
+      if (built.ok) lastBuildHint.set(name, shape);
+      await sayBuddy(built.ok ? ('I built a ' + shape + ' beside you. Type !undo to put it back.') : (built.error || 'I could not build that just now.'));
+      return;
+    }
+    const incoming = filterText(rawLine, { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'in', topics: store.topicsFor() });
     if (!incoming.ok) { store.addLog({ rule: incoming.flags[0] || 'filter', summary: plainFlag(incoming.flags[0]) }); return; }
-    const raw = await askAi(incoming.text);
+    const raw = await askAi(incoming.text, { game: 'minecraft' });
     const outgoing = filterText(String(raw).slice(0, 300), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
     if (!outgoing.ok) { store.addLog({ rule: outgoing.flags[0] || 'filter', summary: plainFlag(outgoing.flags[0]) }); return; }
-    const prefix = disclosedOnce ? '' : '[AI Buddy — not a real person] ';
-    disclosedOnce = true;
-    await world.say(prefix + outgoing.text);
+    await sayBuddy(outgoing.text);
+  }
+  async function worldMode(body, token) {
+    const mode = body && body.mode === 'survival' ? 'survival' : 'creative';
+    store.data.worldMode = mode;
+    store.save();
+    await world.applyGameMode(mode);
+    return { status: 200, body: { ok: true, worldMode: mode, ...world.view() } };
   }
   async function worldEula(body) {
     if (body.accept !== true) return { status: 400, body: { ok: false, error: 'Tick Accept Minecraft EULA and Set Up first.' } };

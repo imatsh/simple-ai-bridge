@@ -809,7 +809,7 @@ export async function createApp(opts = {}) {
     return json(res, 404, { ok: false, error: 'No such remote button.' });
   }
 
-  const server = http.createServer(async (req, res) => {
+  const onRequest = async (req, res) => {
     try {
       let url; try { url = new URL(req.url, 'http://' + (req.headers.host || 'localhost')); } catch { return json(res, 400, { ok: false, error: 'Bad address' }); }
       const pathname = url.pathname;
@@ -923,7 +923,7 @@ export async function createApp(opts = {}) {
       }
       // Calm shell is the front door. The older dashboard stays at /index.html for a parent who asks for it.
       if ((pathname === '/' || pathname === '/calm' || pathname === '/calm/') && (req.method === 'GET' || req.method === 'HEAD')) return serveStatic(req, res, '/calm.html');
-      if ((pathname === '/advanced' || pathname === '/advanced/') && (req.method === 'GET' || req.method === 'HEAD')) {
+      if ((pathname === '/advanced' || pathname === '/advanced/' || pathname === '/index.html') && (req.method === 'GET' || req.method === 'HEAD')) {
         if (calmApi.store.pinSet()) {
           const headerToken = req.headers['x-parent-token'];
           const cookie = String(req.headers.cookie || '');
@@ -972,7 +972,9 @@ export async function createApp(opts = {}) {
       const code = e instanceof ToolError ? e.code : 500;
       return json(res, code, { ok: false, error: e.message });
     }
-  });
+  };
+  const server = http.createServer(onRequest);
+  let ipv6Server = null;
 
   const app = {
     server, config, ctx: { conn, budget, license, features, triggers, settings, tools, publicState, emit, addons, lanRemote, outbound, npcs, arenas, blueprints, referees, lessons, ctw, get lane() { return lane; }, get s23() { return s23; } }, port: null, url: null, rpc, callTool, onShutdown: null,
@@ -983,6 +985,20 @@ export async function createApp(opts = {}) {
       await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
       app.port = server.address().port; app.host = host;
       app.url = 'http://' + (host === '0.0.0.0' || host === '::' ? 'localhost' : host) + ':' + app.port;
+      if (host === '127.0.0.1' || host === 'localhost') {
+        ipv6Server = http.createServer(onRequest);
+        await new Promise((resolve) => {
+          const fail = (err) => {
+            const code = err && err.code;
+            ipv6Server = null;
+            if (code === 'EAFNOSUPPORT' || code === 'EADDRNOTAVAIL' || code === 'EADDRINUSE') return resolve();
+            resolve();
+          };
+          ipv6Server.once('error', fail);
+          try { ipv6Server.listen({ host: '::1', port: app.port, ipv6Only: true }, () => { ipv6Server.off('error', fail); resolve(); }); }
+          catch (err) { fail(err); }
+        });
+      }
       for (const [fn, ms] of [[() => features.pollPlayers().catch(() => {}), 5000], [() => features.checkBoredom().catch(() => {}), 15000]]) { const t = setInterval(fn, ms); t.unref?.(); timers.add(t); }
       return app;
     },
@@ -994,6 +1010,7 @@ export async function createApp(opts = {}) {
       try { await calmApi.world.stop(); } catch { /* the private world is already stopped */ }
       conn.close(); s23.stop();
       await new Promise((r) => { server.close(() => r()); server.closeAllConnections?.(); });
+      if (ipv6Server) await new Promise((r) => { ipv6Server.close(() => r()); ipv6Server.closeAllConnections?.(); ipv6Server = null; });
     },
   };
   return app;

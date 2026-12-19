@@ -18,7 +18,7 @@ function defaults() {
     },
     notice: '', checkNote: '', homeNotice: '', testResult: false, minutes: 45, setupDone: false,
     askingParent: false, bonusPin: '', aiBadge: '', aiModels: [], aiModel: '', cloudProvider: 'gemini', keyDraft: '', keyNote: '', launchNote: '', aiReady: false, gameReady: false, pulling: false, pullPercent: 0,
-    homeTab: '', world: null, eulaTick: false, matePin: '', mateHost: '', mateOwner: '', mateNote: '',
+    homeTab: '', world: null, eulaTick: false, matePin: '', mateHost: '', mateOwner: '', mateNote: '', worldMode: 'creative',
   };
 }
 let state = defaults();
@@ -214,6 +214,10 @@ function nextStep() {
   if (homeTab() === 'roblox' && !state.gameReady) return { action: 'launch-roblox', label: L.home.openRoblox };
   if (homeTab() === 'minecraft' && !(state.world && state.world.eula)) return { action: 'world-eula', label: L.home.acceptEula };
   if (homeTab() === 'minecraft' && !(state.world && state.world.ready)) return { action: 'world-start', label: L.home.startWorld };
+  if (homeTab() === 'minecraft' && state.world && state.world.ready) {
+    const selected = state.worldVersion || state.world.version;
+    if (selected && state.world.version && selected !== state.world.version) return { action: 'world-start', label: (L.home.switchWorld || 'Switch & Restart Private World') + ' (' + selected + ')' };
+  }
   if (state.gameReady) return { action: 'try-pack', label: L.home.tryPack };
   return { action: 'recheck-connect', label: L.step2.checkAgain };
 }
@@ -225,6 +229,8 @@ function connectCard() {
   const join = world.ready ? `<div class="join-row"><p>${esc(L.home.joinLine)}</p><button type="button" class="btn quiet" data-action="copy-join">${esc(L.home.copyJoin)}</button></div>` : '';
   const versions = Array.isArray(world.versions) ? world.versions : [];
   const picker = versions.length > 1 ? `<label class="field" for="world-version"><span class="lbl">${esc(L.home.versionPick)}</span><select id="world-version">${versions.map((v) => `<option value="${esc(v)}"${v === (state.worldVersion || world.version) ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select><span class="hint">${esc(L.home.versionHint)}</span></label>` : '';
+  const runningNote = world.running || world.ready ? `<p class="note" role="status">${esc((L.home.runningWorld || 'Running {ver} private world').replace('{ver}', world.version || ''))}</p>` : '';
+  const modePick = tab === 'minecraft' ? `<p class="pair"><button type="button" class="btn quiet" data-action="world-mode" data-value="creative">${esc(L.home.creative || 'Creative')}</button><button type="button" class="btn quiet" data-action="world-mode" data-value="survival">${esc(L.home.survival || 'Survival')}</button></p>` : '';
   const eula = tab === 'minecraft' && !world.eula ? `<label class="field"><span><input id="eula-tick" type="checkbox" ${state.eulaTick ? 'checked' : ''}> ${esc(L.home.eulaLabel)}</span></label><p><a class="link" href="https://aka.ms/MinecraftEULA">${esc(L.home.eulaLink)}</a></p>` : '';
   const javaMiss = world.javaDownload && world.message && /Java/.test(world.message) ? `<p><a class="link" href="${esc(world.javaDownload)}">${esc(L.home.getJava)}</a></p>` : '';
   const worldNote = world.message && !world.ready ? `<p class="note" role="status">${esc(world.message)}</p>` : '';
@@ -240,6 +246,8 @@ function connectCard() {
     </div>
     ${eula}
     ${tab === 'minecraft' ? picker : ''}
+    ${tab === 'minecraft' ? runningNote : ''}
+    ${modePick}
     <p class="next-step-wrap">${btn('primary next-step', next.action, 'play', next.label)}</p>
     ${worldNote}
     ${btn('quiet', 'recheck-connect', 'search', L.step2.checkAgain)}
@@ -272,10 +280,15 @@ function renderGate() {
   const primary = hasPin ? btn('primary', 'unlock', 'parent', L.parent.unlock) : btn('primary', 'home', 'back', L.parent.back);
   const back = hasPin ? btn('quiet', 'home', 'back', L.parent.back) : '<span></span>';
   const field = hasPin ? `<label class="field" for="parent-pin"><span class="lbl">${esc(L.parent.pinLabel)}</span><input id="parent-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" value="${esc(state.parentPinDraft)}"></label>` : '';
+  const forgot = hasPin ? `${btn('quiet', 'pin-reset-start', 'search', L.parent.pinForgot)}
+       <label class="field" for="pin-code"><span class="lbl">${esc(L.parent.pinCode)}</span><input id="pin-code" type="text" autocomplete="off"></label>
+       <label class="field" for="pin-new"><span class="lbl">${esc(L.parent.pinNext)}</span><input id="pin-new" type="password" inputmode="numeric" maxlength="4"></label>
+       ${btn('quiet', 'pin-reset', 'check', L.parent.pinReset)}
+       ${state.pinNote ? `<p class="note" role="status">${esc(state.pinNote)}</p>` : ''}` : '';
   return `${header()}<main>
     <h1 id="page-title">${esc(L.parent.gateTitle)}</h1>
     <p class="lead">${esc(hasPin ? L.parent.gateLead : L.parent.pinMissing)}</p>
-    ${field}${notice()}<div class="nav">${back}${primary}</div>
+    ${field}${forgot}${notice()}<div class="nav">${back}${primary}</div>
   </main>${footer(true)}`;
 }
 function quietSwitch(id, on) {
@@ -421,6 +434,10 @@ function renderParent() {
       ${state.skillNote ? `<p class="note">${esc(state.skillNote)}</p>` : ''}
       ${state.skillReady ? btn('quiet', 'approve-skill', 'check', L.parent.approve) : ''}
     </section>
+    <section class="box"><h2>${esc(L.home.worldModeTitle || 'Private world mode')}</h2>
+      <p class="hint">${esc(L.home.worldModeHint || 'Creative is the default so kids can build. Survival is optional.')}</p>
+      <p class="pair"><button type="button" class="btn quiet" data-action="world-mode" data-value="creative">${esc(L.home.creative || 'Creative')}</button><button type="button" class="btn quiet" data-action="world-mode" data-value="survival">${esc(L.home.survival || 'Survival')}</button></p>
+    </section>
     ${pinAndTimeBox()}
     <p class="link-row"><button type="button" class="link" data-action="home">${esc(L.parent.back)}</button><button type="button" class="link" data-action="lock">${esc(L.parent.lock)}</button><a class="link" href="/advanced">${esc(L.parent.advanced)}</a></p>
     ${notice()}
@@ -429,18 +446,36 @@ function renderParent() {
 
 function screenId() {
   if (state.step === 'home') return 'home';
-  if (state.step === 'parent' && state.parentUnlocked) return 'parent';
+  if (state.step === 'parent' && (state.parentUnlocked || !state.pinSet)) return 'parent';
   if (state.step === 'gate' || state.step === 'parent') return 'gate';
   return String(state.step);
+}
+function typingNow() {
+  const el = document.activeElement;
+  if (!el || !app.contains(el)) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 }
 function render() {
   const html = state.step === 2 ? renderStep2()
     : state.step === 3 ? renderStep3()
     : state.step === 'home' ? renderHome()
-    : state.step === 'parent' && state.parentUnlocked ? renderParent()
+    : state.step === 'parent' && (state.parentUnlocked || !state.pinSet) ? renderParent()
     : state.step === 'gate' || state.step === 'parent' ? renderGate()
     : renderStep1();
+  const openDetails = [...app.querySelectorAll('details')].map((d) => d.open);
+  const active = document.activeElement;
+  const focusId = active && app.contains(active) ? active.id : '';
+  const focusVal = active && 'value' in active ? active.value : null;
   app.innerHTML = html;
+  [...app.querySelectorAll('details')].forEach((d, i) => { if (openDetails[i]) d.open = true; });
+  if (focusId) {
+    const el = document.getElementById(focusId);
+    if (el) {
+      if (focusVal != null && 'value' in el) el.value = focusVal;
+      try { el.focus(); } catch { /* the field may have gone */ }
+    }
+  }
   app.dataset.ready = '1';
   app.dataset.screen = screenId();
   try {
@@ -506,6 +541,7 @@ function applyServer(data) {
   if (typeof data.streamer === 'boolean') state.streamer = data.streamer;
   if (typeof data.voiceOn === 'boolean') state.voiceOn = data.voiceOn;
   if (typeof data.patient === 'boolean') state.patient = data.patient;
+  if (data.worldMode === 'survival' || data.worldMode === 'creative') state.worldMode = data.worldMode;
   if (data.toggles) state.toggles = { ...state.toggles, ...data.toggles };
   if (typeof data.blockText === 'string') state.blockText = data.blockText;
   if (data.profiles) {
@@ -585,6 +621,7 @@ async function checkSetup() {
 function openParent() {
   if (!state.setupDone) { state.notice = L.home.parentFirst; return render(); }
   state.notice = '';
+  if (!state.pinSet) { state.step = 'parent'; return render(); }
   state.step = state.parentUnlocked ? 'parent' : 'gate';
   render();
 }
@@ -663,6 +700,7 @@ app.addEventListener('click', (e) => {
   if (action === 'world-eula') return acceptWorld();
   if (action === 'world-start') return startWorld();
   if (action === 'world-stop') return stopWorld();
+  if (action === 'world-mode') return setWorldMode(value);
   if (action === 'copy-join') return copyJoin();
   if (action === 'mate-join') return joinMate();
   if (action === 'safety') return pickSafety(value);
@@ -702,7 +740,7 @@ app.addEventListener('click', (e) => {
   if (action === 'home') { state.notice = ''; state.step = state.setupDone ? 'home' : 1; return render(); }
   if (action === 'edit') { state.notice = ''; state.step = 1; return render(); }
   if (action === 'unlock') return unlock();
-  if (action === 'lock') { try { sessionStorage.removeItem('sab-parent-token'); } catch { /* already locked */ } state.parentUnlocked = false; state.parentPinDraft = ''; state.step = 'gate'; return render(); }
+  if (action === 'lock') { try { sessionStorage.removeItem('sab-parent-token'); } catch { /* already locked */ } try { document.cookie = 'sab-parent-token=; path=/; max-age=0; SameSite=Strict'; } catch { /* the cookie may already be gone */ } state.parentUnlocked = false; state.parentPinDraft = ''; state.step = 'gate'; return render(); }
   if (action === 'mode') { state.simpleFocus = null; state.proMode = value === 'pro'; return state.setupDone ? pushSafety() : render(); }
   if (action === 'play-time') return savePlayTime(Number(value));
   if (action === 'play-custom') return savePlayTime(Number((document.getElementById('play-custom') || {}).value));
@@ -807,10 +845,11 @@ app.addEventListener('input', (e) => {
   if (t.id === 'mate-pin') state.matePin = t.value;
   if (t.id === 'mate-host') state.mateHost = t.value;
   if (t.id === 'mate-owner') state.mateOwner = t.value;
-  if (t.id === 'world-version') state.worldVersion = t.value;
+  if (t.id === 'world-version') { state.worldVersion = t.value; render(); }
 });
 app.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.id === 'world-version') { state.worldVersion = t.value; render(); }
   if (t.dataset && t.dataset.profile && state.profiles[t.dataset.profile]) {
     state.profiles[t.dataset.profile][t.dataset.key] = t.type === 'range' ? Number(t.value) : t.value;
     if (state.setupDone) pushSafety();
@@ -880,7 +919,10 @@ async function refreshConnect() {
     if (res.data.world) state.world = res.data.world;
     if (res.data.guide) state.helperGuide = res.data.guide;
     if (res.data.world && res.data.world.version && !state.worldVersion) state.worldVersion = res.data.world.version;
+    if (res.data.world && res.data.world.ready && /Starting /.test(state.launchNote || '')) state.launchNote = (res.data.world.version || '') + ' private world is ready — join localhost in Minecraft.';
+    if (res.data.world && res.data.world.gameMode) state.worldMode = res.data.world.gameMode;
   }
+  if (state.step === 'home' && typingNow()) return;
   render();
 }
 async function launchNow(target) {
@@ -920,6 +962,16 @@ async function startWorld() {
 async function stopWorld() {
   const res = await api('POST', '/api/calm/world/stop', {});
   state.world = res.data || state.world;
+  render();
+}
+async function setWorldMode(mode) {
+  const next = mode === 'survival' ? 'survival' : 'creative';
+  const res = await api('POST', '/api/calm/world/mode', { mode: next });
+  if (res.data && res.status < 400) {
+    state.worldMode = res.data.worldMode || next;
+    if (res.data.ready !== undefined) state.world = res.data;
+    state.launchNote = 'Private world mode: ' + state.worldMode;
+  } else state.launchNote = (res.data && res.data.error) || L.common.saveFailed;
   render();
 }
 async function copyJoin() {

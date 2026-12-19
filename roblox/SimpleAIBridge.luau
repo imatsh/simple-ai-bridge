@@ -10,7 +10,7 @@ local RunService = game:GetService("RunService")
 
 -- Set this to your own Roblox user id before you publish. FilterStringAsync needs a real fromUserId.
 local FROM_USER_ID = 0
-local BRIDGE = "http://127.0.0.1:3850"
+local BRIDGE = "http://localhost:3850"
 local sessionChat = {}
 local pingWait = 4
 local httpNoticeShown = false
@@ -411,7 +411,7 @@ if buddy then
   if head and not head:FindFirstChild("SpeechBubble") then
     local bubble = Instance.new("BillboardGui")
     bubble.Name = "SpeechBubble"
-    bubble.Size = UDim2.fromOffset(280, 64)
+    bubble.Size = UDim2.fromOffset(360, 110)
     bubble.StudsOffset = Vector3.new(0, 5.2, 0)
     bubble.AlwaysOnTop = true
     local speech = Instance.new("TextLabel")
@@ -419,7 +419,12 @@ if buddy then
     speech.Size = UDim2.fromScale(1, 1)
     speech.BackgroundTransparency = 0.2
     speech.TextScaled = true
+    speech.TextWrapped = true
     speech.Text = "Say hi in chat to talk to your AI buddy!"
+    local speechLimit = Instance.new("UITextSizeConstraint")
+    speechLimit.MinTextSize = 11
+    speechLimit.MaxTextSize = 20
+    speechLimit.Parent = speech
     speech.Parent = bubble
     bubble.Parent = head
   end

@@ -2392,7 +2392,7 @@ describe('v0.8: Phone / Tablet Remote', () => {
     assert.deepEqual(lanAddresses(ifaces()), ['192.168.1.20']);
   });
   test('helpers: private-LAN check, constant-time PIN check, global lockout', () => {
-    for (const ip of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '127.8.8.8']) assert.equal(isLoopbackIp(ip), true, ip);
+    for (const ip of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '127.8.8.8', 'localhost']) assert.equal(isLoopbackIp(ip), true, ip);
     for (const ip of ['10.0.0.1', '172.16.0.1', '172.31.9.9', '192.168.0.1', '::ffff:10.2.3.4', 'fe80::1', 'fd00' + '::1', 'fc12' + ':3456::9']) assert.equal(isPrivateLanIp(ip), true, ip);
     for (const ip of ['8.8.8.8', '172.15.0.1', '172.32.0.1', '192.169.0.1', '100.64.0.1', '169.254.0.1', '0.0.0.0', '255.255.255.255', '2001:4860::1', 'ff02::1', '', 'localhost', '10.0.0', '10.0.0.256', null]) assert.equal(isPrivateLanIp(ip), false, String(ip));
     assert.equal(remoteAllowed('192.168.1.2', false), false); assert.equal(remoteAllowed('127.0.0.1', false), true);
@@ -4655,7 +4655,7 @@ describe('Phase 1: calm safety, games, and local AI', () => {
     const open = js.slice(js.indexOf("action === 'simple-edit'"), js.indexOf("action === 'simple-back'"));
     assert.match(open, /if \(!state\.parentUnlocked\)/);
     assert.ok(!/proMode\s*=/.test(open), 'opening one setting does not change Simple or Pro');
-    assert.match(js, /state\.parentUnlocked \? renderParent\(\)/);
+    assert.match(js, /state\.parentUnlocked \|\| !state\.pinSet\) \? renderParent\(\)/);
     for (const id of ['young', 'older', 'guest']) assert.match(js, new RegExp("'" + id + "'"));
     for (const key of ['filter', 'quietOn', 'start', 'end', 'scary', 'gore', 'violence', 'language']) assert.match(js, new RegExp("'" + key + "'"));
     assert.match(js, /logEmpty/);
@@ -5425,7 +5425,7 @@ describe('Phase 3: Cosmo fixes and worldwide PII', () => {
     assert.match(js, /helper-chip/);
     assert.match(js, /mcJava/);
     assert.match(js, /Start Private World|startWorld/);
-    assert.match(css, /position: sticky/);
+    assert.match(css, /position: static/);
     assert.match(css, /\.dot/);
     const { detectMinecraftEditions } = await import('./src/launch.mjs');
     const javaOnly = detectMinecraftEditions({ platform: 'linux', home: '/home/you', exists: (p) => String(p).replace(/\\/g, '/').endsWith('/.minecraft') });
@@ -5479,7 +5479,8 @@ describe('Playable Roblox place, private world, and cloud key setup', () => {
     assert.match(place, /DisplaySystemMessage/);
     assert.match(place, /Connected to Simple AI Bridge! Say hi in chat!/);
     assert.match(place, /Allow HTTP Requests in Studio Game Settings/);
-    assert.doesNotMatch(cdata, /https?:\/\/(?!127\.0\.0\.1)/);
+    assert.match(cdata, /http:\/\/localhost:3850/);
+    assert.doesNotMatch(cdata, /https?:\/\/(?!localhost)/);
   });
 
   test('Roblox ping marks the game connected and chat is filtered both ways', async () => {
@@ -5759,5 +5760,222 @@ describe('Playable Roblox place, private world, and cloud key setup', () => {
     assert.match(js, /play-time/);
     assert.match(fs.readFileSync(path.join(ROOT, 'src', 'calm-api.mjs'), 'utf8'), /add more time/);
     assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'src', 'calm-api.mjs'), 'utf8'), /add 15 minutes/);
+  });
+});
+
+describe('test7: localhost bind, Minecraft chat builds, private world, and parent PIN gates', () => {
+  const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+
+  function fakeWorldKit() {
+    const said = [];
+    const cmds = [];
+    let stdoutFn = null;
+    const jar = Buffer.from('fake-server-jar-test7');
+    const sha1 = crypto.createHash('sha1').update(jar).digest('hex');
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      if (u.includes('version_manifest')) return new Response(JSON.stringify({ latest: { release: '1.21.6' }, versions: [
+        { id: '1.21.11', type: 'release', url: 'https://piston-meta.mojang.com/v1/packages/demo/1.21.11.json' },
+        { id: '1.21.6', type: 'release', url: 'https://piston-meta.mojang.com/v1/packages/demo/1.21.6.json' },
+      ] }), { status: 200 });
+      if (u.includes('1.21.11.json') || u.includes('1.21.6.json')) return new Response(JSON.stringify({ javaVersion: { majorVersion: 21 }, downloads: { server: { url: 'https://piston-data.mojang.com/v1/objects/' + sha1 + '/server.jar', sha1 } } }), { status: 200 });
+      if (u.includes('server.jar') || u.includes(sha1)) return new Response(jar, { status: 200 });
+      if (u.includes('/api/tags') || u.includes('/v1/models')) return new Response(JSON.stringify({ models: [], data: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (u.includes('/api/chat')) return new Response(JSON.stringify({ message: { content: 'Hello from Minecraft.' } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      return new Response('{}', { status: 404 });
+    };
+    const rconFactory = () => ({
+      connect: async () => {},
+      send: async (cmd) => {
+        cmds.push(String(cmd));
+        if (String(cmd).startsWith('tellraw ')) {
+          try { said.push(JSON.parse(String(cmd).replace(/^tellraw @a /, '')).text); } catch { said.push(String(cmd)); }
+        }
+        if (String(cmd).startsWith('data get entity')) return 'Alex has the following entity data: [10.0d, 64.0d, 10.0d]';
+        return 'ok';
+      },
+      close() {},
+    });
+    const spawnImpl = () => {
+      const listeners = { exit: [] };
+      return {
+        stdout: { on(ev, fn) { if (ev === 'data') stdoutFn = fn; } },
+        stderr: { on() {} },
+        stdin: { write() { for (const fn of listeners.exit) fn(0); } },
+        on(ev, fn) { if (ev === 'exit') listeners.exit.push(fn); },
+        unref() {},
+        kill() { for (const fn of listeners.exit) fn(0); },
+      };
+    };
+    return {
+      said, cmds, fetchImpl, rconFactory, spawnImpl,
+      emit(line) { if (stdoutFn) stdoutFn(Buffer.from(line + '\n')); },
+    };
+  }
+
+  test('bridge answers on IPv6 ::1 and Roblox starter uses localhost with wrapped bubble text', async () => {
+    const t = await boot();
+    const v6 = await fetch('http://[::1]:' + t.app.port + '/calm');
+    assert.equal(v6.status, 200);
+    const lua = fs.readFileSync(path.join(ROOT, 'roblox', 'SimpleAIBridge.luau'), 'utf8');
+    const place = fs.readFileSync(path.join(ROOT, 'roblox', 'starter.rbxlx'), 'utf8');
+    assert.match(lua, /http:\/\/localhost:3850/);
+    assert.match(place, /http:\/\/localhost:3850/);
+    assert.doesNotMatch(lua, /127\.0\.0\.1:3850/);
+    assert.doesNotMatch(place, /127\.0\.0\.1:3850/);
+    for (const name of ['BadgeText', 'SpeechText', 'WelcomeText']) {
+      const at = place.indexOf('Name">' + name);
+      assert.ok(at > 0, name);
+      const slice = place.slice(at, at + 500);
+      assert.match(slice, /TextWrapped">true/);
+      assert.match(slice, /TextScaled">true/);
+      assert.match(slice, /UITextSizeConstraint/);
+      assert.match(slice, /MinTextSize">11/);
+      assert.match(slice, /MaxTextSize">20/);
+    }
+    assert.match(place, /SpeechBubble[\s\S]*XO>360<\/XO>[\s\S]*YO>110<\/YO>/);
+    const serverSrc = fs.readFileSync(path.join(ROOT, 'server.mjs'), 'utf8');
+    assert.match(serverSrc, /host: '::1'/);
+    assert.match(serverSrc, /ipv6Only: true/);
+    assert.match(serverSrc, /EAFNOSUPPORT/);
+  });
+
+  test('Minecraft chat handles !menu, !help, !build, natural language, !undo, and the AI Buddy prefix', async () => {
+    const kit = fakeWorldKit();
+    const root = mkTmp();
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.6'), { recursive: true });
+    const t = await boot({}, { appRoot: root, fetchImpl: kit.fetchImpl, worldDeps: { fetchImpl: kit.fetchImpl, spawnImpl: kit.spawnImpl, rconFactory: kit.rconFactory, execFileImpl: (_b, _a, _o, cb) => cb(null, '', 'openjdk version "21.0.2"'), platform: 'linux', home: root, env: { HOME: root } } });
+    await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family' });
+    await t.post('/api/calm/bridge', { action: 'start' });
+    await t.post('/api/calm/world/eula', { accept: true });
+    const started = await t.post('/api/calm/world/start', { version: '1.21.6' });
+    assert.equal(started.status, 200, started.body && started.body.error);
+    kit.emit('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"');
+    await wait();
+    clock += 3000;
+    kit.emit('[12:00:01] [Server thread/INFO]: <Alex> !menu');
+    await wait(80);
+    assert.ok(kit.said.some((line) => /\[AI Buddy — not a real person\]/.test(line) && /!build tower/.test(line) && /!undo/.test(line)), kit.said.join(' | '));
+    clock += 3000;
+    kit.emit('[12:00:02] [Server thread/INFO]: <Alex> !help');
+    await wait(80);
+    assert.ok(kit.said.some((line) => /\[AI Buddy\]/.test(line) && /!help/.test(line)));
+    clock += 3000;
+    kit.emit('[12:00:03] [Server thread/INFO]: <Alex> !build tower');
+    await wait(80);
+    assert.ok(kit.cmds.some((c) => /^fill /.test(c)), kit.cmds.join(' | '));
+    assert.ok(kit.said.some((line) => /built a tower/.test(line) && /!undo/.test(line)));
+    clock += 3000;
+    kit.emit('[12:00:04] [Server thread/INFO]: <Alex> build a house here');
+    await wait(80);
+    assert.ok(kit.said.some((line) => /built a house/.test(line)));
+    clock += 3000;
+    kit.emit('[12:00:05] [Server thread/INFO]: <Sam> I want a castle');
+    await wait(80);
+    clock += 3000;
+    kit.emit('[12:00:06] [Server thread/INFO]: <Sam> build it here');
+    await wait(80);
+    assert.ok(kit.said.some((line) => /built a castle/.test(line)), kit.said.join(' | '));
+    clock += 3000;
+    kit.emit('[12:00:07] [Server thread/INFO]: <Alex> !undo');
+    await wait(80);
+    assert.ok(kit.cmds.some((c) => /^clone /.test(c)));
+    const api = fs.readFileSync(path.join(ROOT, 'src', 'calm-api.mjs'), 'utf8');
+    assert.match(api, /game: 'minecraft'/);
+    assert.match(api, /inside Minecraft/);
+    assert.match(api, /\[AI Buddy\] /);
+    assert.doesNotMatch(api, /disclosedOnce \? ''/);
+  });
+
+  test('private world defaults to creative, ops local players, orders versions by lastUsed, and switches in one click', async () => {
+    const { createLocalWorld, readInstalledVersions, serverPropertiesText, parseMinecraftWindowTitle } = await import('./src/local-world.mjs');
+    assert.match(serverPropertiesText('secret-one', '1.21.6'), /gamemode=creative/);
+    assert.match(serverPropertiesText('secret-one', '1.21.6'), /force-gamemode=true/);
+    assert.equal(parseMinecraftWindowTitle('Minecraft* 1.21.6'), '1.21.6');
+    const game = mkTmp();
+    fs.mkdirSync(path.join(game, 'versions', '1.21.11'), { recursive: true });
+    fs.mkdirSync(path.join(game, 'versions', '1.21.6'), { recursive: true });
+    fs.writeFileSync(path.join(game, 'launcher_profiles.json'), JSON.stringify({ profiles: {
+      old: { lastVersionId: '1.21.11', lastUsed: '2026-01-01T00:00:00.000Z' },
+      play: { lastVersionId: '1.21.6', lastUsed: '2026-12-18T00:00:00.000Z' },
+    } }));
+    assert.deepEqual(readInstalledVersions({ dir: game }), ['1.21.6', '1.21.11']);
+    assert.equal(readInstalledVersions({ dir: game, runningVersion: '1.21.11' })[0], '1.21.11');
+
+    const kit = fakeWorldKit();
+    const root = mkTmp();
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.6'), { recursive: true });
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.11'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.minecraft', 'launcher_profiles.json'), JSON.stringify({ profiles: { play: { lastVersionId: '1.21.6', lastUsed: '2026-12-18T00:00:00.000Z' } } }));
+    const world = createLocalWorld({
+      root, fetchImpl: kit.fetchImpl, platform: 'linux', home: root, env: { HOME: root },
+      execFileImpl: (_b, _a, _o, cb) => cb(null, '', 'openjdk version "21.0.2"'),
+      spawnImpl: kit.spawnImpl, rconFactory: kit.rconFactory,
+    });
+    assert.equal((await world.acceptEula()).ok, true);
+    assert.match(fs.readFileSync(world.propsPath(), 'utf8'), /gamemode=creative/);
+    const first = await world.start('1.21.6');
+    assert.equal(first.ok, true);
+    kit.emit('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"');
+    kit.emit('[12:00:01] [Server thread/INFO]: Alex joined the game');
+    await wait(40);
+    assert.ok(kit.cmds.includes('op Alex'));
+    const switched = await world.start('1.21.11');
+    assert.equal(switched.ok, true);
+    assert.equal(world.view().version, '1.21.11');
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    assert.match(js, /Switch & Restart Private World/);
+    assert.match(js, /world-version/);
+    assert.match(js, /addEventListener\('change'/);
+    assert.match(js, /Stop Private World|stopWorld/);
+  });
+
+  test('Calm Home clears the starting note, Live Test accepts a private world, and the poll skips focused fields', async () => {
+    const kit = fakeWorldKit();
+    const root = mkTmp();
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.6'), { recursive: true });
+    const t = await boot({}, { appRoot: root, fetchImpl: kit.fetchImpl, worldDeps: { fetchImpl: kit.fetchImpl, spawnImpl: kit.spawnImpl, rconFactory: kit.rconFactory, execFileImpl: (_b, _a, _o, cb) => cb(null, '', 'openjdk version "21.0.2"'), platform: 'linux', home: root, env: { HOME: root } } });
+    await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family' });
+    await t.post('/api/calm/bridge', { action: 'start' });
+    const before = await t.post('/api/calm/live', {});
+    assert.equal(before.status, 409);
+    await t.post('/api/calm/world/eula', { accept: true });
+    await t.post('/api/calm/world/start', { version: '1.21.6' });
+    kit.emit('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"');
+    await wait();
+    const live = await t.post('/api/calm/live', {});
+    assert.equal(live.status, 200, live.body && live.body.error);
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    assert.match(js, /Starting /);
+    assert.match(js, /typingNow/);
+    assert.match(js, /private world is ready/);
+    const css = fs.readFileSync(path.join(ROOT, 'public', 'calm.css'), 'utf8');
+    assert.match(css, /\.bar \{[\s\S]*position: static/);
+    assert.doesNotMatch(css, /\.bar \{[\s\S]*position: sticky/);
+  });
+
+  test('GET /index.html needs the parent PIN, lock clears the cookie, and the gate can reset or set a PIN', async () => {
+    const t = await boot();
+    const open = await fetch(t.base + '/index.html');
+    assert.equal(open.status, 200);
+    const setup = await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '2468' });
+    assert.equal(setup.status, 200);
+    const denied = await fetch(t.base + '/index.html');
+    assert.equal(denied.status, 401);
+    const allowed = await fetch(t.base + '/index.html', { headers: { cookie: 'sab-parent-token=' + setup.body.token } });
+    assert.equal(allowed.status, 200);
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    assert.match(js, /sab-parent-token=; path=\/; max-age=0; SameSite=Strict/);
+    assert.match(js, /function renderGate\(\) \{[\s\S]*pin-reset-start/);
+    assert.match(js, /if \(!state\.pinSet\) \{ state\.step = 'parent'; return render\(\); \}/);
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+    assert.match(html, /toggle\.textContent = 'Open'/);
+    assert.match(html, /open \? 'Close' : 'Open'/);
+    assert.match(html, /function flashSaved/);
+    assert.doesNotMatch(html, /document\.addEventListener\('change', \(\) => \{\s*const toast/);
+    const skipped = await boot();
+    await skipped.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family' });
+    const state = await skipped.get('/api/calm/state');
+    assert.equal(state.body.pinSet, false);
   });
 });

@@ -191,6 +191,15 @@
   <label class="gate"><input type="checkbox" id="lowSpecToggle"> Low-Spec Mode</label>
   <p class="muted" id="calmUpdateRes"></p>
 </div>
+<div class="panel" id="worldModePanel">
+  <h2>Private world mode</h2>
+  <p class="muted">Creative is the default so kids can build. Survival is optional. This stays on this computer.</p>
+  <div class="row" style="gap:6px;flex-wrap:wrap">
+    <button class="sm" type="button" id="worldModeCreative">Creative</button>
+    <button class="sm ghost" type="button" id="worldModeSurvival">Survival</button>
+  </div>
+  <p class="muted" id="worldModeRes"></p>
+</div>
 <div class="panel" id="familyPinPanel">
   <h2>Parent PIN and play time</h2>
   <p class="muted">The PIN is saved on this computer. Daily play time can be 15 min, 30 min, 45 min, 1 hr, 2 hr, no limit, or a custom number of minutes.</p>
@@ -1370,7 +1379,7 @@ loadConnectAi().catch(() => {});
     overview: ['safetyPanel', 'meterPanel', 'simPanel', 'connPanel'],
     safety: ['familyPinPanel'],
     ai: ['aiPanel', 'connectAiPanel', 'voicePanel'],
-    worlds: ['lessonsPanel', 'notesPanel', 'npcPanel'],
+    worlds: ['worldModePanel', 'lessonsPanel', 'notesPanel', 'npcPanel'],
     connections: ['remotePanel', 'discordPanel'],
     streamer: ['viralPanel', 'hypePanel', 'licPanel', 'goLivePanel', 'obsPanel', 'sdPanel', 'aiPromptPanel', 'deckPanel', 'sabPanel', 'collabPanel']
   };
@@ -1397,10 +1406,10 @@ loadConnectAi().catch(() => {});
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'sm ghost pro-open';
-    toggle.textContent = 'Off';
+    toggle.textContent = 'Open';
     toggle.addEventListener('click', () => {
       const open = panel.classList.toggle('pro-open-card');
-      toggle.textContent = open ? 'On' : 'Off';
+      toggle.textContent = open ? 'Close' : 'Open';
     });
     if (title && title.parentNode === panel) title.after(blurb, toggle);
     else panel.prepend(toggle, blurb);
@@ -1427,6 +1436,7 @@ loadConnectAi().catch(() => {});
     if (btn) btn.hidden = hide.checked;
     try { localStorage.setItem('sab-hide-streamer', hide.checked ? '1' : '0'); } catch {}
     if (hide.checked) show('overview');
+    flashSaved();
   });
   try { if (localStorage.getItem('sab-hide-streamer') === '1' && hide) { hide.checked = true; hide.dispatchEvent(new Event('change')); } } catch {}
   document.addEventListener('click', (e) => {
@@ -1436,12 +1446,12 @@ loadConnectAi().catch(() => {});
     btn.disabled = true;
     setTimeout(() => { btn.disabled = false; btn.dataset.lock = '0'; }, 700);
   });
-  document.addEventListener('change', () => {
+  function flashSaved() {
     const toast = document.getElementById('savedToast');
     if (!toast) return;
     toast.hidden = false;
     setTimeout(() => { toast.hidden = true; }, 1200);
-  });
+  }
   const focus = new URLSearchParams(location.search).get('focus');
   if (focus) {
     show('safety');
@@ -1462,13 +1472,25 @@ loadConnectAi().catch(() => {});
     const out = await parentPost('/api/calm/play-time', { minutes: Number(btn.dataset.play) });
     const note = document.getElementById('playTimeRes');
     if (note) note.textContent = out.saved ? 'Saved ✓' : (out.error || 'Could not save');
+    if (out.saved) flashSaved();
   });
   const custom = document.getElementById('playCustomGo');
   if (custom) custom.addEventListener('click', async () => {
     const out = await parentPost('/api/calm/play-time', { minutes: Number((document.getElementById('playCustomAdv') || {}).value) });
     const note = document.getElementById('playTimeRes');
     if (note) note.textContent = out.saved ? 'Saved ✓' : (out.error || 'Could not save');
+    if (out.saved) flashSaved();
   });
+  const modeCreative = document.getElementById('worldModeCreative');
+  const modeSurvival = document.getElementById('worldModeSurvival');
+  async function saveWorldMode(mode) {
+    const out = await parentPost('/api/calm/world/mode', { mode });
+    const note = document.getElementById('worldModeRes');
+    if (note) note.textContent = out.ok ? ('Private world mode: ' + (out.worldMode || mode)) : (out.error || 'Could not save');
+    if (out.ok) flashSaved();
+  }
+  if (modeCreative) modeCreative.addEventListener('click', () => saveWorldMode('creative'));
+  if (modeSurvival) modeSurvival.addEventListener('click', () => saveWorldMode('survival'));
   const upd = document.getElementById('calmUpdateBtn');
   if (upd) upd.addEventListener('click', async () => {
     const out = await parentPost('/api/calm/updates', {});

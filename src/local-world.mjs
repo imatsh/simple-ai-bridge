@@ -7,8 +7,14 @@ import crypto from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { isLoopbackIp, isPrivateLanIp } from './lan-remote.mjs';
 import { RconClient } from './rcon.mjs';
+import { blockAllowed } from './features.mjs';
 
 export const CHAT_LINE = /^\[[^\]]+\] \[Server thread\/INFO\]: <([A-Za-z0-9_.]{1,16})> (.+)$/;
+export const JOIN_LINE = /^\[[^\]]+\] \[Server thread\/INFO\]: ([A-Za-z0-9_]{1,16}) joined the game$/;
+export const PLAYER_NAME = /^[A-Za-z0-9_]{1,16}$/;
+export const BUILD_SHAPES = ['tower', 'house', 'arch', 'bridge', 'castle'];
+const UNDO_PARK = { x: 10000, y: 200, z: 10000 };
+const MAX_SPAN = { w: 9, h: 8, d: 9 };
 
 export const MANIFEST_URL = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
 export const JAVA_DOWNLOAD = 'https://adoptium.net/temurin/releases/?version=21';
@@ -58,19 +64,31 @@ export function minecraftDir({ platform = process.platform, env = process.env, h
   return path.join(home || env.HOME || '', '.minecraft');
 }
 
-/** Installed Java Edition versions, newest-looking names first. Reads folders and launcher_profiles.json only. */
-export function readInstalledVersions({ dir, exists = fs.existsSync, readdir = (d) => fs.readdirSync(d), readFile = (f) => fs.readFileSync(f, 'utf8') } = {}) {
+export function compareVersionsDesc(a, b) {
+  const pa = String(a || '').split('.').map((n) => Number(n) || 0);
+  const pb = String(b || '').split('.').map((n) => Number(n) || 0);
+  for (let i = 0; i < 3; i++) {
+    const d = (pb[i] || 0) - (pa[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+export function parseMinecraftWindowTitle(title) {
+  const text = String(title || '');
+  const named = text.match(/Minecraft\*?\s+(\d+\.\d+(?:\.\d+)?)/i);
+  if (named) return named[1];
+  return '';
+}
+
+/** Installed Java Edition versions. lastUsed from the launcher comes first, then a running window, then folders. */
+export function readInstalledVersions({ dir, exists = fs.existsSync, readdir = (d) => fs.readdirSync(d), readFile = (f) => fs.readFileSync(f, 'utf8'), runningVersion = '' } = {}) {
   const found = [];
   const add = (id) => {
     const name = String(id || '').trim();
     if (/^\d+\.\d+(\.\d+)?$/.test(name) && !found.includes(name)) found.push(name);
   };
-  const versionsDir = path.join(dir || '', 'versions');
-  if (dir && exists(versionsDir)) {
-    let names = [];
-    try { names = readdir(versionsDir); } catch { names = []; }
-    for (const name of names) add(name);
-  }
+  add(runningVersion);
   const profiles = path.join(dir || '', 'launcher_profiles.json');
   if (dir && exists(profiles)) {
     try {
@@ -80,7 +98,94 @@ export function readInstalledVersions({ dir, exists = fs.existsSync, readdir = (
       for (const row of rows) add(row.lastVersionId);
     } catch { /* a broken launcher file is ignored */ }
   }
+  const versionsDir = path.join(dir || '', 'versions');
+  const extras = [];
+  if (dir && exists(versionsDir)) {
+    let names = [];
+    try { names = readdir(versionsDir); } catch { names = []; }
+    for (const name of names) {
+      const clean = String(name || '').trim();
+      if (/^\d+\.\d+(\.\d+)?$/.test(clean) && !found.includes(clean) && !extras.includes(clean)) extras.push(clean);
+    }
+  }
+  extras.sort(compareVersionsDesc);
+  for (const name of extras) add(name);
   return found;
+}
+
+export function parsePlayerPos(text) {
+  const tagged = [...String(text || '').matchAll(/(-?\d+(?:\.\d+)?)d/g)].map((m) => Math.floor(Number(m[1])));
+  if (tagged.length >= 3 && tagged.every((n) => Number.isFinite(n))) return { x: tagged[0], y: tagged[1], z: tagged[2] };
+  return null;
+}
+
+export function detectBuildShape(text, lastShape = '') {
+  const q = String(text || '').trim().toLowerCase();
+  const cmd = q.match(/^!build\s+(tower|house|arch|bridge|castle)\b/);
+  if (cmd) return cmd[1];
+  const named = BUILD_SHAPES.find((shape) => new RegExp('\\b' + shape + '\\b').test(q));
+  const wantsBuild = /\b(build|make)\b/.test(q) || /^!build\b/.test(q);
+  if (wantsBuild && named) return named;
+  if ((/\bbuild it here\b/.test(q) || /\bbuild here\b/.test(q) || q === '!build') && BUILD_SHAPES.includes(lastShape)) return lastShape;
+  if (named && /\bhere\b/.test(q)) return named;
+  return '';
+}
+
+export function minecraftHelpLines() {
+  return [
+    'Commands: !menu  !help  !build tower  !build house  !build arch  !build bridge  !build castle  !undo  !creative  !survival  !day  !clear',
+    'Or say "build a tower here". Type !undo to put the last build back.',
+  ];
+}
+
+function clampY(y) {
+  const n = Math.floor(Number(y) || 64);
+  return Math.max(-60, Math.min(310, n));
+}
+
+export function buildOrigin(pos) {
+  const x = Math.floor(Number(pos && pos.x) || 0) + 4;
+  const y = clampY(pos && pos.y);
+  const z = Math.floor(Number(pos && pos.z) || 0);
+  return { x, y, z };
+}
+
+export function shapeBox(shape, origin) {
+  const o = origin;
+  if (shape === 'tower') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 2, y2: o.y + 4, z2: o.z + 2 };
+  if (shape === 'house') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 4, y2: o.y + 3, z2: o.z + 4 };
+  if (shape === 'arch') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 6, y2: o.y + 4, z2: o.z + 2 };
+  if (shape === 'bridge') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 6, y2: o.y, z2: o.z + 2 };
+  return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 6, y2: o.y + 4, z2: o.z + 6 };
+}
+
+export function shapeFills(shape, origin, { kids = true } = {}) {
+  const oak = 'oak_planks';
+  const glass = 'glass';
+  const stone = 'stone';
+  for (const block of [oak, glass, stone]) {
+    if (!blockAllowed(block, { pg: kids })) return [];
+  }
+  const o = origin;
+  const box = shapeBox(shape, o);
+  const w = box.x2 - box.x1 + 1, h = box.y2 - box.y1 + 1, d = box.z2 - box.z1 + 1;
+  if (w > MAX_SPAN.w || h > MAX_SPAN.h || d > MAX_SPAN.d) return [];
+  if (shape === 'tower') return ['fill ' + box.x1 + ' ' + box.y1 + ' ' + box.z1 + ' ' + box.x2 + ' ' + box.y2 + ' ' + box.z2 + ' ' + oak + ' hollow'];
+  if (shape === 'house') return [
+    'fill ' + box.x1 + ' ' + box.y1 + ' ' + box.z1 + ' ' + box.x2 + ' ' + box.y2 + ' ' + box.z2 + ' ' + oak + ' hollow',
+    'fill ' + (box.x1 + 1) + ' ' + (box.y1 + 1) + ' ' + box.z1 + ' ' + (box.x1 + 1) + ' ' + (box.y1 + 2) + ' ' + box.z1 + ' air',
+    'setblock ' + (box.x1 + 2) + ' ' + (box.y1 + 2) + ' ' + box.z1 + ' ' + glass,
+  ];
+  if (shape === 'arch') return [
+    'fill ' + box.x1 + ' ' + box.y1 + ' ' + (box.z1 + 1) + ' ' + box.x1 + ' ' + (box.y2 - 1) + ' ' + (box.z1 + 1) + ' ' + stone,
+    'fill ' + box.x2 + ' ' + box.y1 + ' ' + (box.z1 + 1) + ' ' + box.x2 + ' ' + (box.y2 - 1) + ' ' + (box.z1 + 1) + ' ' + stone,
+    'fill ' + box.x1 + ' ' + box.y2 + ' ' + (box.z1 + 1) + ' ' + box.x2 + ' ' + box.y2 + ' ' + (box.z1 + 1) + ' ' + stone,
+  ];
+  if (shape === 'bridge') return ['fill ' + box.x1 + ' ' + box.y1 + ' ' + box.z1 + ' ' + box.x2 + ' ' + box.y2 + ' ' + box.z2 + ' ' + oak];
+  return [
+    'fill ' + box.x1 + ' ' + box.y1 + ' ' + box.z1 + ' ' + box.x2 + ' ' + box.y2 + ' ' + box.z2 + ' ' + stone + ' hollow',
+    'fill ' + (box.x1 + 3) + ' ' + box.y1 + ' ' + box.z1 + ' ' + (box.x1 + 3) + ' ' + (box.y1 + 2) + ' ' + box.z1 + ' air',
+  ];
 }
 
 export function plainWorldError(log) {
@@ -104,7 +209,8 @@ export function worldFolderName(version) {
   return clean ? 'world-' + clean : 'world';
 }
 
-export function serverPropertiesText(password, version) {
+export function serverPropertiesText(password, version, mode = 'creative') {
+  const gamemode = mode === 'survival' ? 'survival' : 'creative';
   return [
     'server-ip=127.0.0.1',
     'server-port=25565',
@@ -116,6 +222,8 @@ export function serverPropertiesText(password, version) {
     'level-name=' + worldFolderName(version),
     'spawn-protection=0',
     'max-players=8',
+    'gamemode=' + gamemode,
+    'force-gamemode=true',
     '',
   ].join('\n');
 }
@@ -140,11 +248,14 @@ export function createLocalWorld({
   home = '',
   onChat = null,
   rconFactory = null,
+  gameMode = () => 'creative',
+  runningVersion = '',
 } = {}) {
   const worldDir = path.join(root, 'worlds', 'private');
-  const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false };
+  const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false, runningClientVersion: runningVersion, lastUndo: null };
   const chatCool = new Map();
   const gameDir = minecraftDir({ platform, env, home });
+  const modeNow = () => (typeof gameMode === 'function' ? gameMode() : gameMode) === 'survival' ? 'survival' : 'creative';
 
   function secretPath() { return path.join(worldDir, 'rcon.secret'); }
   function propsPath() { return path.join(worldDir, 'server.properties'); }
@@ -171,11 +282,12 @@ export function createLocalWorld({
       java: state.java,
       javaMajor: state.javaMajor,
       version: state.version || (exists(versionPath()) ? fs.readFileSync(versionPath(), 'utf8').trim() : ''),
-      versions: state.versions.length ? state.versions : readInstalledVersions({ dir: gameDir, exists }),
+      versions: state.versions.length ? state.versions : readInstalledVersions({ dir: gameDir, exists, runningVersion: state.runningClientVersion }),
       join: 'localhost',
       message: state.message,
       javaDownload: JAVA_DOWNLOAD,
       worldKept: exists(path.join(worldDir, 'world')),
+      gameMode: modeNow(),
     };
   }
 
@@ -211,7 +323,7 @@ export function createLocalWorld({
 
   async function chooseRelease(manifest, javaMajor, wanted) {
     const rows = (manifest.versions || []).filter((v) => v && v.id && v.url && (!v.type || v.type === 'release'));
-    const installed = readInstalledVersions({ dir: gameDir, exists });
+    const installed = readInstalledVersions({ dir: gameDir, exists, runningVersion: state.runningClientVersion });
     state.versions = installed.filter((id) => rows.some((v) => v.id === id));
     const order = [];
     if (wanted && rows.some((v) => v.id === wanted)) order.push(wanted);
@@ -262,7 +374,7 @@ export function createLocalWorld({
     state.eula = true;
     const password = readPassword();
     fs.writeFileSync(secretPath(), password + '\n', { mode: 0o600 });
-    fs.writeFileSync(propsPath(), serverPropertiesText(password, state.version), { mode: 0o600 });
+    fs.writeFileSync(propsPath(), serverPropertiesText(password, state.version, modeNow()), { mode: 0o600 });
     if (!exists(jarPath())) {
       const got = await downloadJar();
       if (!got.ok) return got;
@@ -286,6 +398,15 @@ export function createLocalWorld({
     finally { try { client.close(); } catch { /* already closed */ } }
   }
 
+  async function rcon(command) {
+    const client = makeRcon();
+    try {
+      await client.connect();
+      return await client.send(String(command || ''));
+    } catch { return ''; }
+    finally { try { client.close(); } catch { /* already closed */ } }
+  }
+
   async function say(text) {
     const clean = String(text || '').replace(/[\r\n\u0000§]/g, ' ').slice(0, 240);
     if (!clean) return false;
@@ -296,6 +417,66 @@ export function createLocalWorld({
       return true;
     } catch { return false; }
     finally { try { client.close(); } catch { /* already closed */ } }
+  }
+
+  async function grantOp(name) {
+    if (!PLAYER_NAME.test(String(name || ''))) return false;
+    await rcon('op ' + name);
+    return true;
+  }
+
+  async function playerPos(name) {
+    if (!PLAYER_NAME.test(String(name || ''))) return null;
+    const out = await rcon('data get entity ' + name + ' Pos');
+    return parsePlayerPos(out) || { x: 8, y: 64, z: 8 };
+  }
+
+  function writeProps() {
+    const password = readPassword();
+    fs.mkdirSync(worldDir, { recursive: true });
+    fs.writeFileSync(propsPath(), serverPropertiesText(password, state.version, modeNow()), { mode: 0o600 });
+  }
+
+  async function applyGameMode(mode) {
+    const next = mode === 'survival' ? 'survival' : 'creative';
+    writeProps();
+    if (state.running) await rcon('gamemode ' + next + ' @a');
+    return { ok: true, gameMode: next };
+  }
+
+  async function runSafe(command) {
+    const clean = String(command || '').trim();
+    if (clean === 'time set day' || clean === 'weather clear') {
+      await rcon(clean);
+      return true;
+    }
+    return false;
+  }
+
+  async function buildShape(name, shape, { kids = true } = {}) {
+    if (!PLAYER_NAME.test(String(name || ''))) return { ok: false, error: 'That player name is not allowed.' };
+    if (!BUILD_SHAPES.includes(shape)) return { ok: false, error: 'Pick tower, house, arch, bridge, or castle.' };
+    const pos = await playerPos(name);
+    const origin = buildOrigin(pos);
+    if (Math.abs(origin.x - pos.x) + Math.abs(origin.z - pos.z) < 3) origin.x = pos.x + 4;
+    const box = shapeBox(shape, origin);
+    const fills = shapeFills(shape, origin, { kids });
+    if (!fills.length) return { ok: false, error: 'That build uses a block that is not allowed.' };
+    await rcon('forceload add ' + UNDO_PARK.x + ' ' + UNDO_PARK.z + ' ' + (UNDO_PARK.x + 15) + ' ' + (UNDO_PARK.z + 15));
+    await rcon('clone ' + box.x1 + ' ' + box.y1 + ' ' + box.z1 + ' ' + box.x2 + ' ' + box.y2 + ' ' + box.z2 + ' ' + UNDO_PARK.x + ' ' + UNDO_PARK.y + ' ' + UNDO_PARK.z);
+    for (const cmd of fills) await rcon(cmd);
+    state.lastUndo = { box, park: { ...UNDO_PARK } };
+    return { ok: true, shape, origin, box };
+  }
+
+  async function undoLast() {
+    const snap = state.lastUndo;
+    if (!snap) return { ok: false, error: 'There is no build to undo yet.' };
+    const box = snap.box;
+    const park = snap.park;
+    await rcon('clone ' + park.x + ' ' + park.y + ' ' + park.z + ' ' + (park.x + (box.x2 - box.x1)) + ' ' + (park.y + (box.y2 - box.y1)) + ' ' + (park.z + (box.z2 - box.z1)) + ' ' + box.x1 + ' ' + box.y1 + ' ' + box.z1);
+    state.lastUndo = null;
+    return { ok: true };
   }
 
   function takeLines(chunk, carry) {
@@ -311,8 +492,6 @@ export function createLocalWorld({
     if (state.running && wanted && saved && wanted !== saved) {
       await stop();
       state.version = wanted;
-      state.message = 'Version changed to ' + wanted + '. Click Start Private World again, then log back into localhost in Minecraft.';
-      return { ok: false, error: state.message, versionChanged: true, ...view() };
     }
     if (state.running) return { ok: true, ...view() };
     state.starting = true;
@@ -327,7 +506,7 @@ export function createLocalWorld({
         if (!got.ok) return got;
       }
       const password = readPassword();
-      fs.writeFileSync(propsPath(), serverPropertiesText(password, state.version || wanted), { mode: 0o600 });
+      fs.writeFileSync(propsPath(), serverPropertiesText(password, state.version || wanted, modeNow()), { mode: 0o600 });
       state.message = 'Starting ' + (state.version || label) + ' private world...';
       const mem = lowSpec() ? '-Xmx1G' : '-Xmx2G';
       const child = spawnImpl(java.bin, ['-Xms512M', mem, '-jar', 'server.jar', 'nogui'], { cwd: worldDir, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -345,11 +524,14 @@ export function createLocalWorld({
           state.running = false;
           state.message = plainWorldError(line);
         }
+        const joined = JOIN_LINE.exec(line);
+        if (joined) Promise.resolve(grantOp(joined[1])).catch(() => {});
         const chat = CHAT_LINE.exec(line);
         if (!chat || typeof onChat !== 'function') return;
         const name = chat[1];
         const text = chat[2];
         if (text.startsWith('/')) return;
+        if (PLAYER_NAME.test(name)) Promise.resolve(grantOp(name)).catch(() => {});
         const last = chatCool.get(name) || 0;
         if (now() - last < 2000) return;
         chatCool.set(name, now());
@@ -424,7 +606,21 @@ export function createLocalWorld({
     return { ok: true, deleted: true };
   }
 
-  return { view, acceptEula, start, stop, deleteWorld, findJava, worldDir, readPassword, propsPath, probeRcon, say };
+  function detectRunningClient() {
+    if (platform !== 'win32' || typeof execFileImpl !== 'function') return;
+    try {
+      execFileImpl('powershell.exe', ['-NoProfile', '-Command', 'Get-Process | Where-Object { $_.MainWindowTitle } | Select-Object -ExpandProperty MainWindowTitle'], { timeout: 2500 }, (err, stdout) => {
+        if (err) return;
+        for (const line of String(stdout || '').split(/\r?\n/)) {
+          const ver = parseMinecraftWindowTitle(line);
+          if (ver) { state.runningClientVersion = ver; break; }
+        }
+      });
+    } catch { /* a missing PowerShell just leaves the launcher order */ }
+  }
+  detectRunningClient();
+
+  return { view, acceptEula, start, stop, deleteWorld, findJava, worldDir, readPassword, propsPath, probeRcon, say, rcon, grantOp, buildShape, undoLast, applyGameMode, runSafe, writeProps };
 }
 
 export function createMateWorld({ now = () => Date.now() } = {}) {
