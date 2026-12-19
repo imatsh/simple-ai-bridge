@@ -415,8 +415,8 @@
       <div class="row"><b id="licEdition"></b><span class="pill ok" id="licPill">Trial</span></div>
       <div class="muted" id="licText" style="margin:6px 0"></div>
       <div class="banner" id="licBanner" hidden><div id="licBannerText"></div><div class="row" style="margin-top:8px;justify-content:flex-start"><button class="sm" id="licChip">Chip In</button><button class="sm ghost" id="licContinue">Continue / All good for now</button></div></div>
-      <div class="muted" style="margin:6px 0">30-day free trial, then A$5/month (manual top-up — never auto-charges your card if you have the spare change) or A$80 lifetime with permanent private Discord room access &amp; early access to new worlds/creations before other players.</div>
-      <button class="sm" id="keyBtn">🔑 Get a free "Starting Out" key</button>
+      <div class="muted" style="margin:6px 0">Free for homes and small businesses. No trial timer and no licence check.</div>
+      <button class="sm" id="keyBtn" hidden>🔑 Licence key</button>
       <div class="row" id="licEnter" style="margin-top:8px;gap:6px"><input id="licKeyIn" class="secret-input" placeholder="Paste your Streamer Pro key" aria-label="Streamer Pro licence key" autocomplete="off" style="flex:1"><button class="sm" id="licActivate">Activate</button></div>
       <div class="muted" id="licKey" style="margin-top:6px"></div>
     </div>
@@ -594,7 +594,7 @@ const CARDS = [
   { m: 'stream', icon: '📺', title: 'OBS overlay URL', desc: 'Add as an OBS Browser Source (1920×1080, transparent).', run: async () => { const u = location.origin + '/overlay'; try { await navigator.clipboard.writeText(u); } catch {} return { message: 'Copied: ' + u, ms: 0, aiCalls: 0 }; } },
 ];
 const INTRO = {
-  family: ['Family / Mates Mode', 'The simple view for playing together. <b>PG-Safe</b> keeps it friendly. Free forever: bring your own key (a free Gemini key works), up to 2 bots.'],
+  family: ['Family / Mates Mode', 'The simple view for playing together. <b>PG-Safe</b> keeps it friendly. Free forever: bring your own key (a free Gemini key works). No bot cap.'],
   budget: ['Budget / Everyday Mode', 'Built around <b>$0 Gemini</b> and <b>Zero-Credit Triggers</b>. Watch the spend meter: at 80% Eco-Mode stretches your budget, at 100% AI pauses but triggers still work.'],
   stream: ['Streamer Live Mode', 'Big buttons for your second screen. Add <code>/overlay.html</code> to OBS for the Hype Train, status pill and trigger toasts.'],
 };
@@ -674,7 +674,7 @@ function render(s) {
   const l = s.license;
   $('#licEdition').textContent = { 'pro-trial': 'Streamer Pro trial (' + l.trialDaysLeft + ' days left)', 'pro-trial-ended': 'Streamer Pro trial ended', 'pro-starting-out': 'Starting Out key', pro: 'Streamer Pro' }[l.edition] || l.edition;
   $('#licPill').textContent = { 'pro-trial': 'Trial', 'pro-trial-ended': 'Trial ended', 'pro-starting-out': 'Starting Out', pro: 'Pro' }[l.edition] || ''; $('#licPill').className = 'pill ' + (l.edition === 'pro-trial-ended' ? 'warn' : 'ok');
-  $('#licText').textContent = 'Home & Mates: free forever, up to ' + l.freeEdition.maxBots + ' bots. Streamer Pro: 30-day free trial, then A$' + l.streamerPro.priceMonthlyAud + '/month or A$' + l.streamerPro.priceLifetimeAud + ' lifetime. Manual top-up — never auto-charges your card; lifetime includes permanent private Discord room access & early access to new worlds/creations.';
+  $('#licText').textContent = 'Free for homes and small businesses. Every feature is included. No trial timer and no licence check.';
   $('#licBanner').hidden = !l.banner || window.licDismissed === true; $('#licBannerText').textContent = l.banner || '';
   $('#keyBtn').hidden = l.hasKey; $('#licEnter').hidden = l.edition === 'pro'; $('#licKey').textContent = l.key ? 'Your key: ' + l.key + ' (full key saved in data/license.json)' : '';
   (window.renderHooks || []).forEach((fn) => { try { fn(s); } catch (e) { console.warn(e); } });

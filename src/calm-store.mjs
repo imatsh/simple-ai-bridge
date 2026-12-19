@@ -17,11 +17,11 @@ export function defaultCalm() {
     toggles: { pii: true, buddy: true, block: false },
     blockText: '',
     profiles: {
-      young: { filter: 80, start: '19:00', end: '07:00', quietOn: false },
-      older: { filter: 55, start: '21:00', end: '07:00', quietOn: false },
-      guest: { filter: 70, start: '20:00', end: '07:00', quietOn: false },
+      young: { filter: 80, start: '19:00', end: '07:00', quietOn: false, scary: 80, gore: 90, violence: 80, language: 90, scheduleOn: false, scheduleStart: '08:00', scheduleEnd: '19:00' },
+      older: { filter: 55, start: '21:00', end: '07:00', quietOn: false, scary: 55, gore: 70, violence: 55, language: 70, scheduleOn: false, scheduleStart: '08:00', scheduleEnd: '21:00' },
+      guest: { filter: 70, start: '20:00', end: '07:00', quietOn: false, scary: 70, gore: 80, violence: 70, language: 80, scheduleOn: false, scheduleStart: '09:00', scheduleEnd: '20:00' },
     },
-    bots: { buddy: { filter: 80 } },
+    bots: { buddy: { filter: 80, scary: 80, gore: 90, violence: 80, language: 90, scheduleOn: false, scheduleStart: '08:00', scheduleEnd: '19:00' } },
     sessionMinutes: 45, bonusMinutes: 0, quietPauseUntil: 0, playedMs: 0, dayKey: '', bridgeStartedAt: null, running: false,
     autoWipe: false, log: [], lowSpec: false, publicGuard: true, streamer: false,
   };
@@ -88,6 +88,15 @@ export class CalmStore {
   quietNow(profile = 'young') {
     if (this.quietPaused()) return false;
     return this.quietWouldBlock(profile);
+  }
+  scheduleBlocks(profile = 'young') {
+    const p = this.profile(profile);
+    if (!p || p.scheduleOn !== true) return false;
+    return !inQuietHours(this.now(), p.scheduleStart, p.scheduleEnd);
+  }
+  topicsFor(profile = 'young') {
+    const p = this.profile(profile) || {};
+    return { scary: p.scary, gore: p.gore, violence: p.violence, language: p.language };
   }
   dayStamp() {
     const d = new Date(this.now());
@@ -169,6 +178,15 @@ export function cleanProfile(input, prev) {
     const n = Number(input.filter);
     if (Number.isFinite(n)) out.filter = Math.max(0, Math.min(100, Math.round(n)));
   }
+  for (const key of ['scary', 'gore', 'violence', 'language']) {
+    if (input[key] !== undefined) {
+      const n = Number(input[key]);
+      if (Number.isFinite(n)) out[key] = Math.max(0, Math.min(100, Math.round(n)));
+    }
+  }
+  if (typeof input.scheduleOn === 'boolean') out.scheduleOn = input.scheduleOn;
+  if (typeof input.scheduleStart === 'string' && TIME.test(input.scheduleStart)) out.scheduleStart = input.scheduleStart;
+  if (typeof input.scheduleEnd === 'string' && TIME.test(input.scheduleEnd)) out.scheduleEnd = input.scheduleEnd;
   if (typeof input.start === 'string' && TIME.test(input.start)) out.start = input.start;
   if (typeof input.end === 'string' && TIME.test(input.end)) out.end = input.end;
   if (typeof input.quietOn === 'boolean') out.quietOn = input.quietOn;

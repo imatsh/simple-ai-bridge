@@ -194,6 +194,13 @@ function simpleControl(id, key) {
   if (key === 'quietOn') return quietSwitch(id, p.quietOn === true);
   if (key === 'start') return `<label class="field"><span class="lbl">${esc(L.parent.quietStart)}</span><input type="time" value="${esc(p.start)}" data-profile="${id}" data-key="start"></label>`;
   if (key === 'end') return `<label class="field"><span class="lbl">${esc(L.parent.quietEnd)}</span><input type="time" value="${esc(p.end)}" data-profile="${id}" data-key="end"></label>`;
+  if (['scary', 'gore', 'violence', 'language'].includes(key)) {
+    const n = Math.max(0, Math.min(100, Number(p[key]) || 0));
+    return `<label class="field"><span class="lbl">${esc(L.parent[key])}</span><input type="range" min="0" max="100" value="${n}" data-profile="${id}" data-key="${key}"></label>`;
+  }
+  if (key === 'scheduleOn') return `<button type="button" class="btn quiet" data-action="schedule-toggle" data-profile="${id}">${esc(p.scheduleOn ? L.common.on : L.common.off)}</button>`;
+  if (key === 'scheduleStart') return `<label class="field"><span class="lbl">${esc(L.parent.scheduleStart)}</span><input type="time" value="${esc(p.scheduleStart || '08:00')}" data-profile="${id}" data-key="scheduleStart"></label>`;
+  if (key === 'scheduleEnd') return `<label class="field"><span class="lbl">${esc(L.parent.scheduleEnd)}</span><input type="time" value="${esc(p.scheduleEnd || '19:00')}" data-profile="${id}" data-key="scheduleEnd"></label>`;
   return '';
 }
 function profile(id, title) {
@@ -208,10 +215,14 @@ function profile(id, title) {
     ${quietSwitch(id, p.quietOn === true)}
     <label class="field"><span class="lbl">${esc(L.parent.quietStart)}</span><input type="time" value="${esc(p.start)}" data-profile="${id}" data-key="start"></label>
     <label class="field"><span class="lbl">${esc(L.parent.quietEnd)}</span><input type="time" value="${esc(p.end)}" data-profile="${id}" data-key="end"></label>
+    ${['scary', 'gore', 'violence', 'language'].map((key) => `<label class="field"><span class="lbl">${esc(L.parent[key])}</span><input type="range" min="0" max="100" value="${Math.max(0, Math.min(100, Number(p[key]) || 0))}" data-profile="${id}" data-key="${key}"></label>`).join('')}
+    <p>${esc(L.parent.schedule)} ${esc(p.scheduleOn ? L.common.on : L.common.off)}</p>
+    <label class="field"><span class="lbl">${esc(L.parent.scheduleStart)}</span><input type="time" value="${esc(p.scheduleStart || '08:00')}" data-profile="${id}" data-key="scheduleStart"></label>
+    <label class="field"><span class="lbl">${esc(L.parent.scheduleEnd)}</span><input type="time" value="${esc(p.scheduleEnd || '19:00')}" data-profile="${id}" data-key="scheduleEnd"></label>
   </section>`;
 }
 function simpleLinks() {
-  const keys = [['filter', 'filterLabel'], ['quietOn', 'quietToggle'], ['start', 'quietStart'], ['end', 'quietEnd']];
+  const keys = [['filter', 'filterLabel'], ['quietOn', 'quietToggle'], ['start', 'quietStart'], ['end', 'quietEnd'], ['scary', 'scary'], ['gore', 'gore'], ['violence', 'violence'], ['language', 'language'], ['scheduleOn', 'schedule'], ['scheduleStart', 'scheduleStart'], ['scheduleEnd', 'scheduleEnd']];
   const people = [['young', 'profileYoung'], ['older', 'profileOlder'], ['guest', 'profileGuest']];
   return people.map(([id, titleKey]) => {
     const rows = keys.map(([key, labelKey]) => `<p><span>${esc(L.parent[labelKey])}</span> <button type="button" class="link" data-action="simple-edit" data-profile="${id}" data-key="${key}">${esc(L.parent.clickHere)}</button></p>`).join('');
@@ -245,6 +256,7 @@ function renderParent() {
       ${choice('mode', 'pro', L.parent.pro, L.parent.proHint, state.proMode)}
     </fieldset>
     ${summary}
+    ${state.proMode ? '' : `<p class="pair"><button type="button" class="btn quiet" data-action="preset-defaults">${esc(L.parent.defaults)}</button><button type="button" class="btn quiet" data-action="preset-all-off">${esc(L.parent.allOff)}</button></p>`}
     ${hidden}
     <section class="box"><h2>${esc(L.parent.testTitle)}</h2><p>${esc(L.parent.testLead)}</p>${btn('primary', 'test-rules', 'check', L.parent.test)}${result}</section>
     <div class="stack">
@@ -258,7 +270,7 @@ function renderParent() {
       <h2>${esc(L.parent.logTitle)}</h2>
       <p class="flagged">${esc(L.parent.logFlagged)}</p>
       <p class="hint">${esc(L.parent.logNote)}</p>
-      <ul class="log">${(state.logEntries && state.logEntries.length ? state.logEntries : [L.parent.log1, L.parent.log2, L.parent.log3]).map((line) => '<li>' + esc(line) + '</li>').join('')}</ul>
+      <ul class="log">${(state.logEntries && state.logEntries.length ? state.logEntries : [L.parent.logEmpty]).map((line) => '<li>' + esc(line) + '</li>').join('')}</ul>
     </section>
     <section class="box">
       <h2>${esc(L.parent.moreTitle)}</h2>
@@ -492,6 +504,12 @@ app.addEventListener('click', (e) => {
     state.askingParent = true; state.bonusPin = ''; state.homeNotice = ''; return render();
   }
   if (action === 'bonus-confirm') return confirmBonus(value);
+  if (action === 'schedule-toggle') {
+    const id = el.dataset.profile;
+    if (!state.parentUnlocked || !state.profiles[id]) return;
+    state.profiles[id].scheduleOn = state.profiles[id].scheduleOn !== true;
+    return state.setupDone ? pushSafety() : render();
+  }
   if (action === 'quiet-toggle') {
     const id = el.dataset.profile;
     if (!state.profiles[id]) return;
@@ -508,11 +526,25 @@ app.addEventListener('click', (e) => {
     if (!state.parentUnlocked) { state.step = state.pinSet ? 'gate' : 'parent'; return render(); }
     const id = el.dataset.profile;
     const key = el.dataset.key;
-    if (!['young', 'older', 'guest'].includes(id) || !['filter', 'quietOn', 'start', 'end'].includes(key)) return;
+    if (!['young', 'older', 'guest'].includes(id) || !['filter', 'quietOn', 'start', 'end', 'scary', 'gore', 'violence', 'language', 'scheduleOn', 'scheduleStart', 'scheduleEnd'].includes(key)) return;
     state.simpleFocus = { profile: id, key };
     return render();
   }
   if (action === 'simple-back') { state.simpleFocus = null; return render(); }
+  if (action === 'preset-defaults' || action === 'preset-all-off') {
+    if (!state.parentUnlocked) { state.step = 'gate'; return render(); }
+    if (action === 'preset-all-off' && state.safety !== 'adult') { state.notice = L.parent.allOffNeedAdult; return render(); }
+    const level = action === 'preset-all-off' ? 0 : 80;
+    for (const id of ['young', 'older', 'guest']) {
+      state.profiles[id].filter = level;
+      state.profiles[id].scary = level;
+      state.profiles[id].gore = action === 'preset-all-off' ? 0 : 90;
+      state.profiles[id].violence = level;
+      state.profiles[id].language = action === 'preset-all-off' ? 0 : 90;
+    }
+    if (action === 'preset-all-off') state.safety = 'adult';
+    return state.setupDone ? pushSafety() : render();
+  }
   if (action === 'toggle') return flipToggle(value);
   if (action === 'updates') return (async () => {
     const res = await api('POST', '/api/calm/updates', {});

@@ -20,6 +20,7 @@ import { Connection } from './src/rcon.mjs';
 import { Triggers, TRIGGERS } from './src/triggers.mjs';
 import { Budget } from './src/budget.mjs';
 import { License } from './src/license.mjs';
+import { chunkPayload } from './src/roblox-cloud.mjs';
 import { Features } from './src/features.mjs';
 import { buildStage23 } from './src/stage23.mjs';
 import { ConfigFile } from './src/config-file.mjs';
@@ -85,7 +86,7 @@ export async function createApp(opts = {}) {
   wipeSavedAppData(dataDir, appRoot);
   fs.mkdirSync(dataDir, { recursive: true });
   const publicDir = path.join(ROOT, 'public');
-  const calmApi = createCalmApi({ dataDir, now, fetchImpl: appFetch, updateFetch: opts.updateFetch || globalThis.fetch });
+  const calmApi = createCalmApi({ dataDir, now, fetchImpl: appFetch, updateFetch: opts.updateFetch || globalThis.fetch, conn: null });
 
   const settings = new JsonStore(path.join(dataDir, 'settings.json'), { uiMode: config.uiMode, pgSafe: config.pgSafe, secretsHidden: true, safeZero: false, dryRun: false, vibe: null });
   // v0.8 lanes: "home" (Home & Mates, free) or "streamer" (Streamer Pro), saved as "lane" in config.json.
@@ -128,6 +129,7 @@ export async function createApp(opts = {}) {
   conn.onConnect = (host, port) => outbound.noteTcp?.(host, port);
   const budget = new Budget(config, { file: path.join(dataDir, 'budget.json'), now });
   const license = new License(config, { file: path.join(dataDir, 'license.json'), now });
+  calmApi.link.conn = conn;
   const features = new Features({ conn, config, settings, memoryFile: path.join(dataDir, 'world-memory.json'), emit, now, fetchImpl: appFetch });
   const triggers = new Triggers({
     conn, isPg: () => features.pg, filterText: (t) => features.filterText(t),
@@ -232,7 +234,7 @@ export async function createApp(opts = {}) {
       handler: async (a) => features.syncWeather(a),
     },
     budget_status: { description: 'Live Spend Meter: spend, cap, eco mode, calls, zero-credit calls saved.', inputSchema: obj(), handler: async () => ({ ok: true, ...budget.snapshot() }) },
-    license_status: { description: 'License status: Home & Mates (free) or Streamer Pro (30-day trial, then A$5/month or A$80 lifetime).', inputSchema: obj(), handler: async () => ({ ok: true, ...license.status() }) },
+    license_status: { description: 'License status: free for homes and small businesses. No trial and no licence check.', inputSchema: obj(), handler: async () => ({ ok: true, ...license.status() }) },
   };
 
   /**
@@ -481,6 +483,11 @@ export async function createApp(opts = {}) {
   });
 
   routes['GET /api/status'] = async () => ({ version: VERSION, product: PRODUCT, ...s23.statusView() });
+  routes['GET /api/roblox/status'] = async () => {
+    const key = config.roblox && config.roblox.apiKey;
+    if (!key) return { ok: true, configured: false, message: 'Roblox cloud is off until a key is saved on this computer. The rest of the app still works.' };
+    return { ok: true, configured: true, sample: chunkPayload({ kind: 'wake' }).chunks.length };
+  };
 
   // ------------------------------------------------------------------ v0.8 Home & Mates / Streamer Pro lanes
   function setLane(next, via = 'pick', { keepMode = false } = {}) {
@@ -494,6 +501,7 @@ export async function createApp(opts = {}) {
     if (changed || via === 'pick') emit('lane', { msg: LANES[next].emoji + ' ' + LANES[next].name + (next === 'home' ? ': streaming bits tucked away. Safety stays on.' : ': stream tools unlocked. Safety stays on.'), lane: next });
     return { ...laneView(lane), uiMode: settings.data.uiMode, persistent: configFile.persistent };
   }
+  calmApi.link.setLane = (next) => setLane(next, 'calm');
 
   // ------------------------------------------------------------------ v0.8 Free Add-On Packs
   const ai3 = s23.ai;

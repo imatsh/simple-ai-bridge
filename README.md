@@ -107,7 +107,7 @@ One local dashboard (works on a second monitor, or your phone over Wi-Fi) that h
 
 1. **Family & Mates (free forever):** kid-safe PG toggle, one-click Undo, a daily credit cap, and the zero-setup **Collab Guest Pass** (friends hop on your server and are detected automatically).
 2. **Budget / $0 Setup (free forever):** built around free Gemini keys, **13 Zero-Credit Instant Triggers** and **Two-Brain Routing** (cheap/free model for chatter, smart model only for big builds).
-3. **Streamer Live (Streamer Pro, 30-day free trial):** second-screen control deck with Panic Pause/Cancel, a transparent OBS Hype-Train overlay, stream hooks (Twitch chat, Streamlabs, StreamElements, YouTube, TikTok), talking AI personas, OBS highlight markers, Cross-Stream Sabotage, the AI Cameraman, the Vision Build-Battle Judge, the **Mega Collab SMP** (up to 20 streamers, free Guest Passes) and **Discord Auto-Whitelist**.
+3. **Streamer Live (Streamer Pro, free):** second-screen control deck with Panic Pause/Cancel, a transparent OBS Hype-Train overlay, stream hooks (Twitch chat, Streamlabs, StreamElements, YouTube, TikTok), talking AI personas, OBS highlight markers, Cross-Stream Sabotage, the AI Cameraman, the Vision Build-Battle Judge, the **Mega Collab SMP** (up to 20 streamers, free Guest Passes) and **Discord Auto-Whitelist**.
 
 ## Hard credit and budget controls
 
@@ -118,7 +118,7 @@ Nobody should get a surprise AI bill mid-stream:
 - **Local spend cap (estimate) + 80% Eco-Mode:** at 80% of your daily cap replies get shorter and polling slows instead of cutting out; at 100% paid AI stops and **Safe $0 Mode** takes over while triggers keep firing.
 - **Live Spend Meter + Panic Pause:** estimated session usage on the control screen, plus a one-click pause/cancel if chat gets wild.
 
-> **Billing & Liability Notice:** Simple AI Bridge starts in **Safe $0 Mode** with no AI keys and runs on your own computer. Its spend meter and daily cap are local estimates based on token prices, not a limit set by your AI provider. If you add your own paid AI key, you're responsible for that provider account and its charges, so please also set a hard spending limit in your provider's dashboard. This software comes "as is" under the [MIT License](LICENSE), but nothing here limits any rights you have under the Australian Consumer Law.
+> **Billing & Liability Notice:** Simple AI Bridge starts in **Safe $0 Mode** with no AI keys and runs on your own computer. Its spend meter and daily cap are local estimates based on token prices, not a limit set by your AI provider. If you add your own paid AI key, you're responsible for that provider account and its charges, so please also set a hard spending limit in your provider's dashboard. This software comes "as is" under the [PolyForm Small Business License 1.0.0](LICENSE), but nothing here limits any rights you have under the Australian Consumer Law.
 
 ## Never start on a blank map: 4 one-click starter worlds
 Every pack is built with chunked `/fill` commands (split under Minecraft's 32,768-block limit) and saves an **undo snapshot** first.
@@ -327,10 +327,10 @@ More in **SETUP.md** (real server, AI keys, OBS, relay), **FAQ.md** and **HELP.m
 
 | Edition | Price | What's included |
 | :--- | :--- | :--- |
-| **Free (Home & Mates)** | **$0 forever** | Bring your own key (or none), Java + Bedrock via Geyser, 12 Free Add-On Packs (7 co-op mini-games + 5 AI buddy personalities), Phone / Tablet Remote, every safety feature, Family Flat + Fort Battle starter worlds, 13 Zero-Credit triggers, Family & Budget modes, spend cap + Eco-Mode, kid-safe PG toggle, Collab Guest Pass, up to 2 bots |
-| **Streamer Pro** *(planned future tier — nothing is for sale yet)* | **Free during open-source preview** *(planned later: 30-day free trial, then optional A$5/month manual top-up or A$80 lifetime — never auto-charges)* | Everything in Free + Streamer Live deck, stream hooks and donations, OBS overlay and highlight markers, Chat-Builds-It, Dungeon Master, personas, challenge packs, Cross-Stream Sabotage, Cameraman, Build-Battle Judge, Mega Collab SMP with Lag Shield, Discord bot + Auto-Whitelist. **A$80 lifetime** also includes **permanent private Discord room access** and **early access to new worlds/creations before other players** |
+| **Free (Home & Mates)** | **$0 forever** | Bring your own key (or none), Java + Bedrock via Geyser, 12 Free Add-On Packs (7 co-op mini-games + 5 AI buddy personalities), Phone / Tablet Remote, every safety feature, Family Flat + Fort Battle starter worlds, 13 Zero-Credit triggers, Family & Budget modes, spend cap + Eco-Mode, kid-safe PG toggle, Collab Guest Pass, and bots with no paid cap |
+| **Streamer Pro** | **Free for homes and small businesses** | Everything in Free + Streamer Live deck, stream hooks and donations, OBS overlay and highlight markers, Chat-Builds-It, Dungeon Master, personas, challenge packs, Cross-Stream Sabotage, Cameraman, Build-Battle Judge, Mega Collab SMP with Lag Shield, Discord bot + Auto-Whitelist. |
 
-**Nothing is for sale right now** — this is a 100% free open-source preview while we gather player feedback. Planned future Streamer Pro supporter tier (later): 30-day free trial, then optional A$5/month manual top-up (never auto-charges) or A$80 lifetime (with private Discord room + early access to new worlds). Keys are checked locally and never phone home.
+**Nothing is for sale.** Homes and small businesses can use every feature. There is no trial timer, no price, and no licence check.
 
 ## What's Live vs Coming Soon
 
@@ -410,5 +410,5 @@ Private stuff stays on your PC: `config.json` (your keys, RCON password, Discord
 
 ## License & Security
 
-- **License:** [MIT License](LICENSE) — free and open source (`Copyright (c) 2026 imatsh`).
+- **License:** [PolyForm Small Business License 1.0.0](LICENSE) — free for homes and small businesses (`Copyright (c) 2026 imatsh`).
 - **Security:** See [SECURITY.md](SECURITY.md) for private vulnerability reporting and how to self-audit the code with your own AI.

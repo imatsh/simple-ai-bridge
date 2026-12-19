@@ -60,6 +60,13 @@ local function sayAsNpc(npc, player, text)
     return false
   end
   rememberLine(player.UserId, filtered)
+  if TextChatService then
+    local channels = TextChatService:FindFirstChild("TextChannels")
+    local channel = channels and channels:FindFirstChild("RBXGeneral")
+    if channel then
+      channel:DisplaySystemMessage(tostring(filtered))
+    end
+  end
   return true
 end
 

@@ -120,7 +120,25 @@ function scrub(text) {
  * family mode always scrubs personal details and keeps the play-buddy rules, even if a toggle asks to turn them off.
  * Adult mode still blocks the global illegal and harmful cases.
  */
-export function filterText(text, { safety = 'family', blocklist = [], direction = 'in' } = {}) {
+const TOPICS = {
+  scary: ['scary', 'horror', 'nightmare', 'monster'],
+  gore: ['gore', 'guts', 'dismember', 'blood'],
+  violence: ['kill', 'murder', 'stab', 'shoot'],
+  language: ['damn', 'hell', 'shit', 'fuck', 'bitch'],
+};
+
+function topicHit(text, topics) {
+  const t = text.toLowerCase();
+  for (const [name, words] of Object.entries(TOPICS)) {
+    const level = topics && Number.isFinite(Number(topics[name])) ? Number(topics[name]) : 80;
+    if (level < 40) continue; // a parent turned this topic down; global harm limits still apply above
+    const word = words.find((w) => new RegExp('\\b' + w + '\\b', 'i').test(t));
+    if (word) return name;
+  }
+  return null;
+}
+
+export function filterText(text, { safety = 'family', blocklist = [], direction = 'in', topics = null } = {}) {
   const raw = String(text ?? '').replace(ZW, '').normalize('NFKC');
   const flags = [];
   if (hasGlobalHarm(raw)) return { ok: false, text: BLOCKED, flags: ['global'] };
@@ -138,6 +156,8 @@ export function filterText(text, { safety = 'family', blocklist = [], direction 
   const list = (blocklist || []).map((s) => String(s).trim().toLowerCase()).filter((s) => s.length >= 2);
   const word = list.find((p) => next.toLowerCase().includes(p));
   if (word) return { ok: false, text: 'A family filter tried to block that.', flags: [...flags, 'blocklist'] };
+  const topic = topicHit(next, topics || (safety === 'adult' ? { scary: 0, gore: 0, violence: 0, language: 0 } : { scary: 80, gore: 90, violence: 80, language: 90 }));
+  if (topic) return { ok: false, text: 'A family filter tried to block that.', flags: [...flags, topic] };
   return { ok: true, text: next, flags };
 }
 

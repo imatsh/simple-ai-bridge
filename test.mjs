@@ -274,15 +274,16 @@ describe('Two-Brain routing, 80% Eco-Mode, 100% hard cap', () => {
 // ------------------------------------------------------------------------------------------ Licence
 describe('WinRAR-style soft reminders', () => {
   let t; before(async () => { t = await boot(); });
-  test('30-day Pro trial starts automatically with Free edition limits shown', async () => {
+  test('every feature is free, with no trial timer, price, or bot cap', async () => {
     const l = (await t.get('/api/license')).body;
-    assert.equal(l.edition, 'pro-trial'); assert.equal(l.trialDaysLeft, 30); assert.equal(l.freeEdition.maxBots, 2);
-    assert.equal(l.streamerPro.priceMonthlyAud, 5); assert.equal(l.streamerPro.priceLifetimeAud, 80); assert.equal(l.banner, null);
+    assert.equal(l.edition, 'free'); assert.equal(l.trialDaysLeft, 0); assert.equal(l.freeEdition.maxBots, null);
+    assert.equal(l.streamerPro.priceMonthlyAud, 0); assert.equal(l.streamerPro.priceLifetimeAud, 0); assert.equal(l.banner, null);
+    assert.equal(l.botLimit, null); assert.equal(l.freeForEveryone, true);
   });
-  test('after the trial expires: a short reminder, and every feature keeps working', async () => {
+  test('after a long time, every feature still keeps working and no price reminder appears', async () => {
     t.ctx.license._setTrialStart(45);
     const l = (await t.get('/api/license')).body;
-    assert.equal(l.edition, 'pro-trial-ended'); assert.equal(l.trialActive, false); assert.equal(l.softReminder, true); assert.match(l.banner, /Streamer Pro is A\$5\/month or A\$80 lifetime/); assert.ok(!/still works|locked|honour|never[ ]lock/i.test(l.banner), 'reminder stays polite and quiet'); assert.equal(l.locked, undefined);
+    assert.equal(l.edition, 'free'); assert.equal(l.trialActive, false); assert.equal(l.softReminder, false); assert.equal(l.banner, null); assert.equal(l.locked, undefined);
     assert.equal(t.ctx.license.canUse('anything'), true);
     assert.equal((await t.post('/api/trigger', { trigger: 'fireworks' })).body.ok, true);
     assert.equal((await t.tool('hype_train_update', { action: 'add', amount: 1 })).isError, false);
@@ -291,12 +292,12 @@ describe('WinRAR-style soft reminders', () => {
   test('one click generates a free STARTING-OUT key and the banner disappears', async () => {
     const r = (await t.post('/api/license/starting-out')).body;
     assert.match(r.key, /^STARTING-OUT-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
-    assert.equal(r.status.edition, 'pro-starting-out'); assert.equal(r.status.banner, null); assert.equal(r.status.locked, undefined);
+    assert.equal(r.status.edition, 'free'); assert.equal(r.status.banner, null); assert.equal(r.status.locked, undefined);
     assert.equal(JSON.parse(fs.readFileSync(path.join(t.ctx.settings.file, '..', 'license.json'), 'utf8')).key, r.key);
   });
   test('paid keys are honour-checked by shape only; junk is rejected politely', async () => {
     assert.equal((await t.post('/api/license/activate', { key: 'hello' })).status, 400);
-    const ok = await t.post('/api/license/activate', { key: 'pro-abcd-efgh-jklm' }); assert.equal(ok.status, 200); assert.equal(ok.body.status.edition, 'pro');
+    const ok = await t.post('/api/license/activate', { key: 'pro-abcd-efgh-jklm' }); assert.equal(ok.status, 200); assert.equal(ok.body.status.edition, 'free');
   });
 });
 
@@ -430,7 +431,7 @@ describe('HTTP server, SSE, UI and overlay', () => {
   test('GET / and GET /overlay.html return 200 HTML', async () => {
     const a = await fetch(t.base + '/index.html'); assert.equal(a.status, 200); assert.match(a.headers.get('content-type'), /text\/html/);
     const ia = await a.text();
-    for (const s of ['Family / Mates', 'Budget / Everyday', 'Streamer Live', 'Try It', 'Live Spend Meter', 'Undo last build', 'Guest Pass', 'Streamer Pro', 'Starting Out', 'PG / Sponsor-Safe', 'EventSource']) assert.ok(ia.includes(s), 'index.html missing: ' + s);
+    for (const s of ['Family / Mates', 'Budget / Everyday', 'Streamer Live', 'Try It', 'Live Spend Meter', 'Undo last build', 'Guest Pass', 'Streamer Pro', 'PG / Sponsor-Safe', 'EventSource']) assert.ok(ia.includes(s), 'index.html missing: ' + s);
     const b = await fetch(t.base + '/overlay.html'); assert.equal(b.status, 200);
     const ib = await b.text();
     for (const s of ['transparent', 'EventSource', '/api/events', 'hype', 'toast', 'agenda']) assert.ok(ib.includes(s), 'overlay.html missing: ' + s);
@@ -717,7 +718,7 @@ describe('Stage 2: Chat-Builds-It, Dungeon Master, Mystery, Squads', () => {
     await t.tool('squads', { action: 'score', team: 'blue', points: 5 });
     assert.equal((await t.tool('squads', { action: 'end' })).data.winner, 'blue');
     t.ctx.license._setTrialStart(40);
-    const free = (await t.tool('squads', { action: 'create', mode: '1v5_hunters', bots })).data; assert.match(free.softNotice, /2 bots/); assert.ok(!free.locked);
+    const free = (await t.tool('squads', { action: 'create', mode: '1v5_hunters', bots })).data; assert.ok(!free.softNotice); assert.ok(!free.locked);
     assert.ok(!(await t.tool('squads', { action: 'create', mode: '2v2_build_race', bots: ['BuddyBot', 'HelperBot'] })).data.softNotice);
   });
 });
@@ -1276,7 +1277,7 @@ describe('v0.5: zero personal info in the app and docs', () => {
   test('public copy follows the trial playbook: no trust-system / lockout talk in README, FAQ or the UI', () => {
     for (const f of ['README.md', 'FAQ.md', 'public/index.html']) assert.ok(!/honou?r system|no hard[ ]lock|never[ ]locks? you out|nothing is (ever )?locked|lockouts?, ever/i.test(fs.readFileSync(path.join(ROOT, f), 'utf8')), f);
     const ui = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
-    for (const s of ["Streamer Pro: 30-day free trial, then A$' + l.streamerPro.priceMonthlyAud + '/month or A$' + l.streamerPro.priceLifetimeAud + ' lifetime.", 'id="licChip">Chip In', 'Continue / All good for now']) assert.ok(ui.includes(s), s);
+    for (const s of ['Free for homes and small businesses. Every feature is included. No trial timer and no licence check.', 'id="licChip">Chip In', 'Continue / All good for now']) assert.ok(ui.includes(s), s);
   });
 });
 
@@ -1459,7 +1460,8 @@ describe('v0.5: End-of-Session summary', () => {
     await t.post('/api/trigger', { trigger: 'fireworks' });
     const e = (await t.post('/api/session/end', {})).body;
     assert.equal(e.showNudge, true); assert.equal(e.moments, 1); assert.equal(e.spendUsd, 0);
-    assert.equal(e.message, 'Cracking session! 1 viewer moment fired and your AI spend stayed at $0.00. Simple AI Bridge is built by a dad for his kids and stays free for families — if it\'s helping your stream, you can back it for A$5/mo or A$80 once. Zero pressure.');
+    assert.match(e.message, /stays free for homes and small businesses/);
+    assert.doesNotMatch(e.message, /A\$5|A\$80|trial/);
     assert.deepEqual(e.buttons, ['Chip In', 'All good for now']); assert.equal(e.chipInUrl, null);
     await t.post('/api/trigger', { trigger: 'fireworks' }); await t.post('/api/trigger', { trigger: 'rain' });
     const two = (await t.tool('end_session')).data; assert.match(two.message, /^Cracking session! 2 viewer moments fired and your AI spend stayed at \$0\.00\./);
@@ -2779,8 +2781,10 @@ describe('v0.8.1 polish pass', () => {
     const ui = rd('public/index.html');
     assert.match(ui, /secHome \? 'Secrets Hidden' : 'Secrets Hidden \(Safe for OBS\)'/);
     for (const f of ['README.md', 'FAQ.md']) { assert.doesNotMatch(rd(f), /Starting Out|All good for now/, f); }
-    assert.match(rd('README.md'), /Nothing is for sale right now[\s\S]*Keys are checked locally and never phone home/);
-    assert.match(rd('FAQ.md'), /30-day free trial, then A\$5\/month or A\$80 lifetime; keys checked locally, never phones home/);
+    assert.match(rd('README.md'), /Nothing is for sale/);
+    assert.match(rd('FAQ.md'), /no trial timer, no price, and no licence check/);
+    assert.match(rd('README.md'), /PolyForm Small Business License 1\.0\.0/);
+    assert.doesNotMatch(rd('README.md'), /MIT License/);
     assert.doesNotMatch(rd('FAQ.md'), /\| 30-day trial \|/);
     assert.doesNotMatch(rd('HELP.md'), /Demo \(RCON unreachable\)|every 30 seconds/);
     assert.doesNotMatch(rd('SETUP.md'), /If OBS runs on another PC/);
@@ -4556,14 +4560,16 @@ describe('Phase 1: calm safety, games, and local AI', () => {
     const started = await t.post('/api/calm/bridge', { action: 'start' });
     assert.equal(started.status, 200);
     assert.equal(started.body.running, true);
-    assert.equal((await t.post('/api/calm/live', {})).status, 200);
+    const practice = await t.post('/api/calm/live', {});
+    assert.equal(practice.status, 409);
+    assert.match(practice.body.error, /practice world|No game is connected/);
     now = at(12, 0) + 50 * 60000;
     const late = await t.post('/api/calm/live', {});
     assert.equal(late.status, 409);
     const bonus = await t.post('/api/calm/bonus', { minutes: 15 }, { 'x-parent-token': token });
     assert.equal(bonus.status, 200);
     assert.ok(bonus.body.minutesLeft > 0);
-    assert.equal((await t.post('/api/calm/live', {})).status, 200);
+    assert.equal((await t.post('/api/calm/live', {})).status, 409);
     const noBonus = await t.post('/api/calm/bonus', {});
     assert.equal(noBonus.status, 401);
     await t.post('/api/calm/filter', { text: 'call ' + phone() });
@@ -4641,7 +4647,9 @@ describe('Phase 1: calm safety, games, and local AI', () => {
     assert.ok(!/proMode\s*=/.test(open), 'opening one setting does not change Simple or Pro');
     assert.match(js, /state\.parentUnlocked \? renderParent\(\)/);
     for (const id of ['young', 'older', 'guest']) assert.match(js, new RegExp("'" + id + "'"));
-    for (const key of ['filter', 'quietOn', 'start', 'end']) assert.match(js, new RegExp("'" + key + "',"));
+    for (const key of ['filter', 'quietOn', 'start', 'end', 'scary', 'gore', 'violence', 'language']) assert.match(js, new RegExp("'" + key + "'"));
+    assert.match(js, /logEmpty/);
+    assert.doesNotMatch(js, /L\.parent\.log1/);
     for (const code of ['en', 'es', 'pt-BR']) {
       const parent = JSON.parse(fs.readFileSync(path.join(ROOT, 'locales', code + '.json'), 'utf8')).parent;
       assert.match(parent.clickHere, /\S/);
@@ -4660,6 +4668,12 @@ describe('Phase 1: calm safety, games, and local AI', () => {
     assert.equal(saved.body.profiles.young.start, '20:00');
     assert.equal(saved.body.profiles.older.quietOn, false);
     assert.equal(saved.body.profiles.guest.quietOn, false);
+    const chat = await t.post('/api/calm/game-chat', { text: 'please draw a scary gore kill', game: 'minecraft' });
+    assert.equal(chat.status, 200);
+    assert.equal(chat.body.allowed, false);
+    const roblox = await t.post('/api/calm/game-chat', { text: 'let us build a small oak house', game: 'roblox' });
+    assert.equal(roblox.body.allowed, true);
+    assert.equal(roblox.body.game, 'roblox');
   });
 
   test('quiet hours show the saved time, and Add 15 Minutes asks for the parent PIN', () => {
@@ -4749,8 +4763,9 @@ describe('Phase 1: calm safety, games, and local AI', () => {
     await t.post('/api/calm/setup', { lang: 'en', game: 'roblox', ai: 'none', safety: 'family' });
     await t.post('/api/calm/bridge', { action: 'start' });
     const ok = await t.post('/api/calm/live', {});
-    assert.equal(ok.status, 200);
-    assert.match(ok.body.summary, /\$0|pretend player/i);
+    assert.equal(ok.status, 409);
+    assert.match(ok.body.error, /practice world|No game is connected/);
+    assert.doesNotMatch(ok.body.error, /pretend player/);
   });
 
   test('Roblox messages stay within 1 KiB, back off after 429, and the starter script fails closed', async () => {

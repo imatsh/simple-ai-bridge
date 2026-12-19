@@ -215,7 +215,7 @@ The test suite replaces network access with mocks. A guard fails the run if any 
 - Add-On Packs are data, never code: unknown fields are rejected and every command is built from allowlists (src/addon-packs.mjs, validateAddonPack, checkRawCommand).
 - Requests from any address other than this computer are refused before routing, whatever host or HOST the server binds to. The only exceptions are RFC 1918 private addresses reaching /remote and /api/remote/* when the remote is on, and /relay when sabotage.allowLocalRelay is true; the Host header must then be a plain IP (server.mjs, the guard at the top of the request handler).
 - Remote phones never see or fire the skin_reset trigger; trigger names and viewer names go through the PG text filter.
-- Licence: Simple AI Bridge is free in the Home lane; Streamer Pro is a 30-day free trial, then A$5/month or A$80 lifetime, with a licence key entered in the dashboard (POST /api/license/activate). No licence server is contacted.
+- Licence: Simple AI Bridge is free for homes and small businesses under the PolyForm Small Business License 1.0.0. There is no trial timer, no price, and no licence check. No licence server is contacted.
 - The Safe Debug Report removes keys, tokens, passwords, IP addresses and home-folder user names (src/peace-of-mind.mjs, redact).
 
 ## Run the tests
