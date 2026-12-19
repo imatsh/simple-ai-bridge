@@ -86,7 +86,7 @@ export async function createApp(opts = {}) {
   wipeSavedAppData(dataDir, appRoot);
   fs.mkdirSync(dataDir, { recursive: true });
   const publicDir = path.join(ROOT, 'public');
-  const calmApi = createCalmApi({ dataDir, now, fetchImpl: appFetch, updateFetch: opts.updateFetch || globalThis.fetch, conn: null });
+  const calmApi = createCalmApi({ dataDir, now, fetchImpl: appFetch, updateFetch: opts.updateFetch || globalThis.fetch, conn: null, appRoot, config, saveConfig: (patch) => configFile.update(patch), launchDeps: opts.launchDeps || null });
 
   const settings = new JsonStore(path.join(dataDir, 'settings.json'), { uiMode: config.uiMode, pgSafe: config.pgSafe, secretsHidden: true, safeZero: false, dryRun: false, vibe: null });
   // v0.8 lanes: "home" (Home & Mates, free) or "streamer" (Streamer Pro), saved as "lane" in config.json.
@@ -923,6 +923,7 @@ export async function createApp(opts = {}) {
       }
       // Calm shell is the front door. The older dashboard stays at /index.html for a parent who asks for it.
       if ((pathname === '/' || pathname === '/calm' || pathname === '/calm/') && (req.method === 'GET' || req.method === 'HEAD')) return serveStatic(req, res, '/calm.html');
+      if ((pathname === '/advanced' || pathname === '/advanced/') && (req.method === 'GET' || req.method === 'HEAD')) return serveStatic(req, res, '/index.html');
       const localeFile = /^\/locales\/([A-Za-z0-9_-]{1,40})\.json$/.exec(pathname);
       if (localeFile && (req.method === 'GET' || req.method === 'HEAD')) {
         const fp = safeLocalePath(path.join(ROOT, 'locales'), localeFile[1]);

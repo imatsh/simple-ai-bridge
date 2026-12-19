@@ -23,6 +23,7 @@ import { RIDDLES } from './pro-modes.mjs';
 import { robloxPartOk } from './roblox-blocks.mjs';
 import { blockAllowed } from './features.mjs';
 import { ROOT } from './config.mjs';
+import { launchTarget, maskSecret, readLocalModels, pickModel, STARTER_MODELS } from './launch.mjs';
 
 const LANG = /^[A-Za-z0-9_-]{1,40}$/;
 const GAMES = new Set(['', 'minecraft', 'roblox', 'both']);
@@ -30,7 +31,7 @@ const AIS = new Set(['', 'local', 'cloud', 'none']);
 
 function tokenHash(token) { return createHash('sha256').update(token).digest('hex'); }
 
-export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = globalThis.fetch, updateFetch = null, discover = discoverLan, localesDir = path.join(ROOT, 'locales'), conn = null, setLane = null } = {}) {
+export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = globalThis.fetch, updateFetch = null, discover = discoverLan, localesDir = path.join(ROOT, 'locales'), conn = null, setLane = null, appRoot = ROOT, config = null, saveConfig = null, launchDeps = null } = {}) {
   const link = { conn, setLane };
   const store = new CalmStore(path.join(dataDir, 'calm.json'), now);
   const tokens = new Map();
@@ -38,6 +39,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   const skills = createSkillGate();
   const starters = loadStarterSkills(path.join(ROOT, 'skills'));
   const micGate = createMicGate();
+  const pull = { running: false, percent: 0, model: '', done: false, error: '' };
   const builds = createBuildLog();
   const calls = { updates: 0 };
   const pinTries = { n: 0, until: 0 };
@@ -99,6 +101,13 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'GET' && sub === 'huge-flat') return { status: 200, body: { ok: true, plan: hugeFlatPlan() } };
     if (method === 'POST' && sub === 'part-check') return partCheck(body);
     if (method === 'POST' && sub === 'connect') return connect(body);
+    if (method === 'GET' && sub === 'ai-status') return aiStatus();
+    if (method === 'POST' && sub === 'ai-model') return saveModel(body);
+    if (method === 'POST' && sub === 'ai-key') return saveKey(body);
+    if (method === 'GET' && sub === 'connect-status') return connectStatus();
+    if (method === 'POST' && sub === 'launch') return launch(body);
+    if (method === 'POST' && sub === 'pull-model') return pullModel(body);
+    if (method === 'GET' && sub === 'pull-status') return { status: 200, body: { ok: true, ...pull } };
     if (method === 'POST' && sub === 'chat') return remember(body);
     return { status: 404, body: { ok: false, error: 'No such calm action.' } };
   }
@@ -342,6 +351,69 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
     const shortcutHit = parseShortcut(incoming.text);
     return { status: 200, body: { ok: true, allowed: true, text: incoming.text, shortcut: shortcutHit ? shortcutHit.cmd : null, game: body.game === 'roblox' ? 'roblox' : 'minecraft' } };
+  }
+  async function aiStatus() {
+    const local = await readLocalModels({ fetchImpl });
+    let model = config?.ai?.ollama?.model || '';
+    if (!model && local.models.length) {
+      model = pickModel(local.models);
+      if (model && typeof saveConfig === 'function') saveConfig({ ai: { ollama: { enabled: true, model }, provider: 'auto' } });
+    }
+    const gemini = maskSecret(config?.ai?.gemini?.apiKey);
+    const openai = maskSecret(config?.ai?.openai?.apiKey);
+    return { status: 200, body: { ok: true, ...local, model, picked: model, gemini, openai, provider: config?.ai?.provider || 'auto', pull: { ...pull } } };
+  }
+  function saveModel(body) {
+    const model = String(body.model || '').trim();
+    if (!/^[A-Za-z0-9._:/-]{1,80}$/.test(model)) return { status: 400, body: { ok: false, error: 'Choose a model from the list.' } };
+    if (typeof saveConfig === 'function') saveConfig({ ai: { ollama: { enabled: true, model }, provider: 'auto' } });
+    return { status: 200, body: { ok: true, model } };
+  }
+  function saveKey(body) {
+    const provider = body.provider === 'openai' ? 'openai' : body.provider === 'gemini' ? 'gemini' : '';
+    const key = String(body.key || '').trim();
+    if (!provider) return { status: 400, body: { ok: false, error: 'Choose Gemini or OpenAI.' } };
+    if (key.length < 8 || key.length > 200) return { status: 400, body: { ok: false, error: 'Paste the key, then press Save Key.' } };
+    if (typeof saveConfig === 'function') {
+      if (provider === 'gemini') saveConfig({ ai: { provider: 'gemini', gemini: { apiKey: key } } });
+      else saveConfig({ ai: { provider: 'openai', openai: { apiKey: key, baseUrl: config?.ai?.openai?.baseUrl || 'https://api.openai.com/v1' } } });
+    }
+    return { status: 200, body: { ok: true, provider, ...maskSecret(key) } };
+  }
+  async function connectStatus() {
+    const local = await readLocalModels({ fetchImpl });
+    const hasKey = !!(config?.ai?.gemini?.apiKey || config?.ai?.openai?.apiKey);
+    const aiReady = store.data.ai === 'none' || (store.data.ai === 'cloud' && hasKey) || (store.data.ai !== 'cloud' && local.models.length > 0);
+    const game = link.conn && typeof link.conn.status === 'function' ? link.conn.status() : null;
+    const gameReady = !!(game && game.mode === 'rcon' && !game.demo);
+    return { status: 200, body: { ok: true, aiReady, gameReady, badge: local.badge, game: store.data.game, practice: !!(game && game.demo) } };
+  }
+  async function launch(body) {
+    return launchTarget(body && body.target, { appRoot, ...(launchDeps || {}) });
+  }
+  async function pullModel(body) {
+    const model = STARTER_MODELS.has(body && body.model) ? body.model : 'llama3.2';
+    if (body && body.model && !STARTER_MODELS.has(body.model)) return { status: 400, body: { ok: false, error: 'That model is not on the starter list.' } };
+    if (pull.running) return { status: 200, body: { ok: true, ...pull } };
+    pull.running = true; pull.percent = 0; pull.model = model; pull.done = false; pull.error = '';
+    (async () => {
+      try {
+        const res = await fetchImpl('http://127.0.0.1:11434/api/pull', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: model, stream: true }) });
+        if (!res || !res.ok) throw new Error('Ollama did not start the download.');
+        const text = await res.text();
+        for (const line of text.split('\n')) {
+          if (!line.trim()) continue;
+          let row = null;
+          try { row = JSON.parse(line); } catch { row = null; }
+          if (row && row.total > 0) pull.percent = Math.max(0, Math.min(100, Math.round((Number(row.completed) || 0) * 100 / row.total)));
+        }
+        pull.percent = 100; pull.done = true; pull.running = false;
+        if (typeof saveConfig === 'function') saveConfig({ ai: { ollama: { enabled: true, model }, provider: 'auto' } });
+      } catch (e) {
+        pull.running = false; pull.error = 'The starter AI could not be downloaded. Check that Ollama is running, then try again.';
+      }
+    })();
+    return { status: 200, body: { ok: true, ...pull } };
   }
   function connect(body) {
     if (publicServerBlocked(body.host, store.data.publicGuard !== false)) return { status: 403, body: { ok: false, error: 'That server is on the public internet. The home guard is on.' } };

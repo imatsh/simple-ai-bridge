@@ -234,6 +234,7 @@ The suite covers Safe $0 Mode, budget caps, RCON chunking and undo, Discord (moc
 - [src/minecraft-lan.mjs](src/minecraft-lan.mjs): Open to LAN notes on UDP 224.0.2.60 port 4445, with a short timeout.
 - [src/roblox-cloud.mjs](src/roblox-cloud.mjs): Open Cloud messages capped at 1 KiB, MemoryStore TTL, backoff after HTTP 429. [roblox/SimpleAIBridge.luau](roblox/SimpleAIBridge.luau) and [roblox/starter.rbxlx](roblox/starter.rbxlx) filter AI lines and keep NPC chat in RAM for the visit.
 - [src/local-ai.mjs](src/local-ai.mjs): Ollama native /api/chat, Qwen3 think handling, and a local look for LM Studio and Jan.
+- [src/launch.mjs](src/launch.mjs): allowlisted launch of Ollama, Minecraft Launcher, and roblox/starter.rbxlx. Unknown targets are refused. A missing app does not stop the server. A saved OpenAI key uses api.openai.com only after the parent saves that key. If Ollama is missing, the page links to ollama.com/download.
 - [src/motion.mjs](src/motion.mjs), [src/skills.mjs](src/skills.mjs), [src/builds.mjs](src/builds.mjs), [src/catalog.mjs](src/catalog.mjs), [src/roblox-blocks.mjs](src/roblox-blocks.mjs), [src/arcade.mjs](src/arcade.mjs): movement, data-only skills, undo, the $0 menu, Roblox parts and materials, and mini-games. Starter skills live in skills/*.json.
 - [src/carnival.mjs](src/carnival.mjs): Ferris wheel and minecart loop. Minecraft stays on a square grid. Roblox uses a HingeConstraint.
 - [src/voice-offline.mjs](src/voice-offline.mjs): optional voice, off unless a parent turns it on. No voice files are required.

@@ -17,7 +17,7 @@ function defaults() {
       guest: { filter: 70, start: '20:00', end: '07:00', quietOn: false },
     },
     notice: '', checkNote: '', homeNotice: '', testResult: false, minutes: 45, setupDone: false,
-    askingParent: false, bonusPin: '',
+    askingParent: false, bonusPin: '', aiBadge: '', aiModels: [], aiModel: '', cloudProvider: 'gemini', keyDraft: '', keyNote: '', launchNote: '', aiReady: false, gameReady: false, pulling: false, pullPercent: 0,
   };
 }
 let state = defaults();
@@ -126,8 +126,22 @@ function renderStep2() {
     ['none', L.step2.noneTitle, L.step2.noneHint],
   ];
   const note = state.checkNote ? `<p class="note" role="status">${esc(state.checkNote)}</p>` : '';
+  const localBox = state.ai === 'local' ? `<section class="box"><p class="note" role="status">${esc(state.aiBadge || L.step2.ollamaOff)}</p>
+      <div class="pair">${btn('quiet', 'start-ollama', 'play', L.step2.startOllama)}${btn('quiet', 'recheck-ai', 'search', L.step2.recheck)}</div>
+      <p><a class="link" href="https://ollama.com/download">${esc(L.step2.ollamaDownload)}</a></p>
+      ${state.aiModels.length ? `<label class="field" for="ai-model"><span class="lbl">${esc(L.step2.modelLabel)}</span><select id="ai-model">${state.aiModels.map((m) => `<option value="${esc(m)}"${m === state.aiModel ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></label>` : ''}
+      ${state.aiBadge && /0 model/.test(state.aiBadge) ? btn('primary', 'pull-model', 'play', L.step2.downloadStarter) : ''}
+      ${state.pullPercent != null && state.pulling ? `<p class="note" role="status">${esc(L.step2.downloading.replace('{pct}', String(state.pullPercent)))}</p>` : ''}
+    </section>` : '';
+  const cloudBox = state.ai === 'cloud' ? `<section class="box">
+      <label class="field" for="cloud-provider"><span class="lbl">${esc(L.step2.providerLabel)}</span><select id="cloud-provider"><option value="gemini"${state.cloudProvider === 'gemini' ? ' selected' : ''}>Gemini</option><option value="openai"${state.cloudProvider === 'openai' ? ' selected' : ''}>OpenAI</option></select></label>
+      <label class="field" for="cloud-key"><span class="lbl">${esc(L.step2.keyLabel)}</span><input id="cloud-key" type="password" autocomplete="off" value="${esc(state.keyDraft)}"></label>
+      ${btn('quiet', 'save-key', 'check', L.step2.saveKey)}
+      ${state.keyNote ? `<p class="note" role="status">${esc(state.keyNote)}</p>` : ''}
+    </section>` : '';
   const body = `<h1 id="page-title">${esc(L.step2.title)}</h1><p class="lead">${esc(L.step2.lead)}</p>
     <div class="stack" role="group" aria-labelledby="page-title">${opts.map(([v, label, hint]) => choice('ai', v, label, hint, state.ai === v)).join('')}</div>
+    ${localBox}${cloudBox}
     ${btn('quiet', 'check', 'search', L.step2.check)}${note}`;
   return wizard(2, body, btn('primary', 'next', 'next', L.wizard.next));
 }
@@ -161,10 +175,29 @@ function renderHome() {
       <button type="button" class="btn quiet" data-action="live" ${disabled} aria-describedby="secondary-help">${icon('flask')}<span>${esc(L.home.live)}</span></button>
     </div>
     ${stop}
+    ${connectCard()}
     <section class="box"><h2>${esc(L.home.packsTitle)}</h2><p>${esc(L.home.packsLead)}</p><p class="packs">${esc(L.home.packs)}</p></section>
     <section class="box"><h2>${esc(L.home.timerTitle)}</h2><p>${esc(timerLine())}</p>${bonus}</section>
     ${notice()}
   </main>${footer(true)}`;
+}
+function connectCard() {
+  const game = state.game || 'minecraft';
+  const mc = game === 'minecraft' || game === 'both';
+  const rb = game === 'roblox' || game === 'both';
+  const light = (ok, ready, wait) => `<p class="note">${esc(ok ? ready : wait)}</p>`;
+  return `<section class="box"><h2>${esc(L.home.connectTitle)}</h2>
+    ${light(state.aiReady, L.home.aiReady, L.home.aiWait)}
+    ${state.aiReady ? '' : btn('quiet', 'start-ollama', 'play', L.step2.startOllama)}
+    ${state.ai === 'local' && !state.aiReady ? btn('primary', 'pull-model', 'play', L.step2.downloadStarter) : ''}
+    ${state.pulling ? `<p class="note" role="status">${esc(L.step2.downloading.replace('{pct}', String(state.pullPercent || 0)))}</p>` : ''}
+    ${light(state.gameReady, L.home.gameReady, L.home.gameWait)}
+    ${btn('quiet', 'recheck-connect', 'search', L.step2.recheck)}
+    ${state.launchNote ? `<p class="note" role="status">${esc(state.launchNote)}</p>` : ''}
+    ${mc ? `<h2>${esc(L.step1.gameMinecraft)}</h2>${btn('quiet', 'launch-minecraft', 'play', L.home.openMinecraft)}<p>${esc(L.home.mcStep1)}</p><p>${esc(L.home.mcStep2)}</p>` : ''}
+    ${rb ? `<h2>${esc(L.step1.gameRoblox)}</h2>${btn('quiet', 'launch-roblox', 'play', L.home.openRoblox)}<p>${esc(L.home.rbStep1)}</p><p>${esc(L.home.rbStep2)}</p>` : ''}
+    <p><a class="link" href="/advanced">${esc(L.home.openAdvanced)}</a></p>
+  </section>`;
 }
 function renderGate() {
   const hasPin = !!state.pinSet;
@@ -510,13 +543,20 @@ app.addEventListener('click', (e) => {
   const value = el.dataset.value || '';
   if (action === 'lang') return setLang(value);
   if (action === 'game') { state.game = value; state.notice = ''; return render(); }
-  if (action === 'ai') { state.ai = value; state.notice = ''; state.checkNote = ''; return render(); }
+  if (action === 'ai') { state.ai = value; state.notice = ''; state.checkNote = ''; render(); if (value === 'local') autoLocal(); return; }
+  if (action === 'pull-model') return startPull();
+  if (action === 'start-ollama') return launchNow('ollama');
+  if (action === 'recheck-ai') return refreshAi();
+  if (action === 'recheck-connect') return refreshConnect();
+  if (action === 'save-key') return saveCloudKey();
+  if (action === 'launch-minecraft') return launchNow('minecraft');
+  if (action === 'launch-roblox') return launchNow('roblox_starter');
   if (action === 'safety') return pickSafety(value);
   if (action === 'back') { state.notice = ''; state.step = state.step === 3 ? 2 : 1; return render(); }
   if (action === 'next') return goNext();
   if (action === 'check') return checkSetup();
   if (action === 'finish') return finish();
-  if (action === 'start') return (async () => { const res = await api('POST', '/api/calm/bridge', { action: 'start' }); if (!res.data || res.status >= 400) { state.running = false; state.homeNotice = (res.data && res.data.error) || L.common.saveFailed; return render(); } applyServer(res.data); state.homeNotice = ''; render(); })();
+  if (action === 'start') return (async () => { if (state.ai === 'local') await autoLocal(); const res = await api('POST', '/api/calm/bridge', { action: 'start' }); if (!res.data || res.status >= 400) { state.running = false; state.homeNotice = (res.data && res.data.error) || L.common.saveFailed; return render(); } applyServer(res.data); state.homeNotice = ''; render(); refreshConnect(); })();
   if (action === 'stop') return (async () => { const res = await api('POST', '/api/calm/bridge', { action: 'stop' }); if (res.data && res.data.ok !== false) applyServer(res.data); state.running = false; state.homeNotice = ''; render(); })();
   if (action === 'check-home') { if (!state.running) return; return checkSetup(); }
   if (action === 'live') return (async () => { if (!state.running) return; const res = await api('POST', '/api/calm/live', {}); state.homeNotice = (res.data && (res.data.summary || res.data.error)) || L.home.liveResult; render(); })();
@@ -614,6 +654,9 @@ app.addEventListener('input', (e) => {
   }
   if (t.id === 'blocklist') { state.blockText = t.value; return; }
   if (t.id === 'skill-paste') { state.skillDraft = t.value; return; }
+  if (t.id === 'cloud-key') { state.keyDraft = t.value; return; }
+  if (t.id === 'cloud-provider') { state.cloudProvider = t.value === 'openai' ? 'openai' : 'gemini'; return; }
+  if (t.id === 'ai-model') { state.aiModel = t.value; api('POST', '/api/calm/ai-model', { model: t.value }); return; }
   if (t.dataset.profile && state.profiles[t.dataset.profile]) {
     state.profiles[t.dataset.profile][t.dataset.key] = t.type === 'range' ? Number(t.value) : t.value;
   }
@@ -639,6 +682,56 @@ app.addEventListener('change', (e) => {
     reader.readAsText(t.files[0]);
   }
 });
+async function refreshAi() {
+  const res = await api('GET', '/api/calm/ai-status');
+  if (res.data && res.status < 400) {
+    state.aiBadge = res.data.badge || '';
+    state.aiModels = Array.isArray(res.data.models) ? res.data.models : [];
+    if (res.data.model) state.aiModel = res.data.model;
+    else if (!state.aiModel && state.aiModels[0]) state.aiModel = state.aiModels[0];
+  }
+  render();
+}
+async function autoLocal() {
+  await refreshAi();
+  if (!/running/i.test(state.aiBadge || '')) {
+    await api('POST', '/api/calm/launch', { target: 'ollama' });
+    await new Promise((r) => setTimeout(r, 800));
+    await refreshAi();
+  }
+}
+async function startPull() {
+  state.pulling = true; state.pullPercent = 0; render();
+  const res = await api('POST', '/api/calm/pull-model', { model: 'llama3.2' });
+  if (!res.data || res.status >= 400) { state.pulling = false; state.launchNote = (res.data && res.data.error) || L.common.saveFailed; return render(); }
+  const tick = async () => {
+    const st = await api('GET', '/api/calm/pull-status');
+    state.pullPercent = st.data && typeof st.data.percent === 'number' ? st.data.percent : state.pullPercent;
+    if (st.data && st.data.done) { state.pulling = false; await refreshAi(); await refreshConnect(); return; }
+    if (st.data && st.data.error) { state.pulling = false; state.launchNote = st.data.error; return render(); }
+    render();
+    setTimeout(tick, 700);
+  };
+  tick();
+}
+async function refreshConnect() {
+  const res = await api('GET', '/api/calm/connect-status');
+  if (res.data && res.status < 400) { state.aiReady = !!res.data.aiReady; state.gameReady = !!res.data.gameReady; }
+  render();
+}
+async function launchNow(target) {
+  const res = await api('POST', '/api/calm/launch', { target });
+  state.launchNote = (res.data && (res.data.message || res.data.error)) || L.common.saveFailed;
+  if (state.step === 2) state.checkNote = state.launchNote;
+  render();
+  if (target === 'ollama') setTimeout(refreshAi, 800);
+}
+async function saveCloudKey() {
+  const res = await api('POST', '/api/calm/ai-key', { provider: state.cloudProvider, key: state.keyDraft });
+  state.keyDraft = '';
+  state.keyNote = res.status < 400 ? L.step2.keySaved.replace('{suffix}', res.data.suffix || '') : ((res.data && res.data.error) || L.common.saveFailed);
+  render();
+}
 async function boot() {
   try {
     const res = await fetch('/api/calm/state');
@@ -657,7 +750,14 @@ async function boot() {
       }
     }
   } catch { /* a missing save still opens the wizard */ }
-  try { await loadLocale(state.lang); render(); }
+  try {
+    await loadLocale(state.lang); render();
+    if (state.step === 'home') {
+      refreshConnect();
+      if (state.ai === 'local') autoLocal();
+      setInterval(() => { if (state.step === 'home') refreshConnect(); }, 4000);
+    }
+  }
   catch {
     app.dataset.ready = '0';
     app.innerHTML = '<p class="notice">The language file could not be read. Refresh this page.</p>';
