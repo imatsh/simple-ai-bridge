@@ -12,7 +12,7 @@
 // What it never does: no network calls, no telemetry, no npm packages, no lava, fire, TNT or lit campfires.
 import { ToolError, clean, own } from './config.mjs';
 import { Builder, box } from './blocks.mjs';
-import { isKidsSafeBlock, PG_BLOCKED_BLOCKS, MIN_Y, MAX_Y } from './features.mjs';
+import { blockAllowed, MIN_Y, MAX_Y } from './features.mjs';
 import { originFor } from './pro-modes.mjs';
 const asciiJson = (o) => JSON.stringify(o).replace(/[^\x00-\x7F]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 
@@ -237,8 +237,9 @@ export function blueprintBlockOk(b, { pg = true } = {}) {
   const id = base(b);
   if (!/^[a-z0-9_]{1,48}$/.test(id)) return false;
   if (id === 'air') return true;
-  if (NEVER_IN_BLUEPRINTS.has(id) || /campfire/.test(id)) return false;
-  return pg ? isKidsSafeBlock(id) || isKidsSafeBlock(id.replace(/_wall_sign$/, '_sign')) : !PG_BLOCKED_BLOCKS.has(id);
+  if (pg && (NEVER_IN_BLUEPRINTS.has(id) || /campfire/.test(id))) return false;
+  if (!pg && ['command_block', 'repeating_command_block', 'chain_command_block', 'structure_block', 'structure_void', 'jigsaw', 'barrier', 'bedrock'].includes(id)) return false;
+  return blockAllowed(id, { pg }) || (pg && blockAllowed(id.replace(/_wall_sign$/, '_sign'), { pg }));
 }
 
 /**

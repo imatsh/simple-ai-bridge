@@ -191,6 +191,11 @@
     "skillFile": "Skill file",
     "skillPaste": "Or paste the skill text",
     "preview": "Preview Skill",
-    "approve": "Approve Skill"
+    "approve": "Approve Skill",
+    "voice": "Voice",
+    "voiceHint": "Off until a parent turns it on. The microphone stays off if voice files are missing.",
+    "patient": "Patient mode",
+    "patientHint": "Waits a little longer before listening, so the buddy does not hear itself.",
+    "gameMaster": "Game Master"
   }
 }

@@ -130,6 +130,7 @@ export async function createApp(opts = {}) {
   const budget = new Budget(config, { file: path.join(dataDir, 'budget.json'), now });
   const license = new License(config, { file: path.join(dataDir, 'license.json'), now });
   calmApi.link.conn = conn;
+  conn.lowSpec = !!calmApi.store.data.lowSpec;
   const features = new Features({ conn, config, settings, memoryFile: path.join(dataDir, 'world-memory.json'), emit, now, fetchImpl: appFetch });
   const triggers = new Triggers({
     conn, isPg: () => features.pg, filterText: (t) => features.filterText(t),

@@ -10,14 +10,18 @@ import { discoverLan, MINECRAFT_COMPAT } from './minecraft-lan.mjs';
 import { detectLocalEngines, ollamaChat } from './local-ai.mjs';
 import { listLocaleFiles, safeLocalePath } from './locales-pack.mjs';
 import { checkForUpdates } from './updates.mjs';
-import { createSkillGate } from './skills.mjs';
+import { createSkillGate, loadStarterSkills } from './skills.mjs';
 import { createBuildLog } from './builds.mjs';
 import { catalog, chatMenu, parseShortcut, robloxMenu } from './catalog.mjs';
 import { STARTER_GAMES, createMatch } from './arcade.mjs';
 import { flyTo } from './motion.mjs';
 import { minecraftCarnivalSkill } from './carnival.mjs';
-import { publicServerBlocked, contextLimit } from './home-guard.mjs';
-import { voiceStatus } from './voice-offline.mjs';
+import { publicServerBlocked, contextLimit, lowSpecLimits } from './home-guard.mjs';
+import { voiceStatus, voiceBinaryPresent, createMicGate, micAllows } from './voice-offline.mjs';
+import { hugeFlatPlan } from './world-packs.mjs';
+import { RIDDLES } from './pro-modes.mjs';
+import { robloxPartOk } from './roblox-blocks.mjs';
+import { blockAllowed } from './features.mjs';
 import { ROOT } from './config.mjs';
 
 const LANG = /^[A-Za-z0-9_-]{1,40}$/;
@@ -32,6 +36,8 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   const tokens = new Map();
   const chat = [];
   const skills = createSkillGate();
+  const starters = loadStarterSkills(path.join(ROOT, 'skills'));
+  const micGate = createMicGate();
   const builds = createBuildLog();
   const calls = { updates: 0 };
   const pinTries = { n: 0, until: 0 };
@@ -88,6 +94,10 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'POST' && sub === 'shortcut') return shortcut(body);
     if (method === 'POST' && sub === 'game-chat') return gameChat(body);
     if (method === 'GET' && sub === 'catalog') return { status: 200, body: { ok: true, ...menu() } };
+    if (method === 'GET' && sub === 'voice') return { status: 200, body: { ok: true, voice: voiceStatus({ enabled: !!store.data.voiceOn, binaryPresent: voiceBinaryPresent(), micPresent: false, patient: store.data.patient !== false }), micOpen: micAllows(micGate, now()) } };
+    if (method === 'POST' && sub === 'game-master') return gameMaster(token);
+    if (method === 'GET' && sub === 'huge-flat') return { status: 200, body: { ok: true, plan: hugeFlatPlan() } };
+    if (method === 'POST' && sub === 'part-check') return partCheck(body);
     if (method === 'POST' && sub === 'connect') return connect(body);
     if (method === 'POST' && sub === 'chat') return remember(body);
     return { status: 404, body: { ok: false, error: 'No such calm action.' } };
@@ -266,9 +276,13 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (typeof body.lowSpec === 'boolean') store.data.lowSpec = body.lowSpec;
     if (typeof body.publicGuard === 'boolean') store.data.publicGuard = body.publicGuard;
     if (typeof body.streamer === 'boolean') store.data.streamer = body.streamer;
+    if (typeof body.voiceOn === 'boolean') store.data.voiceOn = body.voiceOn;
+    if (typeof body.patient === 'boolean') store.data.patient = body.patient;
     store.save();
     if (typeof link.setLane === 'function' && typeof body.streamer === 'boolean') link.setLane(body.streamer ? 'streamer' : 'home');
-    return { status: 200, body: { ...store.view(), context: contextLimit(store.data.lowSpec), voice: voiceStatus({ enabled: false, binaryPresent: false }) } };
+    if (link.conn) link.conn.lowSpec = !!store.data.lowSpec;
+    const limits = lowSpecLimits(store.data.lowSpec);
+    return { status: 200, body: { ...store.view(), context: limits.context, limits, voice: voiceStatus({ enabled: !!store.data.voiceOn, binaryPresent: voiceBinaryPresent(), micPresent: false, patient: store.data.patient !== false }) } };
   }
   function skillPreview(body, token) {
     const denied = parent(token); if (denied) return denied;
@@ -294,7 +308,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     return { status: 200, body: { ok: true, skill: builds.save('Saved build') } };
   }
   function menu() {
-    const cat = catalog({ packs: skills.list(), builds: builds.size() ? [{ id: 'saved-build', title: 'Saved build' }] : [], games: STARTER_GAMES });
+    const cat = catalog({ packs: [...starters, ...skills.list()], builds: builds.size() ? [{ id: 'saved-build', title: 'Saved build' }] : [], games: STARTER_GAMES, kids: store.data.safety !== 'adult' });
     return { catalog: cat, chat: chatMenu(cat), roblox: robloxMenu(cat) };
   }
   function shortcut(body) {
@@ -332,6 +346,20 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   function connect(body) {
     if (publicServerBlocked(body.host, store.data.publicGuard !== false)) return { status: 403, body: { ok: false, error: 'That server is on the public internet. The home guard is on.' } };
     return { status: 200, body: { ok: true, host: body.host || 'localhost' } };
+  }
+  function gameMaster(token) {
+    const denied = parent(token); if (denied) return denied;
+    const riddle = RIDDLES[0];
+    return { status: 200, body: { ok: true, mode: 'game-master', riddle: riddle.q, note: 'Game Master is ready. It stays off the Simple home screen.' } };
+  }
+  function partCheck(body) {
+    const kids = store.data.safety !== 'adult';
+    if (body.game === 'roblox') {
+      const ok = robloxPartOk({ shape: body.shape, material: body.material, script: body.script }, { kids });
+      return { status: 200, body: { ok, kids } };
+    }
+    const ok = blockAllowed(body.block, { pg: kids });
+    return { status: 200, body: { ok, kids } };
   }
   function remember(body) {
     chat.push(String(body.text || '').slice(0, 200));

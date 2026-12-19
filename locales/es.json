@@ -191,6 +191,11 @@
     "skillFile": "Archivo de habilidad",
     "skillPaste": "O pega el texto de la habilidad",
     "preview": "Revisar habilidad",
+    "voice": "Voz",
+    "voiceHint": "Apagada hasta que un padre la encienda. El micrófono se queda apagado si faltan los archivos de voz.",
+    "patient": "Modo paciente",
+    "patientHint": "Espera un poco más antes de escuchar, para que el amigo no se oiga a sí mismo.",
+    "gameMaster": "Maestro del juego",
     "approve": "Aprobar habilidad"
   }
 }

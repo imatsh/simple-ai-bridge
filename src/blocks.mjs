@@ -3,7 +3,7 @@
 // unchanged instead of being reported as an error (builds and world packs stay ok: true).
 import { clean } from './config.mjs';
 import { formatSignMessages } from './signs.mjs';
-import { isKidsSafeBlock } from './features.mjs';
+import { blockAllowed } from './features.mjs';
 
 export const FILL_LIMIT = 32768;
 export const box = (x1, y1, z1, x2, y2, z2) => ({ x1: Math.min(x1, x2), y1: Math.min(y1, y2), z1: Math.min(z1, z2), x2: Math.max(x1, x2), y2: Math.max(y1, y2), z2: Math.max(z1, z2) });
@@ -53,7 +53,7 @@ export class Builder {
   blockOk(block) {
     const id = blockId(block);
     if (!/^[a-z0-9_]{1,48}$/.test(id)) return false;
-    return id === 'air' || !this.pg || isKidsSafeBlock(id);
+    return blockAllowed(id, { pg: this.pg });
   }
   #refuse(block) { this.pgSkipped++; this.errors.push('PG-Safe skipped "' + blockId(block).slice(0, 48) + '" (not a Kids-Safe building block)'); }
   async cmd(c) {
@@ -65,7 +65,7 @@ export class Builder {
   async fill(r, block, mode = '', filter = '') {
     if (!this.blockOk(block) || (filter && !this.blockOk(filter))) { this.#refuse(block); return; }
     if (r.y1 < MIN_BUILD_Y || r.y2 > MAX_BUILD_Y) { this.errors.push('Skipped a fill outside the world height (y ' + r.y1 + '..' + r.y2 + ')'); return; }
-    for (const c of splitRegion(r)) {
+    for (const c of splitRegion(r, this.conn?.lowSpec ? 4096 : FILL_LIMIT)) {
       const v = volume(c); this.maxVolume = Math.max(this.maxVolume, v); this.blocks += v;
       await this.cmd('fill ' + [c.x1, c.y1, c.z1, c.x2, c.y2, c.z2].join(' ') + ' minecraft:' + block + (mode ? ' ' + mode : '') + (filter ? ' ' + filter : ''));
     }

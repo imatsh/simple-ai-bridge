@@ -170,10 +170,51 @@ end
 
 local chatReady = TextChatService ~= nil
 
+local SHAPES = { Block = true, Ball = true, Cylinder = true, Wedge = true, CornerWedge = true }
+local MATERIALS = {
+  Plastic = true, SmoothPlastic = true, Wood = true, WoodPlanks = true, Slate = true, Concrete = true, Metal = true,
+  CorrodedMetal = true, DiamondPlate = true, Foil = true, Grass = true, Ice = true, Brick = true, Sand = true, Fabric = true,
+  Granite = true, Marble = true, Pebble = true, Cobblestone = true, Neon = true, Glass = true, ForceField = true,
+  Asphalt = true, Basalt = true, CrackedLava = true, Glacier = true, Ground = true, LeafyGrass = true, Limestone = true,
+  Mud = true, Pavement = true, Rock = true, Salt = true, Sandstone = true, Snow = true,
+}
+local KIDS_MATERIALS = {
+  Plastic = true, SmoothPlastic = true, Wood = true, WoodPlanks = true, Slate = true, Concrete = true, Grass = true,
+  Ice = true, Brick = true, Sand = true, Fabric = true, Granite = true, Marble = true, Pebble = true, Cobblestone = true,
+  Glass = true, Ground = true, LeafyGrass = true, Limestone = true, Mud = true, Pavement = true, Rock = true, Salt = true,
+  Sandstone = true, Snow = true, Glacier = true,
+}
+
+local function unsafeScript(text)
+  local s = string.lower(tostring(text or ""))
+  return string.find(s, "loadstring", 1, true) or string.find(s, "getfenv", 1, true) or string.find(s, "setfenv", 1, true)
+end
+
+local function partAllowed(shape, material, kids)
+  if unsafeScript(shape) or unsafeScript(material) then return false end
+  if not SHAPES[shape] or not MATERIALS[material] then return false end
+  if kids ~= false and not KIDS_MATERIALS[material] then return false end
+  return true
+end
+
+local function placePart(parent, shape, material, kids)
+  if not partAllowed(shape, material, kids) then return nil end
+  local part = Instance.new("Part")
+  part.Shape = Enum.PartType[shape == "CornerWedge" and "Block" or shape] or Enum.PartType.Block
+  part.Material = Enum.Material[material]
+  part.Anchored = true
+  part.Parent = parent
+  return part
+end
+
 return {
   showAiBadge = showAiBadge,
   filterText = filterText,
   sayAsNpc = sayAsNpc,
   chatReady = chatReady,
   buildFerrisWheel = buildFerrisWheel,
+  partAllowed = partAllowed,
+  placePart = placePart,
+  shapes = SHAPES,
+  materials = MATERIALS,
 }

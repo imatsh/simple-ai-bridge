@@ -83,6 +83,17 @@ export const KIDS_SAFE_BLOCKS = buildKidsSafe();
 for (const b of PG_BLOCKED_BLOCKS) KIDS_SAFE_BLOCKS.delete(b); // the always-refused list wins
 /** v0.8.3: true when a block id (no "minecraft:" prefix, lower case) may be placed with PG-Safe on. */
 export const isKidsSafeBlock = (block) => typeof block === 'string' && KIDS_SAFE_BLOCKS.has(block) && !PG_BLOCKED_BLOCKS.has(block);
+/** Always refused, even for an adult profile with PG-Safe off. These can break or take over a server. */
+export const ADMIN_BLOCKS = new Set(['command_block', 'repeating_command_block', 'chain_command_block', 'structure_block', 'structure_void', 'jigsaw', 'barrier', 'bedrock', 'light', 'test_block', 'test_instance_block', 'spawner', 'trial_spawner']);
+export const isAdminBlock = (block) => ADMIN_BLOCKS.has(String(block || '').toLowerCase().replace(/^minecraft:/, '').replace(/[\[{].*$/, ''));
+/** Kids stay on the allowlist. An adult build may use ordinary and lava-style blocks, never an admin block. */
+export function blockAllowed(block, { pg = true } = {}) {
+  const id = String(block || '').toLowerCase().replace(/^minecraft:/, '').replace(/[\[{].*$/, '');
+  if (!/^[a-z0-9_]{1,48}$/.test(id)) return false;
+  if (id === 'air') return true;
+  if (isAdminBlock(id)) return false;
+  return !pg || isKidsSafeBlock(id);
+}
 const PET_MOBS = { cat: 'Meow!', wolf: 'Woof!', parrot: 'Squawk!', axolotl: 'Blub blub!', fox: 'Yip yip!', rabbit: '*twitches nose*', pig: 'Oink!', chicken: 'Bawk bawk!', llama: 'Hmmmph.', bee: 'Bzzzz!', panda: '*munches bamboo*', horse: 'Neigh!' };
 const PET_LINES = [
   '{n} the {m} sits proudly next to {o}. "{s}"', '{n} the {m} spotted something shiny and wants {o} to follow. "{s}"',
@@ -218,7 +229,7 @@ export class Features {
     }
     const block = String(a.block || 'oak_planks').toLowerCase().replace(/^minecraft:/, '');
     if (!/^[a-z0-9_]{1,40}$/.test(block)) throw new ToolError('Invalid block name.');
-    if (this.pg && !isKidsSafeBlock(block)) throw new ToolError('PG-Safe mode blocks "' + block + '" (only ordinary building blocks are allowed). Turn PG off or pick another block.');
+    if (!blockAllowed(block, { pg: this.pg })) throw new ToolError(this.pg ? 'PG-Safe mode blocks "' + block + '" (only ordinary building blocks are allowed). Turn PG off or pick another block.' : 'That block is not allowed.');
     const shape = ['box', 'hollow', 'floor'].includes(a.shape) ? a.shape : 'hollow';
     const region = this.#region({ ...a, x, y, z, ...(shape === 'floor' ? { height: 1 } : {}) });
     const label = this.text(a.label || 'a build', 40);

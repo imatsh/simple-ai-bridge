@@ -191,6 +191,11 @@
     "skillFile": "Arquivo de habilidade",
     "skillPaste": "Ou cole o texto da habilidade",
     "preview": "Ver habilidade",
+    "voice": "Voz",
+    "voiceHint": "Desligada até um responsável ligar. O microfone fica desligado se os arquivos de voz faltarem.",
+    "patient": "Modo paciente",
+    "patientHint": "Espera um pouco mais antes de ouvir, para o amigo não escutar a si mesmo.",
+    "gameMaster": "Mestre do jogo",
     "approve": "Aprovar habilidade"
   }
 }

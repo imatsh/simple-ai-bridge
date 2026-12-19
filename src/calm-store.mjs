@@ -23,7 +23,7 @@ export function defaultCalm() {
     },
     bots: { buddy: { filter: 80, scary: 80, gore: 90, violence: 80, language: 90, scheduleOn: false, scheduleStart: '08:00', scheduleEnd: '19:00' } },
     sessionMinutes: 45, bonusMinutes: 0, quietPauseUntil: 0, playedMs: 0, dayKey: '', bridgeStartedAt: null, running: false,
-    autoWipe: false, log: [], lowSpec: false, publicGuard: true, streamer: false,
+    autoWipe: false, log: [], lowSpec: false, publicGuard: true, streamer: false, voiceOn: false, patient: true,
   };
 }
 
@@ -74,7 +74,7 @@ export class CalmStore {
       pinSet: this.pinSet(), proMode: !!d.proMode, toggles: { ...d.toggles }, blockText: d.blockText,
       profiles: d.profiles, bots: d.bots, running: !!d.running, minutesLeft: this.minutesLeft(),
       quiet: this.quietNow(), autoWipe: !!d.autoWipe, sessionMinutes: d.sessionMinutes, bonusMinutes: storedBonus(d.bonusMinutes),
-      lowSpec: !!d.lowSpec, publicGuard: d.publicGuard !== false, streamer: !!d.streamer,
+      lowSpec: !!d.lowSpec, publicGuard: d.publicGuard !== false, streamer: !!d.streamer, voiceOn: !!d.voiceOn, patient: d.patient !== false,
     };
   }
   profile(profile = 'young') { return this.data.profiles[profile] || this.data.profiles.young; }

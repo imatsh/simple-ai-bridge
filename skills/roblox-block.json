@@ -1,0 +1,10 @@
+{
+  "format": "simple-ai-bridge-skill",
+  "id": "roblox-block",
+  "title": "One wood block",
+  "kind": "build",
+  "games": ["roblox"],
+  "steps": [
+    { "action": "place", "x": 0, "y": 0, "z": 0, "block": "WoodPlanks" }
+  ]
+}

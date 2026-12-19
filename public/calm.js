@@ -9,7 +9,7 @@ function defaults() {
   return {
     lang: 'en', step: 1, game: '', ai: '', safety: 'family',
     pin: '', pinDraft: '', parentPinDraft: '', pinSet: false, parentUnlocked: false, running: false, proMode: false, simpleFocus: null, logEntries: null,
-    lowSpec: false, publicGuard: true, streamer: false, updateNote: '', skillNote: '', skillReady: '',
+    lowSpec: false, publicGuard: true, streamer: false, voiceOn: false, patient: true, gameMasterNote: '', updateNote: '', skillNote: '', skillReady: '',
     toggles: { pii: true, buddy: true, block: false }, blockText: '',
     profiles: {
       young: { filter: 80, start: '19:00', end: '07:00', quietOn: false },
@@ -61,6 +61,8 @@ function flagOn(key) {
   if (key === 'lowSpec') return !!state.lowSpec;
   if (key === 'publicGuard') return state.publicGuard !== false;
   if (key === 'streamer') return !!state.streamer;
+  if (key === 'voiceOn') return !!state.voiceOn;
+  if (key === 'patient') return state.patient !== false;
   return !!state.toggles[key];
 }
 function toggleRow(key, title, hint) {
@@ -280,6 +282,8 @@ function renderParent() {
       ${toggleRow('lowSpec', L.parent.lowSpec, L.parent.lowSpecHint)}
       ${toggleRow('publicGuard', L.parent.publicGuard, L.parent.publicGuardHint)}
       ${toggleRow('streamer', L.parent.streamer, L.parent.streamerHint)}
+      ${state.proMode ? toggleRow('voiceOn', L.parent.voice, L.parent.voiceHint) + toggleRow('patient', L.parent.patient, L.parent.patientHint) + btn('quiet', 'game-master', 'check', L.parent.gameMaster) : ''}
+      ${state.gameMasterNote ? `<p class="note" role="status">${esc(state.gameMasterNote)}</p>` : ''}
       ${btn('quiet', 'forget', 'stop', L.parent.forget)}
       <p class="hint">${esc(L.parent.skillsHint)}</p>
       <label class="field" for="skill-file"><span class="lbl">${esc(L.parent.skillFile)}</span><input id="skill-file" type="file" accept="application/json,.json"></label>
@@ -361,6 +365,8 @@ function applyServer(data) {
   if (typeof data.lowSpec === 'boolean') state.lowSpec = data.lowSpec;
   if (typeof data.publicGuard === 'boolean') state.publicGuard = data.publicGuard;
   if (typeof data.streamer === 'boolean') state.streamer = data.streamer;
+  if (typeof data.voiceOn === 'boolean') state.voiceOn = data.voiceOn;
+  if (typeof data.patient === 'boolean') state.patient = data.patient;
   if (data.toggles) state.toggles = { ...state.toggles, ...data.toggles };
   if (typeof data.blockText === 'string') state.blockText = data.blockText;
   if (data.profiles) {
@@ -450,10 +456,10 @@ async function pushSafety() {
   render();
 }
 async function flipToggle(key) {
-  if (key === 'lowSpec' || key === 'publicGuard' || key === 'streamer') {
+  if (key === 'lowSpec' || key === 'publicGuard' || key === 'streamer' || key === 'voiceOn' || key === 'patient') {
     state[key] = !flagOn(key);
     if (state.setupDone) {
-      const res = await api('POST', '/api/calm/flags', { lowSpec: !!state.lowSpec, publicGuard: state.publicGuard !== false, streamer: !!state.streamer });
+      const res = await api('POST', '/api/calm/flags', { lowSpec: !!state.lowSpec, publicGuard: state.publicGuard !== false, streamer: !!state.streamer, voiceOn: !!state.voiceOn, patient: state.patient !== false });
       if (res.data && res.status < 400) applyServer(res.data);
     }
     return render();
@@ -554,6 +560,7 @@ app.addEventListener('click', (e) => {
     render();
   })();
   if (action === 'forget') return (async () => { const res = await api('POST', '/api/calm/forget', {}); state.updateNote = res.status < 400 ? L.parent.forgetHint : ((res.data && res.data.error) || L.common.saveFailed); render(); })();
+  if (action === 'game-master') return (async () => { const res = await api('POST', '/api/calm/game-master', {}); state.gameMasterNote = res.status < 400 ? res.data.riddle : ((res.data && res.data.error) || L.common.saveFailed); render(); })();
   if (action === 'preview-skill') return (async () => {
     const res = await api('POST', '/api/calm/skills/preview', { skill: state.skillDraft || null });
     if (!res.data || res.status >= 400) { state.skillNote = (res.data && res.data.error) || L.parent.skillsHint; state.skillReady = ''; return render(); }
