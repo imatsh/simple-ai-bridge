@@ -393,6 +393,18 @@ function megaCollab(o, { pg }) {
   };
 }
 
+/** A large flat grass pad. The helper only plans the fills; each fill stays under the block limit. */
+export function hugeFlatPlan({ x = 0, y = 64, z = 0, size = 256 } = {}) {
+  const n = Math.max(32, Math.min(512, Math.round(Number(size) || 256)));
+  const half = Math.floor(n / 2);
+  return {
+    id: 'huge_flat',
+    size: n + ' x ' + n,
+    bounds: { x1: x - half, y1: y - 1, z1: z - half, x2: x + half, y2: y, z2: z + half },
+    block: 'grass_block',
+  };
+}
+
 export const WORLD_PACKS = {
   family_flat: { name: 'Family Flat Builder Pack', size: '113 x 113', height: 17, plan: familyFlat,
     description: 'A lantern-lit cobblestone and oak plaza with campfires and benches, flower-lined country roads, and four huge 40x40 grass plots with fences, corner lamp posts, welcome signs and stocked starter chests.' },

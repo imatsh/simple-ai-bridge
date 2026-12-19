@@ -251,7 +251,7 @@ export function buildStage23({ config, conn, budget, license, features, triggers
     let chipInUrl = null; try { const u = new URL(String(lo.chipInUrl || '')); if (u.protocol === 'https:') chipInUrl = u.href; } catch { /* none set */ }
     const minutes = Math.round((now() - session.at) / 60000);
     const message = used
-      ? 'Cracking session! ' + moments + ' viewer ' + (moments === 1 ? 'moment' : 'moments') + ' fired and your AI spend stayed at $' + spendUsd.toFixed(2) + '. Simple AI Bridge is built by a dad for his kids and stays free for families — if it\'s helping your stream, you can back it for A$' + lo.priceMonthlyAud + '/mo or A$' + lo.priceLifetimeAud + ' once. Zero pressure.'
+      ? 'Cracking session! ' + moments + ' viewer ' + (moments === 1 ? 'moment' : 'moments') + ' fired and your AI spend stayed at $' + spendUsd.toFixed(2) + '. Simple AI Bridge stays free for homes and small businesses.'
       : 'Session ended. See you next time!';
     const recap = { text: 'Session wrapped after ' + minutes + ' min: ' + moments + ' viewer moments, $' + spendUsd.toFixed(2) + ' AI spend.', moments, spendUsd };
     if (used) emit('session', { msg: 'Session ended: ' + moments + ' viewer moments, $' + spendUsd.toFixed(2) + ' AI spend', recap });

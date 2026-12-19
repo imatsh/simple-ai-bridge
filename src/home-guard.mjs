@@ -11,3 +11,10 @@ export function publicServerBlocked(host, guardOn = true) {
 }
 
 export function contextLimit(lowSpec) { return lowSpec ? 8192 : 16384; }
+
+/** Low-Spec Mode caps bots, build chunks, and AI context. Off means the normal limits. */
+export function lowSpecLimits(on) {
+  return on
+    ? { maxBots: 2, fillLimit: 4096, context: 8192, memoryNotes: 20 }
+    : { maxBots: 12, fillLimit: 32768, context: 16384, memoryNotes: 50 };
+}

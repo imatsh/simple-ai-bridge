@@ -1,14 +1,11 @@
-// Streamer Pro licence: a 30-day free trial, then A$5/month or A$80 lifetime. Home & Mates is free forever.
-// What this file does: starts the 30-day Streamer Pro trial on first run, remembers a licence key you type in
-// (saved only in data/license.json on this computer), and shows a friendly reminder once the trial ends.
-// Keys are checked by their shape on this computer; the key itself is shown masked (last 4 characters only).
-// A free "Starting Out" key is available for new streamers (no email or card needed).
-// What it never does: no network calls, no licence server, no telemetry, no npm packages.
+// Free for homes and small businesses. No trial timer, no price, no bot cap, no licence check.
+// What this file does: reports that every feature is available. A saved key, if one exists, is shown masked.
+// What it never does: no network calls, no licence server, no telemetry, no npm packages, no nag screen.
 import crypto from 'node:crypto';
 import { JsonStore } from './config.mjs';
 
 const DAY = 86400000;
-export const FREE_BOT_LIMIT = 2;
+export const FREE_BOT_LIMIT = null;
 const KEY_RE = /^(STARTING-OUT|PRO|LIFETIME)-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 const rnd = (n) => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (const b of crypto.randomBytes(n)) s += a[b % a.length]; return s; };
 /** A key shown safely: only the last 4 characters. */
@@ -20,7 +17,7 @@ export class License {
     this.store = new JsonStore(file, { installId: crypto.randomUUID(), trialStartedAt: null, key: config.license?.key || '', keyType: null, activatedAt: null });
     if (this.s.key && !this.s.keyType) this.s.keyType = this.#typeOf(this.s.key);
     if (this.s.keyType === 'starting-out' || this.s.keyType === 'pro' || this.s.keyType === 'lifetime' || this.s.keyType === null) { /* known types */ } else this.s.keyType = this.#typeOf(this.s.key);
-    this.startTrial(); // the 30-day Streamer Pro trial starts automatically on first run
+    // No trial starts. Every feature stays available.
   }
   get s() { return this.store.data; }
   get opts() { return { trialDays: 30, priceMonthlyAud: 5, priceLifetimeAud: 80, ...this.config.license }; }
@@ -49,25 +46,12 @@ export class License {
   canUse() { return true; }
 
   status() {
-    const o = this.opts, started = this.s.trialStartedAt || this.now();
-    const elapsedDays = (this.now() - started) / DAY;
-    const trialDaysLeft = Math.max(0, Math.ceil(o.trialDays - elapsedDays));
-    const trialActive = elapsedDays < o.trialDays;
-    const hasKey = !!this.s.keyType;
-    let edition, banner = null;
-    if (hasKey && this.s.keyType !== 'starting-out') edition = 'pro';
-    else if (hasKey) edition = 'pro-starting-out';
-    else if (trialActive) edition = 'pro-trial';
-    else {
-      edition = 'pro-trial-ended';
-      banner = 'Your 30-day Streamer Pro trial has ended. If Simple AI Bridge is part of your streams, Streamer Pro is A$' + o.priceMonthlyAud + '/month or A$' + o.priceLifetimeAud + ' lifetime. Just starting out? A free Starting Out key is available too.';
-    }
     return {
-      edition, hasKey, keyType: this.s.keyType, key: maskKey(this.s.key),
-      trialActive, trialDaysLeft, softReminder: !!banner, banner,
-      freeEdition: { name: 'Home & Mates', price: 'Free forever', maxBots: FREE_BOT_LIMIT, byoKey: true },
-      streamerPro: { trialDays: o.trialDays, priceMonthlyAud: o.priceMonthlyAud, priceLifetimeAud: o.priceLifetimeAud },
-      botLimit: edition === 'pro-trial-ended' ? FREE_BOT_LIMIT : null,
+      edition: 'free', hasKey: !!this.s.keyType, keyType: this.s.keyType, key: maskKey(this.s.key),
+      trialActive: false, trialDaysLeft: 0, softReminder: false, banner: null,
+      freeEdition: { name: 'Home & Mates', price: 'Free forever', maxBots: null, byoKey: true },
+      streamerPro: { trialDays: 0, priceMonthlyAud: 0, priceLifetimeAud: 0 },
+      botLimit: null, freeForEveryone: true,
     };
   }
 }

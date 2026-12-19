@@ -14,11 +14,13 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { EventEmitter } from 'node:events';
 import { ROOT, DEFAULTS, deepMerge, loadConfig, JsonStore, ToolError, strictNumber } from './src/config.mjs';
+import { wipeSavedAppData } from './src/fresh-start.mjs';
 import { effectiveCap, tokenCount, MAX_EST_TOKENS } from './src/budget.mjs';
 import { Connection } from './src/rcon.mjs';
 import { Triggers, TRIGGERS } from './src/triggers.mjs';
 import { Budget } from './src/budget.mjs';
 import { License } from './src/license.mjs';
+import { chunkPayload } from './src/roblox-cloud.mjs';
 import { Features } from './src/features.mjs';
 import { buildStage23 } from './src/stage23.mjs';
 import { ConfigFile } from './src/config-file.mjs';
@@ -80,10 +82,11 @@ export async function createApp(opts = {}) {
   const AppWS = countingWebSocket(outbound, opts.WebSocketImpl || globalThis.WebSocket);
   const AppDiscordWS = opts.discordWebSocketImpl ? countingWebSocket(outbound, opts.discordWebSocketImpl) : null;
   const appRoot = opts.appRoot || ROOT;
-  const dataDir = opts.dataDir || process.env.DATA_DIR || path.join(ROOT, 'data');
+  const dataDir = opts.dataDir || process.env.DATA_DIR || path.join(appRoot, 'data');
+  wipeSavedAppData(dataDir, appRoot);
   fs.mkdirSync(dataDir, { recursive: true });
   const publicDir = path.join(ROOT, 'public');
-  const calmApi = createCalmApi({ dataDir, now, fetchImpl: appFetch, updateFetch: opts.updateFetch || globalThis.fetch });
+  const calmApi = createCalmApi({ dataDir, now, fetchImpl: appFetch, updateFetch: opts.updateFetch || globalThis.fetch, conn: null, appRoot, config, saveConfig: (patch) => configFile.update(patch), launchDeps: opts.launchDeps || null, worldDeps: opts.worldDeps || null });
 
   const settings = new JsonStore(path.join(dataDir, 'settings.json'), { uiMode: config.uiMode, pgSafe: config.pgSafe, secretsHidden: true, safeZero: false, dryRun: false, vibe: null });
   // v0.8 lanes: "home" (Home & Mates, free) or "streamer" (Streamer Pro), saved as "lane" in config.json.
@@ -126,6 +129,8 @@ export async function createApp(opts = {}) {
   conn.onConnect = (host, port) => outbound.noteTcp?.(host, port);
   const budget = new Budget(config, { file: path.join(dataDir, 'budget.json'), now });
   const license = new License(config, { file: path.join(dataDir, 'license.json'), now });
+  calmApi.link.conn = conn;
+  conn.lowSpec = !!calmApi.store.data.lowSpec;
   const features = new Features({ conn, config, settings, memoryFile: path.join(dataDir, 'world-memory.json'), emit, now, fetchImpl: appFetch });
   const triggers = new Triggers({
     conn, isPg: () => features.pg, filterText: (t) => features.filterText(t),
@@ -230,7 +235,7 @@ export async function createApp(opts = {}) {
       handler: async (a) => features.syncWeather(a),
     },
     budget_status: { description: 'Live Spend Meter: spend, cap, eco mode, calls, zero-credit calls saved.', inputSchema: obj(), handler: async () => ({ ok: true, ...budget.snapshot() }) },
-    license_status: { description: 'License status: Home & Mates (free) or Streamer Pro (30-day trial, then A$5/month or A$80 lifetime).', inputSchema: obj(), handler: async () => ({ ok: true, ...license.status() }) },
+    license_status: { description: 'License status: free for homes and small businesses. No trial and no licence check.', inputSchema: obj(), handler: async () => ({ ok: true, ...license.status() }) },
   };
 
   /**
@@ -479,6 +484,11 @@ export async function createApp(opts = {}) {
   });
 
   routes['GET /api/status'] = async () => ({ version: VERSION, product: PRODUCT, ...s23.statusView() });
+  routes['GET /api/roblox/status'] = async () => {
+    const key = config.roblox && config.roblox.apiKey;
+    if (!key) return { ok: true, configured: false, message: 'Roblox cloud is off until a key is saved on this computer. The rest of the app still works.' };
+    return { ok: true, configured: true, sample: chunkPayload({ kind: 'wake' }).chunks.length };
+  };
 
   // ------------------------------------------------------------------ v0.8 Home & Mates / Streamer Pro lanes
   function setLane(next, via = 'pick', { keepMode = false } = {}) {
@@ -492,6 +502,7 @@ export async function createApp(opts = {}) {
     if (changed || via === 'pick') emit('lane', { msg: LANES[next].emoji + ' ' + LANES[next].name + (next === 'home' ? ': streaming bits tucked away. Safety stays on.' : ': stream tools unlocked. Safety stays on.'), lane: next });
     return { ...laneView(lane), uiMode: settings.data.uiMode, persistent: configFile.persistent };
   }
+  calmApi.link.setLane = (next) => setLane(next, 'calm');
 
   // ------------------------------------------------------------------ v0.8 Free Add-On Packs
   const ai3 = s23.ai;
@@ -798,7 +809,7 @@ export async function createApp(opts = {}) {
     return json(res, 404, { ok: false, error: 'No such remote button.' });
   }
 
-  const server = http.createServer(async (req, res) => {
+  const onRequest = async (req, res) => {
     try {
       let url; try { url = new URL(req.url, 'http://' + (req.headers.host || 'localhost')); } catch { return json(res, 400, { ok: false, error: 'Bad address' }); }
       const pathname = url.pathname;
@@ -912,6 +923,16 @@ export async function createApp(opts = {}) {
       }
       // Calm shell is the front door. The older dashboard stays at /index.html for a parent who asks for it.
       if ((pathname === '/' || pathname === '/calm' || pathname === '/calm/') && (req.method === 'GET' || req.method === 'HEAD')) return serveStatic(req, res, '/calm.html');
+      if ((pathname === '/advanced' || pathname === '/advanced/' || pathname === '/index.html') && (req.method === 'GET' || req.method === 'HEAD')) {
+        if (calmApi.store.pinSet()) {
+          const headerToken = req.headers['x-parent-token'];
+          const cookie = String(req.headers.cookie || '');
+          const fromCookie = /(?:^|;\s*)sab-parent-token=([^;]+)/.exec(cookie);
+          const tok = typeof headerToken === 'string' ? headerToken : (fromCookie ? decodeURIComponent(fromCookie[1]) : '');
+          if (!calmApi.parentOk(tok)) return json(res, 401, { ok: false, error: 'A parent PIN is required to open the Pro dashboard.' });
+        }
+        return serveStatic(req, res, '/index.html');
+      }
       const localeFile = /^\/locales\/([A-Za-z0-9_-]{1,40})\.json$/.exec(pathname);
       if (localeFile && (req.method === 'GET' || req.method === 'HEAD')) {
         const fp = safeLocalePath(path.join(ROOT, 'locales'), localeFile[1]);
@@ -931,7 +952,7 @@ export async function createApp(opts = {}) {
           if (raw.trim()) { try { body = JSON.parse(raw); } catch { return json(res, 400, { ok: false, error: 'Body must be valid JSON' }); } if (!body || typeof body !== 'object' || Array.isArray(body)) return json(res, 400, { ok: false, error: 'Body must be a JSON object' }); }
         }
         const headerToken = req.headers['x-parent-token'];
-        const result = await calmApi.handle({ method: req.method === 'HEAD' ? 'GET' : req.method, pathname, body, token: typeof headerToken === 'string' ? headerToken : '' });
+        const result = await calmApi.handle({ method: req.method === 'HEAD' ? 'GET' : req.method, pathname, body, token: typeof headerToken === 'string' ? headerToken : '', query: url.searchParams });
         return json(res, result.status, result.body);
       }
       if (pathname.startsWith('/api/')) {
@@ -951,7 +972,9 @@ export async function createApp(opts = {}) {
       const code = e instanceof ToolError ? e.code : 500;
       return json(res, code, { ok: false, error: e.message });
     }
-  });
+  };
+  const server = http.createServer(onRequest);
+  let ipv6Server = null;
 
   const app = {
     server, config, ctx: { conn, budget, license, features, triggers, settings, tools, publicState, emit, addons, lanRemote, outbound, npcs, arenas, blueprints, referees, lessons, ctw, get lane() { return lane; }, get s23() { return s23; } }, port: null, url: null, rpc, callTool, onShutdown: null,
@@ -962,6 +985,20 @@ export async function createApp(opts = {}) {
       await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
       app.port = server.address().port; app.host = host;
       app.url = 'http://' + (host === '0.0.0.0' || host === '::' ? 'localhost' : host) + ':' + app.port;
+      if (host === '127.0.0.1' || host === 'localhost') {
+        ipv6Server = http.createServer(onRequest);
+        await new Promise((resolve) => {
+          const fail = (err) => {
+            const code = err && err.code;
+            ipv6Server = null;
+            if (code === 'EAFNOSUPPORT' || code === 'EADDRNOTAVAIL' || code === 'EADDRINUSE') return resolve();
+            resolve();
+          };
+          ipv6Server.once('error', fail);
+          try { ipv6Server.listen({ host: '::1', port: app.port, ipv6Only: true }, () => { ipv6Server.off('error', fail); resolve(); }); }
+          catch (err) { fail(err); }
+        });
+      }
       for (const [fn, ms] of [[() => features.pollPlayers().catch(() => {}), 5000], [() => features.checkBoredom().catch(() => {}), 15000]]) { const t = setInterval(fn, ms); t.unref?.(); timers.add(t); }
       return app;
     },
@@ -970,8 +1007,10 @@ export async function createApp(opts = {}) {
       for (const r of sse) r.end(); sse.clear();
       await Promise.race([addons.close().catch(() => {}), new Promise((r) => { const t = setTimeout(r, 1500); t.unref?.(); })]); // tidy a running mini-game first
       npcs.stop(); arenas.stop(); await referees.stop('closed').catch(() => {}); s23.worldPacks.stop?.(); await ctw.stop('closed').catch(() => {});
+      try { await calmApi.world.stop(); } catch { /* the private world is already stopped */ }
       conn.close(); s23.stop();
       await new Promise((r) => { server.close(() => r()); server.closeAllConnections?.(); });
+      if (ipv6Server) await new Promise((r) => { ipv6Server.close(() => r()); ipv6Server.closeAllConnections?.(); ipv6Server = null; });
     },
   };
   return app;
@@ -996,9 +1035,9 @@ if (isMain) {
   const remote = app.host === '0.0.0.0' && app.config.lanRemote && app.config.lanRemote.enabled === true;
   if (process.env.SAB_CALM === '1') {
     // Calm launcher window: three plain-English lines, no techy scroll.
-    console.log('\n  ✅ Simple AI Bridge is running safely on your computer. Nothing was installed.');
-    console.log('  🌐 Your browser opens at http://localhost:' + app.port + '/' + (remote ? '  ·  Phone remote: on (home Wi-Fi + PIN)' : ''));
-    console.log('  ⏹️  To turn it off: click "Stop & Close Completely" in your browser, or close this window.\n');
+    console.log('\n  Simple AI Bridge is running. Leave this window open while you use it.');
+    console.log('  Your browser opens at http://localhost:' + app.port + '/' + (remote ? '  ·  Phone remote: on (home Wi-Fi + PIN)' : ''));
+    console.log('  To stop: click "Stop & Close Completely" in the browser, or close this window.\n');
   } else {
   const s = app.ctx.conn.status();
   console.log('\n  ' + PRODUCT + ' ' + VERSION + '  (Connect Any AI to Minecraft)');

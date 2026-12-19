@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="light">
 <title>Simple AI Bridge: Connect Any AI to Minecraft</title>
+<link rel="stylesheet" href="/calm.css">
 <style>
   :root { --bg:#0f1420; --panel:#182033; --panel2:#1f2a44; --text:#e8edf7; --muted:#97a3bd; --accent:#5eead4; --accent2:#a78bfa; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; --line:#2a3656; --radius:14px; }
   @media (prefers-color-scheme: light) { :root { --bg:#f2f5fb; --panel:#ffffff; --panel2:#eef2fa; --text:#16203a; --muted:#5a6785; --accent:#0d9488; --accent2:#7c3aed; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; --line:#d7deec; } }
@@ -159,8 +160,62 @@
 </style>
 </head>
 <body>
+<p style="margin:0;padding:10px 20px 0"><a id="backSimple" href="/">← Back to Simple View</a></p>
+<div class="pro-top">
+  <div class="game-tabs" role="tablist">
+    <button type="button" class="btn quiet" id="proTabMc" aria-pressed="true">Minecraft</button>
+    <button type="button" class="btn quiet" id="proTabRb" aria-pressed="false">Roblox</button>
+  </div>
+  <p class="ready-banner" id="proReady" hidden>It's Ready!</p>
+  <div class="pro-toggle" role="group" aria-label="Simple or Pro">
+    <a class="btn quiet" href="/">Simple</a>
+    <a class="btn primary" href="/advanced">Pro</a>
+  </div>
+</div>
+<nav class="pro-side" id="proSide" aria-label="Pro groups">
+  <label class="field" for="proSearch"><span class="lbl">Search</span><input id="proSearch" type="search" placeholder="bedtime, swearing, phone, lag"></label>
+  <button type="button" class="btn quiet" data-group="overview">Overview</button>
+  <button type="button" class="btn quiet" data-group="safety">Safety &amp; Family</button>
+  <button type="button" class="btn quiet" data-group="ai">AI &amp; Voice</button>
+  <button type="button" class="btn quiet" data-group="worlds">Worlds &amp; Packs</button>
+  <button type="button" class="btn quiet" data-group="connections">Connections</button>
+  <button type="button" class="btn quiet" data-group="streamer" id="streamerGroupBtn">Streamer Studio</button>
+  <label class="hint"><input type="checkbox" id="hideStreamer"> Hide Streamer Studio</label>
+  <p><a class="link" href="#appUpdatesPanel" id="appUpdatesLink">App &amp; Updates</a></p>
+  <p class="hint" id="savedToast" hidden>Saved ✓</p>
+</nav>
+<div class="panel" id="appUpdatesPanel">
+  <h2>App &amp; Updates</h2>
+  <p class="muted">Check for updates and Low-Spec Mode. Low-Spec Mode keeps builds smaller on a slower computer.</p>
+  <button class="sm" id="calmUpdateBtn" type="button">Check for Updates</button>
+  <label class="gate"><input type="checkbox" id="lowSpecToggle"> Low-Spec Mode</label>
+  <p class="muted" id="calmUpdateRes"></p>
+</div>
+<div class="panel" id="worldModePanel">
+  <h2>Private world mode</h2>
+  <p class="muted">Creative is the default so kids can build. Survival is optional. This stays on this computer.</p>
+  <div class="row" style="gap:6px;flex-wrap:wrap">
+    <button class="sm" type="button" id="worldModeCreative">Creative</button>
+    <button class="sm ghost" type="button" id="worldModeSurvival">Survival</button>
+  </div>
+  <p class="muted" id="worldModeRes"></p>
+</div>
+<div class="panel" id="familyPinPanel">
+  <h2>Parent PIN and play time</h2>
+  <p class="muted">The PIN is saved on this computer. Daily play time can be 15 min, 30 min, 45 min, 1 hr, 2 hr, no limit, or a custom number of minutes.</p>
+  <div class="row" style="gap:6px;flex-wrap:wrap">
+    <button class="sm" type="button" data-play="15">15 min</button>
+    <button class="sm" type="button" data-play="30">30 min</button>
+    <button class="sm" type="button" data-play="45">45 min</button>
+    <button class="sm" type="button" data-play="60">1 hr</button>
+    <button class="sm" type="button" data-play="120">2 hr</button>
+    <button class="sm" type="button" data-play="0">No limit</button>
+  </div>
+  <div class="row" style="margin-top:8px;gap:6px"><input id="playCustomAdv" inputmode="numeric" placeholder="Custom minutes" aria-label="Custom minutes"><button class="sm" type="button" id="playCustomGo">Save play time</button></div>
+  <p class="muted" id="playTimeRes"></p>
+</div>
 <header>
-  <h1>⛏️ Simple AI Bridge <small>Connect Any AI to Minecraft</small></h1>
+  <h1>⛏️ Simple AI Bridge <small>Connect Any AI to Minecraft and Roblox</small></h1>
   <div class="tabs" id="tabs">
     <button class="tab" data-mode="family">👨‍👩‍👧 Family / Mates</button>
     <button class="tab" data-mode="budget">💸 Budget / Everyday ($0 Gemini)</button>
@@ -217,8 +272,9 @@
     <div class="muted" id="heroRes" style="margin-top:8px;color:#c7d4ee"></div>
   </div>
   <details class="panel" id="connPanel" style="margin-top:12px">
-    <summary id="connSummary">🔌 Connect to My Real Minecraft World</summary>
+    <summary id="connSummary">🔌 Connect Minecraft or Roblox</summary>
     <div><b>Where's your Minecraft world? On this PC, or rented online like Apex / Shockbyte / Bisect / PebbleHost?</b></div>
+    <div class="muted">Roblox uses starter.rbxlx in Roblox Studio. A private Minecraft world on this PC is started from Simple View.</div>
     <div class="where"><label><input type="radio" name="where" id="wherePc" value="pc" checked> On this PC (or another PC at home)</label><label><input type="radio" name="where" id="whereOnline" value="online"> Rented online</label></div>
     <div id="doctorWrap">
       <a href="#" class="okline" id="doctorOk" hidden>✔ Server's all good</a>
@@ -412,12 +468,12 @@
 
     <div class="panel" id="licPanel" data-lane-only="streamer">
       <h2>Streamer Pro</h2>
-      <div class="row"><b id="licEdition"></b><span class="pill ok" id="licPill">Trial</span></div>
+      <div class="row"><b id="licEdition"></b><span class="pill ok" id="licPill">Free</span></div>
       <div class="muted" id="licText" style="margin:6px 0"></div>
       <div class="banner" id="licBanner" hidden><div id="licBannerText"></div><div class="row" style="margin-top:8px;justify-content:flex-start"><button class="sm" id="licChip">Chip In</button><button class="sm ghost" id="licContinue">Continue / All good for now</button></div></div>
-      <div class="muted" style="margin:6px 0">30-day free trial, then A$5/month (manual top-up — never auto-charges your card if you have the spare change) or A$80 lifetime with permanent private Discord room access &amp; early access to new worlds/creations before other players.</div>
-      <button class="sm" id="keyBtn">🔑 Get a free "Starting Out" key</button>
-      <div class="row" id="licEnter" style="margin-top:8px;gap:6px"><input id="licKeyIn" class="secret-input" placeholder="Paste your Streamer Pro key" aria-label="Streamer Pro licence key" autocomplete="off" style="flex:1"><button class="sm" id="licActivate">Activate</button></div>
+      <div class="muted" style="margin:6px 0">Free for homes and small businesses. No trial timer and no licence check.</div>
+      <button class="sm" id="keyBtn" hidden>🔑 Licence key</button>
+      <div class="row" id="licEnter" hidden style="margin-top:8px;gap:6px"><input id="licKeyIn" class="secret-input" placeholder="Licence keys are not used" aria-label="Licence key" autocomplete="off" style="flex:1"><button class="sm" id="licActivate">Activate</button></div>
       <div class="muted" id="licKey" style="margin-top:6px"></div>
     </div>
 
@@ -594,7 +650,7 @@ const CARDS = [
   { m: 'stream', icon: '📺', title: 'OBS overlay URL', desc: 'Add as an OBS Browser Source (1920×1080, transparent).', run: async () => { const u = location.origin + '/overlay'; try { await navigator.clipboard.writeText(u); } catch {} return { message: 'Copied: ' + u, ms: 0, aiCalls: 0 }; } },
 ];
 const INTRO = {
-  family: ['Family / Mates Mode', 'The simple view for playing together. <b>PG-Safe</b> keeps it friendly. Free forever: bring your own key (a free Gemini key works), up to 2 bots.'],
+  family: ['Family / Mates Mode', 'The simple view for playing together. <b>PG-Safe</b> keeps it friendly. Free forever: bring your own key (a free Gemini key works). No bot cap.'],
   budget: ['Budget / Everyday Mode', 'Built around <b>$0 Gemini</b> and <b>Zero-Credit Triggers</b>. Watch the spend meter: at 80% Eco-Mode stretches your budget, at 100% AI pauses but triggers still work.'],
   stream: ['Streamer Live Mode', 'Big buttons for your second screen. Add <code>/overlay.html</code> to OBS for the Hype Train, status pill and trigger toasts.'],
 };
@@ -674,7 +730,7 @@ function render(s) {
   const l = s.license;
   $('#licEdition').textContent = { 'pro-trial': 'Streamer Pro trial (' + l.trialDaysLeft + ' days left)', 'pro-trial-ended': 'Streamer Pro trial ended', 'pro-starting-out': 'Starting Out key', pro: 'Streamer Pro' }[l.edition] || l.edition;
   $('#licPill').textContent = { 'pro-trial': 'Trial', 'pro-trial-ended': 'Trial ended', 'pro-starting-out': 'Starting Out', pro: 'Pro' }[l.edition] || ''; $('#licPill').className = 'pill ' + (l.edition === 'pro-trial-ended' ? 'warn' : 'ok');
-  $('#licText').textContent = 'Home & Mates: free forever, up to ' + l.freeEdition.maxBots + ' bots. Streamer Pro: 30-day free trial, then A$' + l.streamerPro.priceMonthlyAud + '/month or A$' + l.streamerPro.priceLifetimeAud + ' lifetime. Manual top-up — never auto-charges your card; lifetime includes permanent private Discord room access & early access to new worlds/creations.';
+  $('#licText').textContent = 'Free for homes and small businesses. Every feature is included. No trial timer and no licence check.';
   $('#licBanner').hidden = !l.banner || window.licDismissed === true; $('#licBannerText').textContent = l.banner || '';
   $('#keyBtn').hidden = l.hasKey; $('#licEnter').hidden = l.edition === 'pro'; $('#licKey').textContent = l.key ? 'Your key: ' + l.key + ' (full key saved in data/license.json)' : '';
   (window.renderHooks || []).forEach((fn) => { try { fn(s); } catch (e) { console.warn(e); } });
@@ -1317,6 +1373,137 @@ loadConnectAi().catch(() => {});
     $('#chatGate').checked = !!s.allowChatTriggers;
   });
   window.activityHooks.push((a) => { if (a.type === 'deck' && a.hint) $('#gateHint').textContent = a.msg; });
+})();
+(function () {
+  const groups = {
+    overview: ['safetyPanel', 'meterPanel', 'simPanel', 'connPanel'],
+    safety: ['familyPinPanel'],
+    ai: ['aiPanel', 'connectAiPanel', 'voicePanel'],
+    worlds: ['worldModePanel', 'lessonsPanel', 'notesPanel', 'npcPanel'],
+    connections: ['remotePanel', 'discordPanel'],
+    streamer: ['viralPanel', 'hypePanel', 'licPanel', 'goLivePanel', 'obsPanel', 'sdPanel', 'aiPromptPanel', 'deckPanel', 'sabPanel', 'collabPanel']
+  };
+  const searchMap = { bedtime: 'safety', swearing: 'safety', phone: 'connections', lag: 'app' };
+  const panels = () => [...document.querySelectorAll('.panel, details.panel')];
+  function groupOf(panel) {
+    if (panel.id === 'appUpdatesPanel') return 'app';
+    for (const [name, ids] of Object.entries(groups)) if (ids.includes(panel.id)) return name;
+    const title = (panel.querySelector('h2') || {}).textContent || '';
+    if (/world|pack|starter/i.test(title)) return 'worlds';
+    if (/voice|ai|ollama/i.test(title)) return 'ai';
+    if (/discord|remote|player|whitelist/i.test(title)) return 'connections';
+    if (/stream|obs|hype|viral|collab|sabotage|deck/i.test(title)) return 'streamer';
+    if (/safe|pin|family/i.test(title)) return 'safety';
+    return 'overview';
+  }
+  function clipBlurb(text) {
+    const raw = String(text || '').replace(/\s+/g, ' ').trim();
+    if (raw.length <= 90) return raw;
+    const cut = raw.slice(0, 90);
+    const at = cut.lastIndexOf(' ');
+    return (at >= 24 ? cut.slice(0, at) : cut).replace(/[.,;:!?]+$/, '') + '…';
+  }
+  function collapse(panel) {
+    if (panel.dataset.collapsed === '1') return;
+    panel.dataset.collapsed = '1';
+    const title = panel.querySelector('h2, summary');
+    const blurb = document.createElement('p');
+    blurb.className = 'muted pro-blurb';
+    blurb.textContent = clipBlurb((panel.querySelector('.muted') || {}).textContent || 'Open this card to change it.');
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'sm ghost pro-open';
+    toggle.textContent = 'Open';
+    toggle.addEventListener('click', () => {
+      const open = panel.classList.toggle('pro-open-card');
+      toggle.textContent = open ? 'Close' : 'Open';
+    });
+    if (title && title.parentNode === panel) title.after(blurb, toggle);
+    else panel.prepend(toggle, blurb);
+  }
+  function show(group) {
+    for (const panel of panels()) {
+      const mine = groupOf(panel);
+      panel.hidden = !(mine === group || (group === 'app' && panel.id === 'appUpdatesPanel'));
+      if (!panel.hidden) collapse(panel);
+    }
+    for (const btn of document.querySelectorAll('[data-group]')) btn.setAttribute('aria-pressed', btn.dataset.group === group ? 'true' : 'false');
+  }
+  for (const btn of document.querySelectorAll('[data-group]')) btn.addEventListener('click', () => show(btn.dataset.group));
+  const search = document.getElementById('proSearch');
+  if (search) search.addEventListener('input', () => {
+    const q = search.value.trim().toLowerCase();
+    const hit = searchMap[q] || Object.keys(searchMap).find((k) => q.includes(k));
+    if (hit === 'app') show('overview'), document.getElementById('appUpdatesPanel').hidden = false;
+    else if (hit) show(searchMap[hit] || hit);
+  });
+  const hide = document.getElementById('hideStreamer');
+  if (hide) hide.addEventListener('change', () => {
+    const btn = document.getElementById('streamerGroupBtn');
+    if (btn) btn.hidden = hide.checked;
+    try { localStorage.setItem('sab-hide-streamer', hide.checked ? '1' : '0'); } catch {}
+    if (hide.checked) show('overview');
+    flashSaved();
+  });
+  try { if (localStorage.getItem('sab-hide-streamer') === '1' && hide) { hide.checked = true; hide.dispatchEvent(new Event('change')); } } catch {}
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn || btn.dataset.lock === '1') return;
+    btn.dataset.lock = '1';
+    btn.disabled = true;
+    setTimeout(() => { btn.disabled = false; btn.dataset.lock = '0'; }, 700);
+  });
+  function flashSaved() {
+    const toast = document.getElementById('savedToast');
+    if (!toast) return;
+    toast.hidden = false;
+    setTimeout(() => { toast.hidden = true; }, 1200);
+  }
+  const focus = new URLSearchParams(location.search).get('focus');
+  if (focus) {
+    show('safety');
+    const card = document.getElementById('familyPinPanel');
+    if (card) { card.hidden = false; card.classList.add('pro-flash'); card.classList.add('pro-open-card'); }
+  } else show('overview');
+  fetch('/api/calm/connect-status').then((r) => r.json()).then((s) => {
+    const ready = document.getElementById('proReady');
+    if (ready && s && s.gameReady) ready.hidden = false;
+  }).catch(() => {});
+  async function parentPost(path, body) {
+    let token = '';
+    try { token = sessionStorage.getItem('sab-parent-token') || ''; } catch {}
+    const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-parent-token': token }, body: JSON.stringify(body || {}) });
+    return res.json().catch(() => ({}));
+  }
+  for (const btn of document.querySelectorAll('[data-play]')) btn.addEventListener('click', async () => {
+    const out = await parentPost('/api/calm/play-time', { minutes: Number(btn.dataset.play) });
+    const note = document.getElementById('playTimeRes');
+    if (note) note.textContent = out.saved ? 'Saved ✓' : (out.error || 'Could not save');
+    if (out.saved) flashSaved();
+  });
+  const custom = document.getElementById('playCustomGo');
+  if (custom) custom.addEventListener('click', async () => {
+    const out = await parentPost('/api/calm/play-time', { minutes: Number((document.getElementById('playCustomAdv') || {}).value) });
+    const note = document.getElementById('playTimeRes');
+    if (note) note.textContent = out.saved ? 'Saved ✓' : (out.error || 'Could not save');
+    if (out.saved) flashSaved();
+  });
+  const modeCreative = document.getElementById('worldModeCreative');
+  const modeSurvival = document.getElementById('worldModeSurvival');
+  async function saveWorldMode(mode) {
+    const out = await parentPost('/api/calm/world/mode', { mode });
+    const note = document.getElementById('worldModeRes');
+    if (note) note.textContent = out.ok ? ('Private world mode: ' + (out.worldMode || mode)) : (out.error || 'Could not save');
+    if (out.ok) flashSaved();
+  }
+  if (modeCreative) modeCreative.addEventListener('click', () => saveWorldMode('creative'));
+  if (modeSurvival) modeSurvival.addEventListener('click', () => saveWorldMode('survival'));
+  const upd = document.getElementById('calmUpdateBtn');
+  if (upd) upd.addEventListener('click', async () => {
+    const out = await parentPost('/api/calm/updates', {});
+    const note = document.getElementById('calmUpdateRes');
+    if (note) note.textContent = out.summary || out.error || 'Checked.';
+  });
 })();
 </script>
 </body>

@@ -22,7 +22,7 @@ export const DEFAULTS = {
     smart: { name: 'gemini-2.5-flash', usdPer1kIn: 0.0003, usdPer1kOut: 0.0025, maxTokens: 1024, pollIntervalMs: 2000 },
   },
   weather: { latitude: null, longitude: null }, // set your own town's coordinates to use live weather
-  license: { key: '', trialDays: 30, priceMonthlyAud: 5, priceLifetimeAud: 80 },
+  license: { key: '', trialDays: 0, priceMonthlyAud: 0, priceLifetimeAud: 0 },
   feedWindowSec: 30,
   ai: {
     provider: 'auto', timeoutMs: 30000,

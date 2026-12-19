@@ -2,9 +2,37 @@
 
 [![Tests](https://github.com/imatsh/simple-ai-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/imatsh/simple-ai-bridge/actions/workflows/ci.yml)
 
+Free for families and small businesses — big companies pay.
+
+As copyright owner, I also grant free, perpetual permission for personal, home, family, and non-commercial use. Versions up to v0.9.5 remain available under the MIT License. The small-business limit is US$1M (2019 USD, inflation-adjusted).
+
+Provided 'as is', without warranty of any kind, to the fullest extent permitted by applicable law. Nothing here limits any mandatory consumer rights you may have in your country or region.
+
+Works in your own Roblox games, or any game built with Simple AI. Runs as an NPC, so it follows Roblox's rules.
+
+Optional Cloud AI keys must be set up and managed by a parent or guardian (18+ or the age of digital consent in your region) under that provider's own age, privacy, and billing terms. Spend figures are local estimates.
+
+`config.json` stores API keys locally. Protect the computer account and never share `config.json`. Anyone who deploys the optional Cloudflare relay operates that relay themselves.
+
+Simple AI Bridge is a local play buddy for Minecraft and Roblox. It runs on your own computer.
+
+PolyForm Small Business License 1.0.0 covers homes, families, and small businesses with fewer than 100 people and less than US$1M annual revenue. There are no nag screens, trials, or licence keys.
+
+## Three green lights
+
+1. **AI Ready.** Start local AI, or save your own cloud key.
+2. **Game Open.** For Minecraft, press **Start Private World (This PC only)** after you accept the Minecraft EULA. For Roblox, open `starter.rbxlx` in Roblox Studio.
+3. **Connected!** In Minecraft: Multiplayer → Direct Connection → type `localhost`. In Roblox Studio, press Play and say hi in chat.
+
+Tries to block unsafe chat and personal details. Filters help keep chat kids-friendly, though no automated filter is 100% perfect. Parent supervision is always recommended for young players.
+
+NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
+
+Not affiliated with, endorsed by, or sponsored by Roblox Corporation.
+
 ### Give Your Minecraft World an AI Buddy — Free & Kid-Safe
 
-**Built by a dad in Tasmania for his kids.** Imagine playing Minecraft solo or with family and having an AI buddy right there to **insta-build forts, houses, towns, and starter worlds**, run built-in mini-games (**Floor Is Lava**, **Capture the Wool**, **Treasure Hunt**), or team up and battle alongside you — with **one-click Undo** if anything gets messy.
+Imagine playing Minecraft solo or with family and having an AI buddy right there to **insta-build forts, houses, towns, and starter worlds**, run built-in mini-games (**Floor Is Lava**, **Capture the Wool**, **Treasure Hunt**), or team up and battle alongside you — with **one-click Undo** if anything gets messy.
 
 - **Free at home (or big-brain AI if you want):** Runs 100% free on your own computer using local AI (Ollama) and instant button triggers — or plug in Gemini, Claude, ChatGPT, or Grok whenever you want bigger builds.
 - **Play together across devices:** Works on PC (Java), plus Xbox, Switch, iPad, and phones when connected via Geyser.
@@ -107,7 +135,7 @@ One local dashboard (works on a second monitor, or your phone over Wi-Fi) that h
 
 1. **Family & Mates (free forever):** kid-safe PG toggle, one-click Undo, a daily credit cap, and the zero-setup **Collab Guest Pass** (friends hop on your server and are detected automatically).
 2. **Budget / $0 Setup (free forever):** built around free Gemini keys, **13 Zero-Credit Instant Triggers** and **Two-Brain Routing** (cheap/free model for chatter, smart model only for big builds).
-3. **Streamer Live (Streamer Pro, 30-day free trial):** second-screen control deck with Panic Pause/Cancel, a transparent OBS Hype-Train overlay, stream hooks (Twitch chat, Streamlabs, StreamElements, YouTube, TikTok), talking AI personas, OBS highlight markers, Cross-Stream Sabotage, the AI Cameraman, the Vision Build-Battle Judge, the **Mega Collab SMP** (up to 20 streamers, free Guest Passes) and **Discord Auto-Whitelist**.
+3. **Streamer Live (Streamer Pro, free):** second-screen control deck with Panic Pause/Cancel, a transparent OBS Hype-Train overlay, stream hooks (Twitch chat, Streamlabs, StreamElements, YouTube, TikTok), talking AI personas, OBS highlight markers, Cross-Stream Sabotage, the AI Cameraman, the Vision Build-Battle Judge, the **Mega Collab SMP** (up to 20 streamers, free Guest Passes) and **Discord Auto-Whitelist**.
 
 ## Hard credit and budget controls
 
@@ -118,7 +146,7 @@ Nobody should get a surprise AI bill mid-stream:
 - **Local spend cap (estimate) + 80% Eco-Mode:** at 80% of your daily cap replies get shorter and polling slows instead of cutting out; at 100% paid AI stops and **Safe $0 Mode** takes over while triggers keep firing.
 - **Live Spend Meter + Panic Pause:** estimated session usage on the control screen, plus a one-click pause/cancel if chat gets wild.
 
-> **Billing & Liability Notice:** Simple AI Bridge starts in **Safe $0 Mode** with no AI keys and runs on your own computer. Its spend meter and daily cap are local estimates based on token prices, not a limit set by your AI provider. If you add your own paid AI key, you're responsible for that provider account and its charges, so please also set a hard spending limit in your provider's dashboard. This software comes "as is" under the [MIT License](LICENSE), but nothing here limits any rights you have under the Australian Consumer Law.
+> **Billing & Liability Notice:** Simple AI Bridge starts in **Safe $0 Mode** with no AI keys and runs on your own computer. Its spend meter and daily cap are local estimates based on token prices, not a limit set by your AI provider. If you add your own paid AI key, you're responsible for that provider account and its charges, so please also set a hard spending limit in your provider's dashboard. This software comes "as is" under the [PolyForm Small Business License 1.0.0](LICENSE), but nothing here limits any rights you have under the Australian Consumer Law.
 
 ## Never start on a blank map: 4 one-click starter worlds
 Every pack is built with chunked `/fill` commands (split under Minecraft's 32,768-block limit) and saves an **undo snapshot** first.
@@ -318,7 +346,7 @@ Anything that talks MCP over HTTP POST (protocol 2025-06-18, 2025-03-26, 2024-11
 node setup.mjs          # friendly wizard: PC or rented server, RCON, cap, Safe $0 / Ollama, Discord; writes config.json
 node setup.mjs --check  # health check only
 node server.mjs         # or double-click a launcher
-npm test                # 373 automated tests (no network, no real AI)
+npm test                # 390 automated tests (no network, no real AI)
 node scripts/build-release.mjs   # optional: a clean release zip + SHA256SUMS.txt in dist-release/
 ```
 More in **SETUP.md** (real server, AI keys, OBS, relay), **FAQ.md** and **HELP.md**.
@@ -327,14 +355,14 @@ More in **SETUP.md** (real server, AI keys, OBS, relay), **FAQ.md** and **HELP.m
 
 | Edition | Price | What's included |
 | :--- | :--- | :--- |
-| **Free (Home & Mates)** | **$0 forever** | Bring your own key (or none), Java + Bedrock via Geyser, 12 Free Add-On Packs (7 co-op mini-games + 5 AI buddy personalities), Phone / Tablet Remote, every safety feature, Family Flat + Fort Battle starter worlds, 13 Zero-Credit triggers, Family & Budget modes, spend cap + Eco-Mode, kid-safe PG toggle, Collab Guest Pass, up to 2 bots |
-| **Streamer Pro** *(planned future tier — nothing is for sale yet)* | **Free during open-source preview** *(planned later: 30-day free trial, then optional A$5/month manual top-up or A$80 lifetime — never auto-charges)* | Everything in Free + Streamer Live deck, stream hooks and donations, OBS overlay and highlight markers, Chat-Builds-It, Dungeon Master, personas, challenge packs, Cross-Stream Sabotage, Cameraman, Build-Battle Judge, Mega Collab SMP with Lag Shield, Discord bot + Auto-Whitelist. **A$80 lifetime** also includes **permanent private Discord room access** and **early access to new worlds/creations before other players** |
+| **Free (Home & Mates)** | **$0 forever** | Bring your own key (or none), Java + Bedrock via Geyser, 12 Free Add-On Packs (7 co-op mini-games + 5 AI buddy personalities), Phone / Tablet Remote, every safety feature, Family Flat + Fort Battle starter worlds, 13 Zero-Credit triggers, Family & Budget modes, spend cap + Eco-Mode, kid-safe PG toggle, Collab Guest Pass, and bots with no paid cap |
+| **Streamer Pro** | **Free for homes and small businesses** | Everything in Free + Streamer Live deck, stream hooks and donations, OBS overlay and highlight markers, Chat-Builds-It, Dungeon Master, personas, challenge packs, Cross-Stream Sabotage, Cameraman, Build-Battle Judge, Mega Collab SMP with Lag Shield, Discord bot + Auto-Whitelist. |
 
-**Nothing is for sale right now** — this is a 100% free open-source preview while we gather player feedback. Planned future Streamer Pro supporter tier (later): 30-day free trial, then optional A$5/month manual top-up (never auto-charges) or A$80 lifetime (with private Discord room + early access to new worlds). Keys are checked locally and never phone home.
+**Nothing is for sale.** Homes and small businesses can use every feature. There is no trial timer, no price, and no licence check.
 
 ## What's Live vs Coming Soon
 
-- **Live in the code now (373/373 automated tests passing):** everything described above, including Safe $0 Mode, the status pill, the demo banner, `$0` Local Learning, the viral moment, the chaos poll, the spend simulator, the launchers, and the setup wizard. Live-playtested on Paper 1.21.6 and free local Ollama.
+- **Live in the code now (390/390 automated tests passing):** everything described above, including Safe $0 Mode, the status pill, the demo banner, `$0` Local Learning, the viral moment, the chaos poll, the spend simulator, the launchers, and the setup wizard. Live-playtested on Paper 1.21.6 and free local Ollama.
 - **Coming Soon:**
   - One-click desktop installers (`.exe` / `.dmg`); today it runs from the launchers or `node server.mjs`.
   - A public hosted relay URL for Cross-Stream Sabotage (the Worker code and `wrangler.toml` are ready to self-host).
@@ -410,5 +438,5 @@ Private stuff stays on your PC: `config.json` (your keys, RCON password, Discord
 
 ## License & Security
 
-- **License:** [MIT License](LICENSE) — free and open source (`Copyright (c) 2026 imatsh`).
+- **License:** [PolyForm Small Business License 1.0.0](LICENSE) — free for homes and small businesses (`Copyright (c) 2026 imatsh`).
 - **Security:** See [SECURITY.md](SECURITY.md) for private vulnerability reporting and how to self-audit the code with your own AI.

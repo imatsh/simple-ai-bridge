@@ -36,13 +36,13 @@ Press **PAUSE EVERYTHING**. New chat, donation and sabotage actions wait in a qu
 Each pack snapshots the land first, so **Undo last build** puts it back exactly. It spawns beside you (not on top of you), and only changes the world spawn if you tick that box. That spawn change is the one thing undo doesn't reverse. On a real server, set `rcon.stagingOrigin` first (see SETUP.md).
 
 ## How does Streamer Pro work?
-- **Free Home & Mates**: free forever, bring your own key, up to 2 bots.
-- **Streamer Pro**: 30-day free trial, then A$5/month or A$80 lifetime; keys checked locally, never phones home. A$5/month is a manual top-up (never auto-charges your card if you have the spare change), and A$80 lifetime includes permanent private Discord room access and early access to new worlds/creations before other players.
+- **Free Home & Mates**: free forever, bring your own key, and no bot cap.
+- **Streamer Pro**: free for homes and small businesses. There is no trial timer, no price, and no licence check.
 
 ## Free vs Pro?
 | | Free (Home & Mates) | Streamer Pro |
 |---|---|---|
-| Price | Free forever | 30 days free, then A$5/mo (manual top-up — never auto-charges) or A$80 lifetime (permanent private Discord room + early access to new worlds/creations) |
+| Price | Free forever | Free forever |
 | Triggers, undo, PG, guests, pets, pranks, starter worlds | Yes | Yes |
 | AI chat and voices | Yes | Yes |
 | Challenge packs, Dungeon Master, Between-Episodes Mystery, personas, Chat-Builds-It | No | Yes |

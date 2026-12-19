@@ -60,8 +60,8 @@ export function leakCheck(name, text) {
 }
 /** v0.8.3: the ONLY top-level files and folders that may go into the release zip (an explicit allowlist). */
 export const RELEASE_ROOT_FILES = ['.gitattributes', '.gitignore', 'CHANGELOG.md', 'FAQ.md', 'HELP.md', 'LICENSE', 'README.md', 'SECURITY.md', 'SETUP.md', 'Start-SimpleAIBridge.bat', 'Start-SimpleAIBridge.command', 'start.bat',
-  'config.example.json', 'llms.txt', 'mcp-stdio.mjs', 'package.json', 'server.mjs', 'setup.mjs', 'start-simple-ai-bridge.sh', 'test.mjs', 'wait-for-bridge.mjs'];
-export const RELEASE_DIRS = ['companion', 'docs', 'locales', 'packs', 'public', 'relay', 'roblox', 'scripts', 'src'];
+  'config.example.json', 'llms.txt', 'mcp-stdio.mjs', 'package.json', 'server.mjs', 'setup.mjs', 'start-simple-ai-bridge.sh', 'test.mjs', 'wait-for-bridge.mjs', 'THIRD-PARTY-NOTICES.txt'];
+export const RELEASE_DIRS = ['companion', 'docs', 'locales', 'packs', 'public', 'relay', 'roblox', 'scripts', 'skills', 'src'];
 /** v0.8.4 (M3/N16): exact file-level allowlist so nested stray files inside src/ or public/ can NEVER ship. */
 export const RELEASE_FILES = new Set([
   ...RELEASE_ROOT_FILES,
@@ -78,8 +78,9 @@ export const RELEASE_FILES = new Set([
   'docs/FREE-AI-STARTER.md',
   'packs/arcade/carnival.json',
   'roblox/SimpleAIBridge.luau', 'roblox/starter.rbxlx',
-  'src/addon-packs.mjs', 'src/arcade.mjs', 'src/builds.mjs', 'src/calm-api.mjs', 'src/calm-safety.mjs', 'src/calm-store.mjs', 'src/carnival.mjs', 'src/catalog.mjs', 'src/capture-the-wool.mjs', 'src/home-guard.mjs', 'src/locales-pack.mjs', 'src/local-ai.mjs', 'src/minecraft-lan.mjs', 'src/motion.mjs', 'src/referees.mjs', 'src/roblox-cloud.mjs', 'src/skills.mjs', 'src/updates.mjs', 'src/voice-offline.mjs', 'src/local-learning.mjs', 'src/ai-client.mjs', 'src/arenas.mjs', 'src/blocks.mjs', 'src/blueprints.mjs', 'src/npcs.mjs', 'src/signs.mjs', 'src/support-info.mjs', 'src/budget.mjs', 'src/cameraman.mjs', 'src/collab-smp.mjs',
-  'src/compat.mjs', 'src/config-file.mjs', 'src/config.mjs', 'src/discord.mjs', 'src/features.mjs', 'src/judge.mjs',
+  'skills/wave-hello.json', 'skills/small-house.json', 'skills/roblox-block.json',
+  'src/addon-packs.mjs', 'src/arcade.mjs', 'src/builds.mjs', 'src/calm-api.mjs', 'src/calm-safety.mjs', 'src/calm-store.mjs', 'src/carnival.mjs', 'src/catalog.mjs', 'src/roblox-blocks.mjs', 'src/capture-the-wool.mjs', 'src/home-guard.mjs', 'src/locales-pack.mjs', 'src/local-ai.mjs', 'src/launch.mjs', 'src/minecraft-lan.mjs', 'src/motion.mjs', 'src/referees.mjs', 'src/roblox-cloud.mjs', 'src/skills.mjs', 'src/updates.mjs', 'src/voice-offline.mjs', 'src/local-learning.mjs', 'src/ai-client.mjs', 'src/arenas.mjs', 'src/blocks.mjs', 'src/blueprints.mjs', 'src/npcs.mjs', 'src/signs.mjs', 'src/support-info.mjs', 'src/budget.mjs', 'src/cameraman.mjs', 'src/collab-smp.mjs',
+  'src/compat.mjs', 'src/config-file.mjs', 'src/config.mjs', 'src/discord.mjs', 'src/features.mjs', 'src/fresh-start.mjs', 'src/judge.mjs', 'src/local-world.mjs',
   'src/lan-remote.mjs', 'src/lanes.mjs', 'src/license.mjs', 'src/net-guard.mjs', 'src/obs.mjs', 'src/peace-of-mind.mjs',
   'src/presets.mjs', 'src/pro-modes.mjs', 'src/rcon.mjs', 'src/sabotage.mjs', 'src/server-doctor.mjs', 'src/spend-sim.mjs',
   'src/stage23.mjs', 'src/stream-hooks.mjs', 'src/streamdeck.mjs', 'src/triggers.mjs', 'src/tts-packs.mjs', 'src/world-memory.mjs', 'src/world-packs.mjs',

@@ -236,8 +236,8 @@ export class Squads {
     const names = (bots && bots.length ? bots : (this.config.botNames || [])).map(String).filter((n) => NAME_RE.test(n)).slice(0, 12);
     if (!names.length) throw new ToolError('Give bot names (letters, numbers, _).');
     const st = this.license.status();
-    const isFree = !st.hasKey && !st.trialActive;
-    const softNotice = isFree && names.length > 2 ? 'Heads up: the free Home & Mates edition is meant for up to 2 bots. If you stream with it, Streamer Pro covers bigger squads, or grab a free Starting Out key.' : null;
+    const isFree = false;
+    const softNotice = null;
     const teams = {}; def.teams.forEach((t) => (teams[t] = { members: [], score: 0, size: def.sizes[def.teams.indexOf(t)] }));
     names.forEach((n, i) => { const order = def.teams.filter((t) => teams[t].members.length < teams[t].size); const t = order.length ? order[i % order.length] : def.teams[i % def.teams.length]; teams[t].members.push(n); });
     if (this.squad) await this.#cleanup();

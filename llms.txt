@@ -178,7 +178,9 @@ Nothing below happens unless you turn that feature on. There is no telemetry, no
 
 1. Your chosen AI provider, only when you add a key or opt in:
    - Gemini: https://generativelanguage.googleapis.com
-   - an OpenAI-compatible base URL you set (ai.openai.baseUrl)
+   - an OpenAI-compatible base URL you set (ai.openai.baseUrl), including https://api.openai.com and https://api.x.ai
+   - Anthropic: https://api.anthropic.com
+   - Key pages linked from setup: https://aistudio.google.com/apikey, https://platform.openai.com/api-keys, https://console.anthropic.com/settings/keys, https://console.x.ai/
    - a local Ollama (default http://localhost:11434), which may only be on this computer or your home network
 2. Optional persona voices: POST {baseUrl}/audio/speech to the OpenAI-compatible speech endpoint you configure. It counts towards the spend cap and is blocked in Safe $0 Mode.
 3. Discord, only if configured:
@@ -189,7 +191,8 @@ Nothing below happens unless you turn that feature on. There is no telemetry, no
 5. Twitch chat, read-only and anonymous: wss://irc-ws.chat.twitch.tv:443, only when you connect your channel or link a collab guest's channel.
 6. Live weather: https://api.open-meteo.com, only if you set weather.latitude / longitude and use real-weather sync.
 7. Your Minecraft server: RCON over TCP to the host and port you configure (also used by Check My Server's optional connection test).
-8. OBS: the OBS WebSocket address you configure (default ws://127.0.0.1:4455). Only ws:// on this computer (127.0.0.1, ::1, localhost) is accepted; it reconnects every 10 s if OBS closes.
+8. OBS: the OBS WebSocket address you configure (default ws://127.0.0.1:4455).
+9. Minecraft private world setup, only after the EULA is accepted: https://piston-meta.mojang.com and https://piston-data.mojang.com. The page may link to https://adoptium.net for Java 21. Only ws:// on this computer (127.0.0.1, ::1, localhost) is accepted; it reconnects every 10 s if OBS closes.
 
 Every fetch and WebSocket above, and the RCON connection, goes through the OutboundLog in src/peace-of-mind.mjs, so the Safety Card shows each outside host contacted this session (0 in Safe $0 Mode). The Phone / Tablet Remote is inbound only (devices on your home network connect to you), and Free Add-On Packs never contact anything.
 
@@ -215,7 +218,7 @@ The test suite replaces network access with mocks. A guard fails the run if any 
 - Add-On Packs are data, never code: unknown fields are rejected and every command is built from allowlists (src/addon-packs.mjs, validateAddonPack, checkRawCommand).
 - Requests from any address other than this computer are refused before routing, whatever host or HOST the server binds to. The only exceptions are RFC 1918 private addresses reaching /remote and /api/remote/* when the remote is on, and /relay when sabotage.allowLocalRelay is true; the Host header must then be a plain IP (server.mjs, the guard at the top of the request handler).
 - Remote phones never see or fire the skin_reset trigger; trigger names and viewer names go through the PG text filter.
-- Licence: Simple AI Bridge is free in the Home lane; Streamer Pro is a 30-day free trial, then A$5/month or A$80 lifetime, with a licence key entered in the dashboard (POST /api/license/activate). No licence server is contacted.
+- Licence: Simple AI Bridge is free for homes and small businesses under the PolyForm Small Business License 1.0.0. There is no trial timer, no price, and no licence check. No licence server is contacted.
 - The Safe Debug Report removes keys, tokens, passwords, IP addresses and home-folder user names (src/peace-of-mind.mjs, redact).
 
 ## Run the tests
@@ -230,10 +233,15 @@ The suite covers Safe $0 Mode, budget caps, RCON chunking and undo, Discord (moc
 - [public/calm.html](public/calm.html), [public/calm.css](public/calm.css) and [public/calm.js](public/calm.js): GET / and GET /calm. The older dashboard stays at /index.html and is linked from the parent screen.
 - [locales/en.json](locales/en.json), [locales/es.json](locales/es.json) and [locales/pt-BR.json](locales/pt-BR.json): GET /locales/<name>.json. Any other safe name.json dropped in locales/ is served too. [src/locales-pack.mjs](src/locales-pack.mjs) checks key parity.
 - [src/calm-api.mjs](src/calm-api.mjs), [src/calm-store.mjs](src/calm-store.mjs), [src/calm-safety.mjs](src/calm-safety.mjs): setup, salted parent PIN, input and output filters, bedtime, play timer, local safety log. No upload.
+- [src/fresh-start.mjs](src/fresh-start.mjs): on the first launch of this update, deletes this app's own saved files inside its data folder. It does not touch config.json, Minecraft worlds, or any file outside that folder. No network.
 - [src/minecraft-lan.mjs](src/minecraft-lan.mjs): Open to LAN notes on UDP 224.0.2.60 port 4445, with a short timeout.
 - [src/roblox-cloud.mjs](src/roblox-cloud.mjs): Open Cloud messages capped at 1 KiB, MemoryStore TTL, backoff after HTTP 429. [roblox/SimpleAIBridge.luau](roblox/SimpleAIBridge.luau) and [roblox/starter.rbxlx](roblox/starter.rbxlx) filter AI lines and keep NPC chat in RAM for the visit.
 - [src/local-ai.mjs](src/local-ai.mjs): Ollama native /api/chat, Qwen3 think handling, and a local look for LM Studio and Jan.
-- [src/motion.mjs](src/motion.mjs), [src/skills.mjs](src/skills.mjs), [src/builds.mjs](src/builds.mjs), [src/catalog.mjs](src/catalog.mjs), [src/arcade.mjs](src/arcade.mjs): movement, data-only skills, undo, the $0 menu, and mini-games.
+- [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt): Node.js v22.24.0 MIT notice for the portable runtime.
+- [src/local-world.mjs](src/local-world.mjs): private Java world on this PC. Downloads Mojang's official server jar from piston-meta.mojang.com and piston-data.mojang.com only after the EULA is accepted, checks SHA-1, binds 127.0.0.1, and keeps worlds outside the settings folder. Java 21 can come from the Minecraft Launcher runtime. If Java is missing, the page links to adoptium.net. A mate world needs a parent PIN.
+- POST /api/calm/roblox/ping and POST /api/calm/roblox/chat: localhost only. A recent ping marks the game connected. Chat goes through the safety and personal-details filter.
+- [src/launch.mjs](src/launch.mjs): allowlisted launch of Ollama, Minecraft Launcher, and roblox/starter.rbxlx. Unknown targets are refused. A missing app does not stop the server. A saved OpenAI key uses api.openai.com only after the parent saves that key. If Ollama is missing, the page links to ollama.com/download. A missing Minecraft Launcher links to www.minecraft.net/download. A missing Roblox Studio links to create.roblox.com.
+- [src/motion.mjs](src/motion.mjs), [src/skills.mjs](src/skills.mjs), [src/builds.mjs](src/builds.mjs), [src/catalog.mjs](src/catalog.mjs), [src/roblox-blocks.mjs](src/roblox-blocks.mjs), [src/arcade.mjs](src/arcade.mjs): movement, data-only skills, undo, the $0 menu, Roblox parts and materials, and mini-games. Starter skills live in skills/*.json.
 - [src/carnival.mjs](src/carnival.mjs): Ferris wheel and minecart loop. Minecraft stays on a square grid. Roblox uses a HingeConstraint.
 - [src/voice-offline.mjs](src/voice-offline.mjs): optional voice, off unless a parent turns it on. No voice files are required.
 - [src/updates.mjs](src/updates.mjs): manual update check only, against api.github.com, and only after the parent button.
