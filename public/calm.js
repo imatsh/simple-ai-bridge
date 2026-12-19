@@ -175,6 +175,7 @@ function renderHome() {
     </div>
     ${stop}
     ${connectCard()}
+    ${helperBox()}
     <section class="box" id="starter-packs"><h2>${esc(L.home.packsTitle)}</h2><p>${esc(L.home.packsLead)}</p><p class="packs">${esc(L.home.packs)}</p></section>
     <section class="box"><h2>${esc(L.home.timerTitle)}</h2><p>${esc(timerLine())}</p>${bonus}</section>
     ${notice()}
@@ -185,7 +186,7 @@ function downloadBox() {
   const busy = state.pulling;
   return `<p class="hint">${esc(L.step2.downloadSize)}</p>
     ${busy ? '' : btn('primary', state.pullError ? 'pull-model' : 'pull-model', 'play', state.pullError ? L.step2.retryDownload : L.step2.downloadStarter)}
-    ${busy ? `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Number(state.pullPercent) || 0}"><span style="width:${Number(state.pullPercent) || 0}%"></span></div><p class="note" role="status">${esc(L.step2.downloading.replace('{pct}', String(state.pullPercent || 0)))}</p>${btn('quiet', 'pull-cancel', 'stop', L.step2.cancelDownload)}` : ''}
+    ${busy ? `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Number(state.pullPercent) || 0}"><span style="width:${Number(state.pullPercent) || 0}%"></span></div><p class="note" role="status">${esc((state.pullStage === 'Verifying…' ? L.step2.verifying : L.step2.downloading).replace('{pct}', String(state.pullPercent || 0)))}</p>${btn('quiet', 'pull-cancel', 'stop', L.step2.cancelDownload)}` : ''}
     ${state.pullError ? `<p class="note" role="status">${esc(state.pullError)}</p>` : ''}`;
 }
 function launchBtn(action, label) {
@@ -202,18 +203,29 @@ function connectCard() {
   const game = state.game || 'minecraft';
   const mc = game === 'minecraft' || game === 'both';
   const rb = game === 'roblox' || game === 'both';
-  const step = (n, label, on) => `<li class="${on ? 'on' : ''}">${esc(n + '. ' + label)}</li>`;
+  const step = (n, label, on, wait) => `<li class="${on ? 'on' : ''}"><span class="dot ${on ? 'on' : wait ? 'wait' : ''}" aria-hidden="true"></span>${esc(n + '. ' + label)}</li>`;
   return `<section class="box"><h2>${esc(L.home.connectTitle)}</h2>
-    <ol class="steps">${step(1, L.home.stepAi, state.aiReady)}${step(2, L.home.stepGame, state.gameOpen)}${step(3, L.home.stepConnected, state.gameReady)}</ol>
+    <ol class="steps">${step(1, L.home.stepAi, state.aiReady, !state.aiReady)}${step(2, L.home.stepGame, state.gameOpen, state.aiReady && !state.gameOpen)}${step(3, L.home.stepConnected, state.gameReady, state.gameOpen && !state.gameReady)}</ol>
+    ${state.lanWorldFound ? `<p class="note" role="status">${esc(L.home.worldFound)}</p>` : ''}
     ${state.gameReady ? btn('primary', 'try-pack', 'play', L.home.tryPack) : ''}
-    ${state.aiReady ? '' : launchBtn('start-ollama', L.step2.startOllama)}
+    ${state.aiReady ? `<p class="note"><span class="dot on" aria-hidden="true"></span>${esc(L.home.aiQuiet)}</p>` : launchBtn('start-ollama', L.step2.startOllama)}
     ${downloadBox()}
     ${missingLink('ollama')}
     ${btn('quiet', 'recheck-connect', 'search', L.step2.checkAgain)}
     ${state.launchNote ? `<p class="note" role="status">${esc(state.launchNote)}</p>` : ''}
-    ${mc ? `<h2>${esc(L.step1.gameMinecraft)}</h2>${launchBtn('launch-minecraft', L.home.openMinecraft)}${missingLink('minecraft')}<p>${esc(L.home.mcStep1)}</p><p>${esc(L.home.mcStep2)}</p>` : ''}
-    ${rb ? `<h2>${esc(L.step1.gameRoblox)}</h2>${launchBtn('launch-roblox', L.home.openRoblox)}${missingLink('roblox')}<p>${esc(L.home.rbStep1)}</p><p>${esc(L.home.rbStep2)}</p>` : ''}
+    ${mc ? `<div class="game-block"><h2>${esc(L.step1.gameMinecraft)}</h2>${launchBtn('launch-minecraft', L.home.openMinecraft)}${missingLink('minecraft')}<p>${esc(L.home.mcJava)}</p><p>${esc(L.home.mcBedrock)}</p><p>${esc(L.home.mcServer)}</p></div>` : ''}
+    ${rb ? `<div class="game-block"><h2>${esc(L.step1.gameRoblox)}</h2>${launchBtn('launch-roblox', L.home.openRoblox)}${missingLink('roblox')}<p>${esc(L.home.rbStep1)}</p><p>${esc(L.home.rbStep2)}</p></div>` : ''}
     <p><a class="link" href="/advanced">${esc(L.home.openAdvanced)}</a></p>
+  </section>`;
+}
+function helperBox() {
+  return `<section class="box"><h2>${esc(L.home.helperTitle)}</h2>
+    <p class="hint">${esc(L.home.helperLead)}</p>
+    <p class="note" role="status">${esc(state.helperGuide || L.home.guideStart)}</p>
+    <p class="pair"><button type="button" class="btn quiet" data-action="helper-chip" data-value="bedrock">${esc(L.home.chipBedrock)}</button><button type="button" class="btn quiet" data-action="helper-chip" data-value="esc">${esc(L.home.chipEsc)}</button><button type="button" class="btn quiet" data-action="helper-chip" data-value="pack">${esc(L.home.chipPack)}</button></p>
+    <label class="field" for="helper-text"><span class="lbl">${esc(L.home.helperAsk)}</span><textarea id="helper-text">${esc(state.helperDraft || '')}</textarea></label>
+    ${btn('quiet', 'helper-send', 'check', L.home.helperSend)}
+    ${state.helperReply ? `<p class="note helper-reply" role="status">${esc(state.helperReply)}</p>` : ''}
   </section>`;
 }
 function renderGate() {
@@ -564,6 +576,11 @@ app.addEventListener('click', (e) => {
   if (action === 'pull-model') return startPull();
   if (action === 'pull-cancel') return cancelPull();
   if (action === 'try-pack') { const box = document.getElementById('starter-packs'); if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if (action === 'helper-send') return sendHelper();
+  if (action === 'helper-chip') {
+    state.helperDraft = { bedrock: L.home.chipBedrock, esc: L.home.chipEsc, pack: L.home.chipPack }[value] || '';
+    return sendHelper();
+  }
   if (action === 'start-ollama') return launchNow('ollama');
   if (action === 'recheck-ai') return refreshAi();
   if (action === 'recheck-connect') return refreshConnect();
@@ -674,6 +691,7 @@ app.addEventListener('input', (e) => {
   if (t.id === 'blocklist') { state.blockText = t.value; return; }
   if (t.id === 'skill-paste') { state.skillDraft = t.value; return; }
   if (t.id === 'cloud-key') { state.keyDraft = t.value; return; }
+  if (t.id === 'helper-text') { state.helperDraft = t.value; return; }
   if (t.id === 'cloud-provider') { state.cloudProvider = t.value === 'openai' ? 'openai' : 'gemini'; return; }
   if (t.id === 'ai-model') { state.aiModel = t.value; api('POST', '/api/calm/ai-model', { model: t.value }); return; }
   if (t.dataset.profile && state.profiles[t.dataset.profile]) {
@@ -725,7 +743,8 @@ async function startPull() {
   if (!res.data || res.status >= 400) { state.pulling = false; state.pullError = (res.data && res.data.error) || L.common.saveFailed; return render(); }
   const tick = async () => {
     const st = await api('GET', '/api/calm/pull-status');
-    state.pullPercent = st.data && typeof st.data.percent === 'number' ? st.data.percent : state.pullPercent;
+    if (st.data && typeof st.data.percent === 'number') state.pullPercent = Math.max(state.pullPercent || 0, st.data.percent);
+    if (st.data && st.data.stage) state.pullStage = st.data.stage;
     if (st.data && st.data.cancelled) { state.pulling = false; return render(); }
     if (st.data && st.data.done) { state.pulling = false; await refreshAi(); await refreshConnect(); return; }
     if (st.data && st.data.error) { state.pulling = false; state.pullError = st.data.error; return render(); }
@@ -746,6 +765,8 @@ async function refreshConnect() {
     state.aiReady = !!res.data.aiReady;
     state.gameOpen = !!res.data.gameOpen;
     state.gameReady = !!res.data.gameReady;
+    state.lanWorldFound = !!res.data.lanWorldFound;
+    if (res.data.guide) state.helperGuide = res.data.guide;
   }
   render();
 }
@@ -764,6 +785,11 @@ async function launchNow(target) {
   if (state.step === 2) state.checkNote = state.launchNote;
   render();
   if (target === 'ollama') setTimeout(refreshAi, 800);
+}
+async function sendHelper() {
+  const res = await api('POST', '/api/calm/helper', { text: state.helperDraft || '' });
+  state.helperReply = (res.data && res.data.reply) || ((res.data && res.data.error) || L.common.saveFailed);
+  render();
 }
 async function saveCloudKey() {
   const res = await api('POST', '/api/calm/ai-key', { provider: state.cloudProvider, key: state.keyDraft });

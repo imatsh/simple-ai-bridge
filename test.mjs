@@ -4767,7 +4767,8 @@ describe('Phase 1: calm safety, games, and local AI', () => {
 
   test('Minecraft LAN notes parse, and Check Setup stays plain and local', async () => {
     const { parseLanAnnounce, MINECRAFT_COMPAT } = await import('./src/minecraft-lan.mjs');
-    assert.deepEqual(parseLanAnnounce(Buffer.from('[MOTD]Family World[/MOTD][AD]25565[/AD]')), { motd: 'Family World', port: 25565 });
+    assert.deepEqual(parseLanAnnounce(Buffer.from('[MOTD]Family World[/MOTD][AD]25565[/AD]')), { motd: 'Family World', port: 25565, kind: 'lan-game' });
+    assert.equal(parseLanAnnounce('[MOTD]X[/MOTD][AD]80[/AD]'), null);
     assert.equal(parseLanAnnounce('hello'), null);
     assert.equal(parseLanAnnounce('[MOTD]X[/MOTD][AD]99999[/AD]'), null);
     const t = await boot({}, { now: () => at(12, 0) });
@@ -5354,5 +5355,89 @@ describe('Phase 3: Cosmo fixes and worldwide PII', () => {
     assert.match(js, /pull-cancel/);
     assert.match(js, /try-pack/);
     assert.match(js, /downloadSize/);
+  });
+
+  test('setup helper stays local and read-only, LAN notes expire, and pull progress never drops back to zero', async () => {
+    const { parseLanAnnounce, createLanWatch } = await import('./src/minecraft-lan.mjs');
+    assert.equal(parseLanAnnounce('[MOTD]<b>Hi</b>[/MOTD][AD]25565[/AD]').motd, 'bHi/b');
+    let clockMs = 1000;
+    const listeners = {};
+    const fake = {
+      createSocket() {
+        return {
+          on(ev, fn) { listeners[ev] = fn; },
+          bind(_port, cb) { cb && cb(); },
+          addMembership() {},
+          close() {},
+          unref() {},
+        };
+      },
+    };
+    const watch = createLanWatch({ dgramImpl: fake, now: () => clockMs, ttlMs: 6000 });
+    listeners.message(Buffer.from('[MOTD]Oak World[/MOTD][AD]25565[/AD]'), { address: '127.0.0.1' });
+    assert.equal(watch.list().length, 1);
+    assert.equal(watch.list()[0].motd, 'Oak World');
+    clockMs += 7000;
+    assert.equal(watch.list().length, 0);
+    watch.close();
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      if (u.includes('/api/tags')) return new Response(JSON.stringify({ models: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (u.includes('/v1/models')) return new Response(JSON.stringify({ data: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (u.includes('/api/chat')) return new Response('no', { status: 503 });
+      if (u.includes('/api/pull')) {
+        const body = '{"status":"pulling manifest"}\n{"status":"downloading","completed":42,"total":100}\n{"status":"verifying sha256 digest"}\n{"status":"success","completed":100,"total":100}\n';
+        return new Response(body, { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    };
+    const t = await boot({}, { fetchImpl });
+    const before = (await t.get('/api/calm/state')).body;
+    const help = await t.post('/api/calm/helper', { text: 'How do I open a world?' });
+    assert.equal(help.status, 200);
+    assert.equal(help.body.readOnly, true);
+    assert.equal(help.body.fallback, true);
+    assert.match(help.body.reply, /Java Edition|Open to LAN/);
+    const after = (await t.get('/api/calm/state')).body;
+    assert.equal(after.safety, before.safety);
+    assert.equal(after.running, before.running);
+    const samplePhone = '0412' + ' 345 ' + '678';
+    const blocked = await t.post('/api/calm/helper', { text: 'my phone is ' + samplePhone });
+    assert.equal(blocked.status, 200);
+    assert.ok(!JSON.stringify(blocked.body).includes('0412'));
+    const away = await boot({}, { peerAddress: () => '192.168.1.20', fetchImpl });
+    assert.equal((await away.post('/api/calm/helper', { text: 'hello' })).status, 403);
+    await t.post('/api/calm/pull-model', { model: 'llama3.2' });
+    let seen = 0;
+    for (let i = 0; i < 20; i++) {
+      const st = await fetch(t.base + '/api/calm/pull-status');
+      assert.equal(st.headers.get('cache-control'), 'no-store');
+      const body = await st.json();
+      if (typeof body.percent === 'number') seen = Math.max(seen, body.percent);
+      if (body.done || body.error) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    assert.ok(seen >= 42);
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    const css = fs.readFileSync(path.join(ROOT, 'public', 'calm.css'), 'utf8');
+    assert.match(js, /Ask the Setup Helper|helperTitle/);
+    assert.match(js, /helper-chip/);
+    assert.match(js, /mcJava/);
+    assert.match(js, /worldFound/);
+    assert.match(css, /position: sticky/);
+    assert.match(css, /\.dot/);
+    const { detectMinecraftEditions } = await import('./src/launch.mjs');
+    const javaOnly = detectMinecraftEditions({ platform: 'linux', home: '/home/you', exists: (p) => p === '/home/you' + path.sep + '.minecraft' || String(p).endsWith('/.minecraft') });
+    assert.equal(javaOnly.java, true);
+    assert.equal(javaOnly.bedrock, false);
+    const bedrockOnly = detectMinecraftEditions({ platform: 'win32', env: { LOCALAPPDATA: 'C:\\Users\\you\\AppData\\Local', APPDATA: 'C:\\Users\\you\\AppData\\Roaming' }, exists: (p) => String(p).includes('Microsoft.MinecraftUWP_8wekyb3d8bbwe') });
+    assert.equal(bedrockOnly.bedrock, true);
+    assert.equal(bedrockOnly.java, false);
+    const editions = (await t.get('/api/calm/connect-status')).body.minecraftEditions;
+    assert.equal(typeof editions.java, 'boolean');
+    assert.equal(typeof editions.bedrock, 'boolean');
+    assert.equal(typeof editions.launcher, 'boolean');
+    assert.ok(help.body.status.minecraftEditions);
+    assert.doesNotMatch(js, /innerHTML\s*=\s*[^;]*motd/);
   });
 });

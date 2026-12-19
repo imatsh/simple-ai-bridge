@@ -6,7 +6,7 @@ import path from 'node:path';
 import { randomBytes, createHash } from 'node:crypto';
 import { CalmStore, cleanProfile, blocklistOf, PROFILES, BONUS_CHOICES } from './calm-store.mjs';
 import { filterText, testSafetyRules, validPin } from './calm-safety.mjs';
-import { discoverLan, MINECRAFT_COMPAT } from './minecraft-lan.mjs';
+import { discoverLan, MINECRAFT_COMPAT, createLanWatch } from './minecraft-lan.mjs';
 import { detectLocalEngines, ollamaChat } from './local-ai.mjs';
 import { listLocaleFiles, safeLocalePath } from './locales-pack.mjs';
 import { checkForUpdates } from './updates.mjs';
@@ -23,7 +23,7 @@ import { RIDDLES } from './pro-modes.mjs';
 import { robloxPartOk } from './roblox-blocks.mjs';
 import { blockAllowed } from './features.mjs';
 import { ROOT } from './config.mjs';
-import { launchTarget, maskSecret, readLocalModels, pickModel, STARTER_MODELS } from './launch.mjs';
+import { launchTarget, maskSecret, readLocalModels, pickModel, STARTER_MODELS, detectMinecraftEditions } from './launch.mjs';
 
 const LANG = /^[A-Za-z0-9_-]{1,40}$/;
 const GAMES = new Set(['', 'minecraft', 'roblox', 'both']);
@@ -39,10 +39,11 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   const skills = createSkillGate();
   const starters = loadStarterSkills(path.join(ROOT, 'skills'));
   const micGate = createMicGate();
-  const pull = { running: false, percent: 0, model: '', done: false, error: '', cancelled: false };
+  const pull = { running: false, percent: 0, model: '', done: false, error: '', cancelled: false, stage: '', mb: 0 };
   let pullAbort = null;
   const launchCool = new Map();
   let launcherOpened = false;
+  const lanWatch = createLanWatch({ now });
   const builds = createBuildLog();
   const calls = { updates: 0 };
   const pinTries = { n: 0, until: 0 };
@@ -112,6 +113,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'POST' && sub === 'pull-model') return pullModel(body);
     if (method === 'POST' && sub === 'pull-model/cancel') return cancelPull();
     if (method === 'GET' && sub === 'pull-status') return { status: 200, body: { ok: true, ...pull } };
+    if (method === 'POST' && sub === 'helper') return helper(body);
     if (method === 'POST' && sub === 'chat') return remember(body);
     return { status: 404, body: { ok: false, error: 'No such calm action.' } };
   }
@@ -389,8 +391,23 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const hasKey = !!(config?.ai?.gemini?.apiKey || config?.ai?.openai?.apiKey);
     const aiReady = store.data.ai === 'none' || (store.data.ai === 'cloud' && hasKey) || (store.data.ai !== 'cloud' && local.models.length > 0);
     const game = link.conn && typeof link.conn.status === 'function' ? link.conn.status() : null;
-    const gameReady = !!(game && game.mode === 'rcon' && !game.demo);
-    return { status: 200, body: { ok: true, aiReady, gameOpen: launcherOpened, gameReady, connected: gameReady, badge: local.badge, game: store.data.game, practice: !!(game && game.demo), step: gameReady ? 3 : launcherOpened ? 2 : aiReady ? 1 : 0 } };
+    const rconReady = !!(game && game.mode === 'rcon' && !game.demo);
+    const lanWorlds = lanWatch.list();
+    const lanWorldFound = lanWorlds.length > 0;
+    const gameReady = rconReady || lanWorldFound;
+    const editions = detectMinecraftEditions();
+    const snap = { aiReady, gameOpen: launcherOpened || lanWorldFound, gameReady, lanWorldFound, selectedGame: store.data.game || '', minecraftEditions: editions };
+    return { status: 200, body: { ok: true, aiReady, ollamaReady: local.engines.some((e) => e.id === 'ollama' && e.running), modelName: config?.ai?.ollama?.model || '', gameOpen: snap.gameOpen, gameReady, connected: gameReady, lanWorldFound, lanWorlds: lanWorlds.map((w) => w.motd), rconReady, minecraftEditions: editions, badge: local.badge, game: store.data.game, practice: !!(game && game.demo), guide: liveGuide(snap), step: gameReady ? 3 : snap.gameOpen ? 2 : aiReady ? 1 : 0 } };
+  }
+  function liveGuide(snap) {
+    if (snap.gameReady || snap.lanWorldFound) return 'World found! Click Try a Starter Pack to test your buddy in-game.';
+    if (snap.gameOpen && (snap.selectedGame === 'roblox')) return 'Click Play in Roblox Studio and chat to the NPC!';
+    if (snap.gameOpen) return "Once you're standing inside a Minecraft world, press Esc → Open to LAN → Start LAN World. I'm listening for your world automatically!";
+    const editions = snap.minecraftEditions || {};
+    if (snap.aiReady && editions.bedrock && !editions.java) return 'I see Minecraft for Windows (Bedrock) on this PC — open the Minecraft Launcher and pick Minecraft: Java Edition on the left sidebar (it\'s included with PC Minecraft), then click Play.';
+    if (snap.aiReady && editions.java) return 'Java Edition is on this PC. Click Open Minecraft Launcher, press Play, open Singleplayer, load a world, then press Esc, Open to LAN, and Start LAN World.';
+    if (snap.aiReady) return snap.selectedGame === 'roblox' ? 'AI is ready. Click Open starter.rbxlx in Roblox Studio.' : 'AI is ready. Click Open Minecraft Launcher, then pick Minecraft: Java Edition.';
+    return 'AI is not ready yet. Click Start Ollama, or click Download Starter AI if Ollama is running with no model.';
   }
   async function launch(body) {
     const target = body && body.target;
@@ -413,14 +430,28 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       try {
         const res = await fetchImpl('http://127.0.0.1:11434/api/pull', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: model, stream: true }), signal });
         if (!res || !res.ok) throw new Error('Ollama did not start the download.');
-        const text = await res.text();
-        if (signal.aborted) return;
-        for (const line of text.split('\n')) {
-          if (!line.trim()) continue;
-          let row = null;
-          try { row = JSON.parse(line); } catch { row = null; }
-          if (row && row.total > 0) pull.percent = Math.max(0, Math.min(100, Math.round((Number(row.completed) || 0) * 100 / row.total)));
+        let buf = '';
+        const take = (chunk) => {
+          buf += chunk;
+          const lines = buf.split('\n');
+          buf = lines.pop() || '';
+          for (const line of lines) applyPullLine(pull, line);
+        };
+        if (res.body && typeof res.body.getReader === 'function') {
+          const reader = res.body.getReader();
+          const dec = new TextDecoder();
+          while (true) {
+            const part = await reader.read();
+            if (part.done) break;
+            if (signal.aborted) return;
+            take(dec.decode(part.value, { stream: true }));
+          }
+          take(dec.decode());
+        } else {
+          take(await res.text());
         }
+        if (buf.trim()) applyPullLine(pull, buf);
+        if (signal.aborted) return;
         pull.percent = 100; pull.done = true; pull.running = false;
         if (typeof saveConfig === 'function') saveConfig({ ai: { ollama: { enabled: true, model }, provider: 'auto' } });
       } catch (e) {
@@ -431,10 +462,71 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     })();
     return { status: 200, body: { ok: true, ...pull } };
   }
+  function applyPullLine(state, line) {
+    if (!String(line || '').trim()) return;
+    let row = null;
+    try { row = JSON.parse(line); } catch { return; }
+    const status = String(row.status || '');
+    if (/verif/i.test(status)) state.stage = 'Verifying…';
+    else if (/download|pull/i.test(status)) state.stage = 'Downloading…';
+    if (row.total > 0) {
+      const pct = Math.max(0, Math.min(100, Math.round((Number(row.completed) || 0) * 100 / row.total)));
+      state.percent = Math.max(state.percent || 0, pct);
+      state.mb = Math.round(((Number(row.completed) || 0) / (1024 * 1024)) * 10) / 10;
+    }
+  }
   function cancelPull() {
     if (pullAbort) pullAbort.abort();
     pull.running = false; pull.cancelled = true; pull.done = false;
     return { status: 200, body: { ok: true, ...pull } };
+  }
+  const CHEAT = [
+    'Minecraft Java singleplayer: open Minecraft Launcher, pick Minecraft: Java Edition, press Play, open Singleplayer, load a world, then press Esc, Open to LAN, Start LAN World.',
+    'Minecraft for Windows (Bedrock) has no Open to LAN menu. Switch to Minecraft: Java Edition in the Minecraft Launcher.',
+    'A local, modded, or CurseForge Java server uses the host and port in Advanced.',
+    'Roblox: open starter.rbxlx in Roblox Studio, allow HTTP requests if asked, press Play, and chat to the NPC.',
+    'Starter packs are on Calm Home after the world is found. Try a starter pack.',
+  ].join(' ');
+  function fallbackHelp(question, snap) {
+    const q = String(question || '').toLowerCase();
+    if (/roblox|studio/.test(q)) return 'Open starter.rbxlx in Roblox Studio, allow HTTP requests if asked, press Play, and chat to the NPC.';
+    if (/bedrock|windows/.test(q) || (snap.minecraftEditions && snap.minecraftEditions.bedrock && !snap.minecraftEditions.java)) return 'I see Minecraft for Windows (Bedrock) on this PC — open the Minecraft Launcher and pick Minecraft: Java Edition on the left sidebar (it\'s included with PC Minecraft), then click Play.';
+    if (snap.minecraftEditions && snap.minecraftEditions.java && !/roblox|pack|server|curse|mod/.test(q)) return 'Java Edition is on this PC. Open Minecraft Launcher, press Play, open Singleplayer, load a world, then press Esc, Open to LAN, and Start LAN World.';
+    if (/server|curse|mod/.test(q)) return 'For a local or modded Java server, set the host and port in Advanced.';
+    if (/pack/.test(q)) return snap.lanWorldFound ? 'World found. Your buddy is ready. Press Try a starter pack.' : 'Starter packs appear after the Java world is open to LAN.';
+    if (snap.lanWorldFound) return 'World found! Your buddy is ready.';
+    return 'Open Minecraft Launcher, pick Minecraft: Java Edition, press Play, load a singleplayer world, then press Esc, Open to LAN, and Start LAN World.';
+  }
+  async function helper(body) {
+    const incoming = filterText(String(body.text || '').slice(0, 400), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'in', topics: store.topicsFor() });
+    if (!incoming.ok) return { status: 200, body: { ok: true, readOnly: true, reply: incoming.text, fallback: true } };
+    const local = await readLocalModels({ fetchImpl });
+    const snap = {
+      ollamaReady: local.engines.some((e) => e.id === 'ollama' && e.running),
+      modelName: config?.ai?.ollama?.model || '',
+      selectedGame: store.data.game || '',
+      lanWorldFound: lanWatch.list().length > 0,
+      bridgeOn: !!store.data.running,
+      minecraftEditions: detectMinecraftEditions(),
+    };
+    let reply = fallbackHelp(incoming.text, snap);
+    let fallback = true;
+    if (snap.ollamaReady) {
+      try {
+        const chat = await ollamaChat({
+          model: snap.modelName || 'llama3.2',
+          timeoutMs: 9000,
+          fetchImpl,
+          messages: [
+            { role: 'system', content: 'Answer only from this verified setup sheet. Do not invent menu names. ' + CHEAT + ' Status: ' + JSON.stringify(snap) },
+            { role: 'user', content: incoming.text },
+          ],
+        });
+        if (chat && chat.ok && chat.text) { reply = chat.text; fallback = false; }
+      } catch { /* the verified sheet is the answer when the local AI is slow */ }
+    }
+    const outgoing = filterText(String(reply).slice(0, 600), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
+    return { status: 200, body: { ok: true, readOnly: true, reply: outgoing.text, fallback, guide: liveGuide({ aiReady: snap.ollamaReady || store.data.ai === 'none', gameOpen: launcherOpened || snap.lanWorldFound, gameReady: snap.lanWorldFound, lanWorldFound: snap.lanWorldFound, selectedGame: snap.selectedGame, minecraftEditions: snap.minecraftEditions }), status: snap } };
   }
   function connect(body) {
     if (publicServerBlocked(body.host, store.data.publicGuard !== false)) return { status: 403, body: { ok: false, error: 'That server is on the public internet. The home guard is on.' } };

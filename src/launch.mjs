@@ -95,7 +95,23 @@ export function robloxStudioPath({ platform = process.platform, env = process.en
 
 export function minecraftStorePresent({ env = process.env, exists = fs.existsSync } = {}) {
   const local = env.LOCALAPPDATA || '';
+  // Minecraft Launcher package only. Minecraft for Windows (Bedrock) is a different app and is not opened here.
   return exists(path.join(local, 'Packages', 'Microsoft.4297127D64EC6_8wekyb3d8bbwe'));
+}
+
+export const MINECRAFT_LAUNCHER_APP = 'shell:AppsFolder\\Microsoft.4297127D64EC6_8wekyb3d8bbwe!Minecraft';
+
+/** Read-only look at the usual install folders. Nothing is opened or changed. */
+export function detectMinecraftEditions({ platform = process.platform, env = process.env, home = '', exists = fs.existsSync } = {}) {
+  const root = home || env.HOME || env.USERPROFILE || '';
+  const javaPaths = [];
+  if (platform === 'win32') javaPaths.push(path.join(env.APPDATA || '', '.minecraft'));
+  else if (platform === 'darwin') javaPaths.push(path.join(root, 'Library', 'Application Support', 'minecraft'));
+  else javaPaths.push(path.join(root, '.minecraft'));
+  const java = javaPaths.some((p) => p && exists(p));
+  const bedrock = platform === 'win32' && exists(path.join(env.LOCALAPPDATA || '', 'Packages', 'Microsoft.MinecraftUWP_8wekyb3d8bbwe'));
+  const launcher = minecraftCandidates(platform, env).some((p) => p && exists(p)) || minecraftStorePresent({ env, exists });
+  return { java, bedrock, launcher };
 }
 
 export async function launchTarget(target, {
@@ -120,7 +136,7 @@ export async function launchTarget(target, {
     const store = platform === 'win32' && minecraftStorePresent({ env, exists });
     if (!found && !store) return { status: 200, body: { ok: false, installed: false, getUrl: 'https://www.minecraft.net/download', message: "Couldn't find Minecraft Launcher automatically — open it from your Start menu or Applications folder." } };
     if (!found && store) {
-      const started = await spawnDetached('explorer.exe', ['shell:AppsFolder\\Microsoft.4297127D64EC6_8wekyb3d8bbwe!Minecraft'], spawnImpl);
+      const started = await spawnDetached('explorer.exe', [MINECRAFT_LAUNCHER_APP], spawnImpl);
       if (!started.ok) return { status: 200, body: { ok: false, installed: false, getUrl: 'https://www.minecraft.net/download', message: "Couldn't find Minecraft Launcher automatically — open it from your Start menu or Applications folder." } };
       return { status: 200, body: { ok: true, installed: true, opened: true, message: 'Minecraft Launcher was asked to open.' } };
     }
