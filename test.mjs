@@ -4642,6 +4642,15 @@ describe('Phase 1: calm safety, games, and local AI', () => {
     assert.match(js, /data-action="simple-edit"/);
     assert.match(js, /simpleControl\(focus\.profile, focus\.key\)/);
     assert.match(js, /state\.simpleFocus = null/);
+    assert.match(js, /data-action="simple-profile"/);
+    assert.match(js, /settingValue\(picked, key\)/);
+    assert.match(js, /L\.parent\.done/);
+    const save = js.slice(js.indexOf('async function pushSafety'), js.indexOf('async function flipToggle'));
+    assert.doesNotMatch(save, /simpleFocus = null/);
+    assert.match(js, /data-action="schedule-toggle"/);
+    assert.match(js, /data-action="safety-mode"/);
+    assert.match(js, /filtersOff/);
+    assert.doesNotMatch(js, /allOffNeedAdult/);
     const open = js.slice(js.indexOf("action === 'simple-edit'"), js.indexOf("action === 'simple-back'"));
     assert.match(open, /if \(!state\.parentUnlocked\)/);
     assert.ok(!/proMode\s*=/.test(open), 'opening one setting does not change Simple or Pro');
@@ -4660,6 +4669,11 @@ describe('Phase 1: calm safety, games, and local AI', () => {
     const setup = await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '1357' });
     const denied = await t.post('/api/calm/safety', { proMode: false, profiles: { young: { quietOn: true, filter: 40, start: '20:00' } } });
     assert.equal(denied.status, 401);
+    const adult = await t.post('/api/calm/safety', { safety: 'adult', proMode: false }, { 'x-parent-token': setup.body.token });
+    assert.equal(adult.status, 200);
+    assert.equal(adult.body.safety, 'adult');
+    const family = await t.post('/api/calm/safety', { safety: 'family', proMode: false }, { 'x-parent-token': setup.body.token });
+    assert.equal(family.body.safety, 'family');
     const saved = await t.post('/api/calm/safety', { proMode: false, profiles: { young: { quietOn: true, filter: 40, start: '20:00' } } }, { 'x-parent-token': setup.body.token });
     assert.equal(saved.status, 200);
     assert.equal(saved.body.proMode, false);
@@ -4686,7 +4700,10 @@ describe('Phase 1: calm safety, games, and local AI', () => {
     assert.match(js, /minutes: Number\(mins\)/);
     assert.ok(!/MAX_BONUS_MINUTES\s*=\s*15/.test(fs.readFileSync(path.join(ROOT, 'src', 'calm-store.mjs'), 'utf8')));
     assert.match(js, /timerQuiet/);
-    assert.match(js, /clockLabel\(young\.start\)/);
+    assert.match(js, /function timerProfile/);
+    assert.match(js, /clockLabel\(profile\.start\)/);
+    assert.doesNotMatch(js, /profiles\.young \|\| \{\}/);
+    assert.match(js, /bonus-cancel/);
     assert.ok(!js.includes('8:00 pm'), 'the page does not bake in 8:00 pm');
     assert.ok(!/data-action="bonus"/.test(js), 'the old one-click add is gone');
     for (const code of ['en', 'es', 'pt-BR']) {

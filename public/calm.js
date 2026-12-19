@@ -9,7 +9,7 @@ function defaults() {
   return {
     lang: 'en', step: 1, game: '', ai: '', safety: 'family',
     pin: '', pinDraft: '', parentPinDraft: '', pinSet: false, parentUnlocked: false, running: false, proMode: false, simpleFocus: null, logEntries: null,
-    lowSpec: false, publicGuard: true, streamer: false, voiceOn: false, patient: true, gameMasterNote: '', updateNote: '', skillNote: '', skillReady: '',
+    lowSpec: false, publicGuard: true, streamer: false, voiceOn: false, patient: true, gameMasterNote: '', updateNote: '', skillNote: '', skillReady: '', simpleProfile: 'young', activeProfile: 'young',
     toggles: { pii: true, buddy: true, block: false }, blockText: '',
     profiles: {
       young: { filter: 80, start: '19:00', end: '07:00', quietOn: false },
@@ -218,18 +218,24 @@ function profile(id, title) {
     <label class="field"><span class="lbl">${esc(L.parent.quietStart)}</span><input type="time" value="${esc(p.start)}" data-profile="${id}" data-key="start"></label>
     <label class="field"><span class="lbl">${esc(L.parent.quietEnd)}</span><input type="time" value="${esc(p.end)}" data-profile="${id}" data-key="end"></label>
     ${['scary', 'gore', 'violence', 'language'].map((key) => `<label class="field"><span class="lbl">${esc(L.parent[key])}</span><input type="range" min="0" max="100" value="${Math.max(0, Math.min(100, Number(p[key]) || 0))}" data-profile="${id}" data-key="${key}"></label>`).join('')}
-    <p>${esc(L.parent.schedule)} ${esc(p.scheduleOn ? L.common.on : L.common.off)}</p>
+    <button type="button" class="btn quiet" data-action="schedule-toggle" data-profile="${id}">${esc(L.parent.schedule)} ${esc(p.scheduleOn ? L.common.on : L.common.off)}</button>
     <label class="field"><span class="lbl">${esc(L.parent.scheduleStart)}</span><input type="time" value="${esc(p.scheduleStart || '08:00')}" data-profile="${id}" data-key="scheduleStart"></label>
     <label class="field"><span class="lbl">${esc(L.parent.scheduleEnd)}</span><input type="time" value="${esc(p.scheduleEnd || '19:00')}" data-profile="${id}" data-key="scheduleEnd"></label>
   </section>`;
 }
+function settingValue(id, key) {
+  const p = state.profiles[id] || {};
+  if (key === 'quietOn' || key === 'scheduleOn') return p[key] === true ? L.common.on : L.common.off;
+  if (key === 'start' || key === 'end' || key === 'scheduleStart' || key === 'scheduleEnd') return clockLabel(p[key]) || String(p[key] || '');
+  return String(Math.max(0, Math.min(100, Number(p[key]) || 0)));
+}
 function simpleLinks() {
   const keys = [['filter', 'filterLabel'], ['quietOn', 'quietToggle'], ['start', 'quietStart'], ['end', 'quietEnd'], ['scary', 'scary'], ['gore', 'gore'], ['violence', 'violence'], ['language', 'language'], ['scheduleOn', 'schedule'], ['scheduleStart', 'scheduleStart'], ['scheduleEnd', 'scheduleEnd']];
   const people = [['young', 'profileYoung'], ['older', 'profileOlder'], ['guest', 'profileGuest']];
-  return people.map(([id, titleKey]) => {
-    const rows = keys.map(([key, labelKey]) => `<p><span>${esc(L.parent[labelKey])}</span> <button type="button" class="link" data-action="simple-edit" data-profile="${id}" data-key="${key}">${esc(L.parent.clickHere)}</button></p>`).join('');
-    return `<section class="box"><h2>${esc(L.parent[titleKey])}</h2>${rows}</section>`;
-  }).join('');
+  const picked = people.some(([id]) => id === state.simpleProfile) ? state.simpleProfile : 'young';
+  const picks = people.map(([id, titleKey]) => `<button type="button" class="btn quiet" data-action="simple-profile" data-value="${id}">${esc(L.parent[titleKey])}</button>`).join('');
+  const rows = keys.map(([key, labelKey]) => `<p><span>${esc(L.parent[labelKey])}: ${esc(settingValue(picked, key))}</span> <button type="button" class="link" data-action="simple-edit" data-profile="${picked}" data-key="${key}">${esc(L.parent.clickHere)}</button></p>`).join('');
+  return `<section class="box"><h2>${esc(L.parent.profilePick)}</h2><p class="pair">${picks}</p></section><section class="box"><h2>${esc(L.parent[people.find(([id]) => id === picked)[1]])}</h2>${rows}</section>`;
 }
 function renderSimpleEdit() {
   const focus = state.simpleFocus || {};
@@ -237,7 +243,7 @@ function renderSimpleEdit() {
   return `${header()}<main>
     <h1 id="page-title">${esc(titles[focus.profile] || '')}</h1>
     <section class="box">${simpleControl(focus.profile, focus.key)}</section>
-    <p><button type="button" class="link" data-action="simple-back">${esc(L.parent.simpleBack)}</button></p>
+    <p><button type="button" class="btn" data-action="simple-back">${esc(L.parent.done)}</button></p>
     ${notice()}
   </main>${footer(true)}`;
 }
@@ -258,6 +264,8 @@ function renderParent() {
       ${choice('mode', 'pro', L.parent.pro, L.parent.proHint, state.proMode)}
     </fieldset>
     ${summary}
+    <p class="pair"><button type="button" class="btn quiet" data-action="safety-mode" data-value="family">${esc(L.parent.familyMode)}</button><button type="button" class="btn quiet" data-action="safety-mode" data-value="adult">${esc(L.parent.adultMode)}</button></p>
+    ${state.safety === 'adult' ? `<p class="note" role="status">${esc(L.parent.filtersOff)}</p>` : ''}
     ${state.proMode ? '' : `<p class="pair"><button type="button" class="btn quiet" data-action="preset-defaults">${esc(L.parent.defaults)}</button><button type="button" class="btn quiet" data-action="preset-all-off">${esc(L.parent.allOff)}</button></p>`}
     ${hidden}
     <section class="box"><h2>${esc(L.parent.testTitle)}</h2><p>${esc(L.parent.testLead)}</p>${btn('primary', 'test-rules', 'check', L.parent.test)}${result}</section>
@@ -326,11 +334,18 @@ function clockLabel(hhmm) {
   const suffix = h >= 12 ? 'pm' : 'am';
   return (h % 12 || 12) + ':' + m[2] + ' ' + suffix;
 }
+function timerProfile() {
+  const ids = ['young', 'older', 'guest'];
+  const active = state.profiles[state.activeProfile];
+  if (active && active.quietOn === true) return active;
+  for (const id of ids) if (state.profiles[id] && state.profiles[id].quietOn === true) return state.profiles[id];
+  return null;
+}
 function timerLine() {
-  const young = state.profiles.young || {};
   const mins = String(state.minutes);
-  if (young.quietOn === true) {
-    const time = clockLabel(young.start);
+  const profile = timerProfile();
+  if (profile) {
+    const time = clockLabel(profile.start);
     if (time) return L.home.timerQuiet.replace('{mins}', mins).replace('{time}', time);
   }
   return L.home.timerBody.replace('{mins}', mins);
@@ -341,7 +356,7 @@ function bonusLabel(mins) {
 function bonusBox() {
   if (!state.askingParent) return `${btn('quiet', 'bonus-ask', 'clock', L.home.bonus)}<p class="hint">${esc(L.home.bonusHelp)}</p>`;
   const picks = [15, 30, 60, 120].map((n) => `<button type="button" class="btn quiet" data-action="bonus-confirm" data-value="${n}"><span>${esc(bonusLabel(n))}</span></button>`).join('');
-  return `<label class="field" for="bonus-pin"><span class="lbl">${esc(L.home.bonusAsk)}</span><input id="bonus-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" value="${esc(state.bonusPin)}"></label><p class="hint">${esc(L.home.bonusPick)}</p><div class="pair">${picks}</div>`;
+  return `<label class="field" for="bonus-pin"><span class="lbl">${esc(L.home.bonusAsk)}</span><input id="bonus-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" value="${esc(state.bonusPin)}"></label><p class="hint">${esc(L.home.bonusPick)}</p><div class="pair">${picks}</div><p><button type="button" class="link" data-action="bonus-cancel">${esc(L.home.bonusCancel)}</button></p>`;
 }
 async function api(method, path, body, token) {
   const headers = { 'content-type': 'application/json' };
@@ -452,7 +467,7 @@ async function unlock() {
 async function pushSafety() {
   const res = await api('POST', '/api/calm/safety', { safety: state.safety, proMode: state.proMode, toggles: state.toggles, blockText: state.blockText, profiles: state.profiles });
   if (!res.data || res.status >= 400) state.notice = (res.data && res.data.error) || L.common.saveFailed;
-  else { state.notice = ''; state.simpleFocus = null; applyServer(res.data); }
+  else { state.notice = ''; applyServer(res.data); }
   render();
 }
 async function flipToggle(key) {
@@ -510,6 +525,13 @@ app.addEventListener('click', (e) => {
     state.askingParent = true; state.bonusPin = ''; state.homeNotice = ''; return render();
   }
   if (action === 'bonus-confirm') return confirmBonus(value);
+  if (action === 'bonus-cancel') { state.askingParent = false; state.bonusPin = ''; state.homeNotice = ''; return render(); }
+  if (action === 'simple-profile') { if (['young', 'older', 'guest'].includes(value)) state.simpleProfile = value; return render(); }
+  if (action === 'safety-mode') {
+    if (!state.parentUnlocked) { state.step = 'gate'; return render(); }
+    if (value === 'adult' || value === 'family') state.safety = value;
+    return state.setupDone ? pushSafety() : render();
+  }
   if (action === 'schedule-toggle') {
     const id = el.dataset.profile;
     if (!state.parentUnlocked || !state.profiles[id]) return;
@@ -539,7 +561,7 @@ app.addEventListener('click', (e) => {
   if (action === 'simple-back') { state.simpleFocus = null; return render(); }
   if (action === 'preset-defaults' || action === 'preset-all-off') {
     if (!state.parentUnlocked) { state.step = 'gate'; return render(); }
-    if (action === 'preset-all-off' && state.safety !== 'adult') { state.notice = L.parent.allOffNeedAdult; return render(); }
+    if (action === 'preset-all-off') state.safety = 'adult';
     const level = action === 'preset-all-off' ? 0 : 80;
     for (const id of ['young', 'older', 'guest']) {
       state.profiles[id].filter = level;

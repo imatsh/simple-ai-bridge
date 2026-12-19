@@ -112,6 +112,7 @@
     "bonusAlready": "Extra time is already on. {mins} minutes are left.",
     "bonusNone": "Play time is used up for today.",
     "bonusNeedPin": "Set a parent PIN first. Then a parent can add time.",
+    "bonusCancel": "Cancel",
     "parentFirst": "Finish setup and set a parent PIN before opening Parent & Pro."
   },
   "parent": {
@@ -135,6 +136,11 @@
     "presetSummary": "Kids & Family Safe is on. Filters try to block unsafe text. Personal details are hidden.",
     "clickHere": "Click here to change",
     "simpleBack": "Back",
+    "done": "Done",
+    "profilePick": "Choose a profile",
+    "familyMode": "Family mode",
+    "adultMode": "Adult mode",
+    "filtersOff": "Filters are off for this profile.",
     "profileYoung": "Younger players",
     "profileOlder": "Older players",
     "profileGuest": "Guests",
