@@ -2,9 +2,27 @@
 
 [![Tests](https://github.com/imatsh/simple-ai-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/imatsh/simple-ai-bridge/actions/workflows/ci.yml)
 
+Free for families and small businesses — big companies pay.
+
+Simple AI Bridge is a local play buddy for Minecraft and Roblox. It runs on your own computer.
+
+PolyForm Small Business License 1.0.0 covers homes, families, and small businesses with fewer than 100 people and less than US$1M annual revenue. There are no nag screens, trials, or licence keys.
+
+## Three green lights
+
+1. **AI Ready.** Start local AI, or save your own cloud key.
+2. **Game Open.** For Minecraft, press **Start Private World (This PC only)** after you accept the Minecraft EULA. For Roblox, open `starter.rbxlx` in Roblox Studio.
+3. **Connected!** In Minecraft: Multiplayer → Direct Connection → type `localhost`. In Roblox Studio, press Play and say hi in chat.
+
+Tries to block unsafe chat and personal details. Filters help keep chat kids-friendly, though no automated filter is 100% perfect. Parent supervision is always recommended for young players.
+
+NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
+
+Not affiliated with, endorsed by, or sponsored by Roblox Corporation.
+
 ### Give Your Minecraft World an AI Buddy — Free & Kid-Safe
 
-**Built by a dad in Tasmania for his kids.** Imagine playing Minecraft solo or with family and having an AI buddy right there to **insta-build forts, houses, towns, and starter worlds**, run built-in mini-games (**Floor Is Lava**, **Capture the Wool**, **Treasure Hunt**), or team up and battle alongside you — with **one-click Undo** if anything gets messy.
+Imagine playing Minecraft solo or with family and having an AI buddy right there to **insta-build forts, houses, towns, and starter worlds**, run built-in mini-games (**Floor Is Lava**, **Capture the Wool**, **Treasure Hunt**), or team up and battle alongside you — with **one-click Undo** if anything gets messy.
 
 - **Free at home (or big-brain AI if you want):** Runs 100% free on your own computer using local AI (Ollama) and instant button triggers — or plug in Gemini, Claude, ChatGPT, or Grok whenever you want bigger builds.
 - **Play together across devices:** Works on PC (Java), plus Xbox, Switch, iPad, and phones when connected via Geyser.
@@ -318,7 +336,7 @@ Anything that talks MCP over HTTP POST (protocol 2025-06-18, 2025-03-26, 2024-11
 node setup.mjs          # friendly wizard: PC or rented server, RCON, cap, Safe $0 / Ollama, Discord; writes config.json
 node setup.mjs --check  # health check only
 node server.mjs         # or double-click a launcher
-npm test                # 373 automated tests (no network, no real AI)
+npm test                # 384 automated tests (no network, no real AI)
 node scripts/build-release.mjs   # optional: a clean release zip + SHA256SUMS.txt in dist-release/
 ```
 More in **SETUP.md** (real server, AI keys, OBS, relay), **FAQ.md** and **HELP.md**.
@@ -334,7 +352,7 @@ More in **SETUP.md** (real server, AI keys, OBS, relay), **FAQ.md** and **HELP.m
 
 ## What's Live vs Coming Soon
 
-- **Live in the code now (373/373 automated tests passing):** everything described above, including Safe $0 Mode, the status pill, the demo banner, `$0` Local Learning, the viral moment, the chaos poll, the spend simulator, the launchers, and the setup wizard. Live-playtested on Paper 1.21.6 and free local Ollama.
+- **Live in the code now (384/384 automated tests passing):** everything described above, including Safe $0 Mode, the status pill, the demo banner, `$0` Local Learning, the viral moment, the chaos poll, the spend simulator, the launchers, and the setup wizard. Live-playtested on Paper 1.21.6 and free local Ollama.
 - **Coming Soon:**
   - One-click desktop installers (`.exe` / `.dmg`); today it runs from the launchers or `node server.mjs`.
   - A public hosted relay URL for Cross-Stream Sabotage (the Worker code and `wrangler.toml` are ready to self-host).

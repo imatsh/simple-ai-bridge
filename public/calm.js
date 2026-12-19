@@ -18,6 +18,7 @@ function defaults() {
     },
     notice: '', checkNote: '', homeNotice: '', testResult: false, minutes: 45, setupDone: false,
     askingParent: false, bonusPin: '', aiBadge: '', aiModels: [], aiModel: '', cloudProvider: 'gemini', keyDraft: '', keyNote: '', launchNote: '', aiReady: false, gameReady: false, pulling: false, pullPercent: 0,
+    homeTab: '', world: null, eulaTick: false, matePin: '', mateHost: '', mateOwner: '', mateNote: '',
   };
 }
 let state = defaults();
@@ -132,9 +133,11 @@ function renderStep2() {
       ${state.aiModels.length ? `<label class="field" for="ai-model"><span class="lbl">${esc(L.step2.modelLabel)}</span><select id="ai-model">${state.aiModels.map((m) => `<option value="${esc(m)}"${m === state.aiModel ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></label>` : ''}
       ${downloadBox()}
     </section>` : '';
+  const keyLinks = { gemini: 'https://aistudio.google.com/apikey', openai: 'https://platform.openai.com/api-keys', anthropic: 'https://console.anthropic.com/settings/keys', xai: 'https://console.x.ai/' };
   const cloudBox = state.ai === 'cloud' ? `<section class="box">
-      <label class="field" for="cloud-provider"><span class="lbl">${esc(L.step2.providerLabel)}</span><select id="cloud-provider"><option value="gemini"${state.cloudProvider === 'gemini' ? ' selected' : ''}>Gemini</option><option value="openai"${state.cloudProvider === 'openai' ? ' selected' : ''}>OpenAI</option></select></label>
+      <label class="field" for="cloud-provider"><span class="lbl">${esc(L.step2.providerLabel)}</span><select id="cloud-provider"><option value="gemini"${state.cloudProvider === 'gemini' ? ' selected' : ''}>Gemini</option><option value="openai"${state.cloudProvider === 'openai' ? ' selected' : ''}>OpenAI</option><option value="anthropic"${state.cloudProvider === 'anthropic' ? ' selected' : ''}>Anthropic</option><option value="xai"${state.cloudProvider === 'xai' ? ' selected' : ''}>xAI</option></select></label>
       <label class="field" for="cloud-key"><span class="lbl">${esc(L.step2.keyLabel)}</span><input id="cloud-key" type="password" autocomplete="off" value="${esc(state.keyDraft)}"></label>
+      <p><a class="link" id="key-page" href="${esc(keyLinks[state.cloudProvider] || keyLinks.gemini)}">${esc(L.step2.getKey)}</a></p>
       ${btn('quiet', 'save-key', 'check', L.step2.saveKey)}
       ${state.keyNote ? `<p class="note" role="status">${esc(state.keyNote)}</p>` : ''}
     </section>` : '';
@@ -199,22 +202,50 @@ function missingLink(kind) {
   if (!row || !state.missing || !state.missing[kind]) return '';
   return `<p><a class="link" href="${row[0]}">${esc(row[1])}</a></p>${btn('quiet', 'recheck-connect', 'search', L.step2.checkAgain)}`;
 }
+function homeTab() {
+  if (state.homeTab === 'minecraft' || state.homeTab === 'roblox') return state.homeTab;
+  return state.game === 'roblox' ? 'roblox' : 'minecraft';
+}
+function nextStep() {
+  if (!state.running) return { action: 'start', label: L.home.start };
+  if (!state.aiReady && state.ai === 'local' && !state.pulling) return { action: 'pull-model', label: L.step2.downloadStarter };
+  if (!state.aiReady) return { action: 'start-ollama', label: L.step2.startOllama };
+  if (homeTab() === 'roblox' && !state.gameReady) return { action: 'launch-roblox', label: L.home.openRoblox };
+  if (homeTab() === 'minecraft' && !(state.world && state.world.eula)) return { action: 'world-eula', label: L.home.acceptEula };
+  if (homeTab() === 'minecraft' && !(state.world && state.world.ready)) return { action: 'world-start', label: L.home.startWorld };
+  if (state.gameReady) return { action: 'try-pack', label: L.home.tryPack };
+  return { action: 'recheck-connect', label: L.step2.checkAgain };
+}
 function connectCard() {
-  const game = state.game || 'minecraft';
-  const mc = game === 'minecraft' || game === 'both';
-  const rb = game === 'roblox' || game === 'both';
+  const tab = homeTab();
   const step = (n, label, on, wait) => `<li class="${on ? 'on' : ''}"><span class="dot ${on ? 'on' : wait ? 'wait' : ''}" aria-hidden="true"></span>${esc(n + '. ' + label)}</li>`;
+  const next = nextStep();
+  const world = state.world || {};
+  const join = world.ready ? `<div class="join-row"><p>${esc(L.home.joinLine)}</p><button type="button" class="btn quiet" data-action="copy-join">${esc(L.home.copyJoin)}</button></div>` : '';
+  const eula = `<label class="field"><span><input id="eula-tick" type="checkbox" ${state.eulaTick ? 'checked' : ''}> ${esc(L.home.eulaLabel)}</span></label>`;
+  const javaMiss = world.javaDownload && world.message && /Java/.test(world.message) ? `<p><a class="link" href="${esc(world.javaDownload)}">${esc(L.home.getJava)}</a></p>` : '';
   return `<section class="box"><h2>${esc(L.home.connectTitle)}</h2>
     <ol class="steps">${step(1, L.home.stepAi, state.aiReady, !state.aiReady)}${step(2, L.home.stepGame, state.gameOpen, state.aiReady && !state.gameOpen)}${step(3, L.home.stepConnected, state.gameReady, state.gameOpen && !state.gameReady)}</ol>
-    ${state.lanWorldFound ? `<p class="note" role="status">${esc(L.home.worldFound)}</p>` : ''}
-    ${state.gameReady ? btn('primary', 'try-pack', 'play', L.home.tryPack) : ''}
-    ${state.aiReady ? `<p class="note"><span class="dot on" aria-hidden="true"></span>${esc(L.home.aiQuiet)}</p>` : launchBtn('start-ollama', L.step2.startOllama)}
+    <p class="next-step-wrap">${btn('primary next-step', next.action, 'play', next.label)}</p>
+    ${state.aiReady ? `<p class="note"><span class="dot on" aria-hidden="true"></span>${esc(L.home.aiQuiet)}</p>` : ''}
     ${downloadBox()}
     ${missingLink('ollama')}
     ${btn('quiet', 'recheck-connect', 'search', L.step2.checkAgain)}
     ${state.launchNote ? `<p class="note" role="status">${esc(state.launchNote)}</p>` : ''}
-    ${mc ? `<div class="game-block"><h2>${esc(L.step1.gameMinecraft)}</h2>${launchBtn('launch-minecraft', L.home.openMinecraft)}${missingLink('minecraft')}<p>${esc(L.home.mcJava)}</p><p>${esc(L.home.mcBedrock)}</p><p>${esc(L.home.mcServer)}</p></div>` : ''}
-    ${rb ? `<div class="game-block"><h2>${esc(L.step1.gameRoblox)}</h2>${launchBtn('launch-roblox', L.home.openRoblox)}${missingLink('roblox')}<p>${esc(L.home.rbStep1)}</p><p>${esc(L.home.rbStep2)}</p></div>` : ''}
+    <div class="game-tabs" role="tablist">
+      <button type="button" class="btn quiet" role="tab" data-action="home-tab" data-value="minecraft" aria-pressed="${tab === 'minecraft' ? 'true' : 'false'}">${esc(L.step1.gameMinecraft)}</button>
+      <button type="button" class="btn quiet" role="tab" data-action="home-tab" data-value="roblox" aria-pressed="${tab === 'roblox' ? 'true' : 'false'}">${esc(L.step1.gameRoblox)}</button>
+    </div>
+    ${tab === 'minecraft' ? `<div class="game-block"><h2>${esc(L.step1.gameMinecraft)}</h2>${eula}${launchBtn('launch-minecraft', L.home.openMinecraft)}${missingLink('minecraft')}<p>${esc(L.home.mcJava)}</p><p>${esc(L.home.mcBedrock)}</p>${join}${javaMiss}${world.running ? btn('quiet', 'world-stop', 'stop', L.home.stopWorld) : ''}</div>` : ''}
+    ${tab === 'roblox' ? `<div class="game-block"><h2>${esc(L.step1.gameRoblox)}</h2>${launchBtn('launch-roblox', L.home.openRoblox)}${missingLink('roblox')}<p>${esc(L.home.rbStep1)}</p><p>${esc(L.home.rbStep2)}</p></div>` : ''}
+    <details class="game-block"><summary>${esc(L.home.mateTitle)}</summary>
+      <p class="hint">${esc(L.home.mateHint)}</p>
+      <label class="field" for="mate-pin"><span class="lbl">${esc(L.parent.pinLabel)}</span><input id="mate-pin" type="password" inputmode="numeric" maxlength="4" value="${esc(state.matePin)}"></label>
+      <label class="field" for="mate-host"><span class="lbl">${esc(L.home.mateHost)}</span><input id="mate-host" type="text" value="${esc(state.mateHost)}"></label>
+      <label class="field" for="mate-owner"><span class="lbl">${esc(L.home.mateOwner)}</span><input id="mate-owner" type="text" value="${esc(state.mateOwner)}"></label>
+      ${btn('quiet', 'mate-join', 'play', L.home.mateJoin)}
+      ${state.mateNote ? `<p class="note" role="status">${esc(state.mateNote)}</p>` : ''}
+    </details>
     <p><a class="link" href="/advanced">${esc(L.home.openAdvanced)}</a></p>
   </section>`;
 }
@@ -587,6 +618,12 @@ app.addEventListener('click', (e) => {
   if (action === 'save-key') return saveCloudKey();
   if (action === 'launch-minecraft') return launchNow('minecraft');
   if (action === 'launch-roblox') return launchNow('roblox_starter');
+  if (action === 'home-tab') { if (value === 'minecraft' || value === 'roblox') state.homeTab = value; return render(); }
+  if (action === 'world-eula') return acceptWorld();
+  if (action === 'world-start') return startWorld();
+  if (action === 'world-stop') return stopWorld();
+  if (action === 'copy-join') return copyJoin();
+  if (action === 'mate-join') return joinMate();
   if (action === 'safety') return pickSafety(value);
   if (action === 'back') { state.notice = ''; state.step = state.step === 3 ? 2 : 1; return render(); }
   if (action === 'next') return goNext();
@@ -690,9 +727,22 @@ app.addEventListener('input', (e) => {
   }
   if (t.id === 'blocklist') { state.blockText = t.value; return; }
   if (t.id === 'skill-paste') { state.skillDraft = t.value; return; }
-  if (t.id === 'cloud-key') { state.keyDraft = t.value; return; }
+  if (t.id === 'cloud-key') {
+    state.keyDraft = t.value;
+    const k = t.value.trim();
+    const guess = k.startsWith('AIza') ? 'gemini' : k.startsWith('sk-ant-') ? 'anthropic' : k.startsWith('xai-') ? 'xai' : k.startsWith('sk-') ? 'openai' : '';
+    if (guess) {
+      state.cloudProvider = guess;
+      const sel = document.getElementById('cloud-provider');
+      if (sel) sel.value = guess;
+      const link = document.getElementById('key-page');
+      const pages = { gemini: 'https://aistudio.google.com/apikey', openai: 'https://platform.openai.com/api-keys', anthropic: 'https://console.anthropic.com/settings/keys', xai: 'https://console.x.ai/' };
+      if (link) link.href = pages[guess];
+    }
+    return;
+  }
   if (t.id === 'helper-text') { state.helperDraft = t.value; return; }
-  if (t.id === 'cloud-provider') { state.cloudProvider = t.value === 'openai' ? 'openai' : 'gemini'; return; }
+  if (t.id === 'cloud-provider') { state.cloudProvider = ['gemini', 'openai', 'anthropic', 'xai'].includes(t.value) ? t.value : 'gemini'; return; }
   if (t.id === 'ai-model') { state.aiModel = t.value; api('POST', '/api/calm/ai-model', { model: t.value }); return; }
   if (t.dataset.profile && state.profiles[t.dataset.profile]) {
     state.profiles[t.dataset.profile][t.dataset.key] = t.type === 'range' ? Number(t.value) : t.value;
@@ -705,6 +755,12 @@ app.addEventListener('keydown', (e) => {
   if (e.target.id === 'bonus-pin') { e.preventDefault(); }
 });
 
+app.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.id === 'mate-pin') state.matePin = t.value;
+  if (t.id === 'mate-host') state.mateHost = t.value;
+  if (t.id === 'mate-owner') state.mateOwner = t.value;
+});
 app.addEventListener('change', (e) => {
   const t = e.target;
   if (t.dataset && t.dataset.profile && state.profiles[t.dataset.profile]) {
@@ -712,6 +768,10 @@ app.addEventListener('change', (e) => {
     if (state.setupDone) pushSafety();
   }
   if (t.id === 'blocklist') { state.blockText = t.value; if (state.setupDone) pushSafety(); }
+  if (t.id === 'eula-tick') state.eulaTick = !!t.checked;
+  if (t.id === 'mate-pin') state.matePin = t.value;
+  if (t.id === 'mate-host') state.mateHost = t.value;
+  if (t.id === 'mate-owner') state.mateOwner = t.value;
   if (t.id === 'skill-paste') state.skillDraft = t.value;
   if (t.id === 'skill-file' && t.files && t.files[0]) {
     const reader = new FileReader();
@@ -766,6 +826,7 @@ async function refreshConnect() {
     state.gameOpen = !!res.data.gameOpen;
     state.gameReady = !!res.data.gameReady;
     state.lanWorldFound = !!res.data.lanWorldFound;
+    if (res.data.world) state.world = res.data.world;
     if (res.data.guide) state.helperGuide = res.data.guide;
   }
   render();
@@ -786,6 +847,44 @@ async function launchNow(target) {
   render();
   if (target === 'ollama') setTimeout(refreshAi, 800);
 }
+async function acceptWorld() {
+  const tick = document.getElementById('eula-tick');
+  if (tick) state.eulaTick = !!tick.checked;
+  if (!state.eulaTick) { state.launchNote = L.home.eulaNeed; return render(); }
+  const res = await api('POST', '/api/calm/world/eula', { accept: true });
+  state.world = res.data || state.world;
+  state.launchNote = res.status < 400 ? L.home.eulaDone : ((res.data && res.data.error) || L.common.saveFailed);
+  render();
+}
+async function startWorld() {
+  const res = await api('POST', '/api/calm/world/start', {});
+  state.world = res.data && res.data.ready !== undefined ? res.data : state.world;
+  state.launchNote = (res.data && (res.data.message || res.data.error)) || '';
+  render();
+  refreshConnect();
+}
+async function stopWorld() {
+  const res = await api('POST', '/api/calm/world/stop', {});
+  state.world = res.data || state.world;
+  render();
+}
+async function copyJoin() {
+  try { await navigator.clipboard.writeText('localhost'); state.launchNote = L.home.copied; }
+  catch { state.launchNote = 'localhost'; }
+  render();
+}
+async function joinMate() {
+  const pin = document.getElementById('mate-pin');
+  const host = document.getElementById('mate-host');
+  const owner = document.getElementById('mate-owner');
+  if (pin) state.matePin = pin.value;
+  if (host) state.mateHost = host.value;
+  if (owner) state.mateOwner = owner.value;
+  const res = await api('POST', '/api/calm/mate-world', { pin: state.matePin, host: state.mateHost, owner: state.mateOwner });
+  state.mateNote = res.status < 400 ? (res.data.warning || L.home.mateOk) : ((res.data && res.data.error) || L.common.saveFailed);
+  state.matePin = '';
+  render();
+}
 async function sendHelper() {
   const res = await api('POST', '/api/calm/helper', { text: state.helperDraft || '' });
   state.helperReply = (res.data && res.data.reply) || ((res.data && res.data.error) || L.common.saveFailed);
@@ -795,6 +894,7 @@ async function saveCloudKey() {
   const res = await api('POST', '/api/calm/ai-key', { provider: state.cloudProvider, key: state.keyDraft });
   state.keyDraft = '';
   state.keyNote = res.status < 400 ? L.step2.keySaved.replace('{suffix}', res.data.suffix || '') : ((res.data && res.data.error) || L.common.saveFailed);
+  if (res.status < 400 && res.data && res.data.verified) state.aiReady = true;
   render();
 }
 async function boot() {

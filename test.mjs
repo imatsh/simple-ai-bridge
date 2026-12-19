@@ -1272,7 +1272,7 @@ describe('v0.5: zero personal info in the app and docs', () => {
     const bad = ['mail me: a.b' + '@' + 'example.org', 'AIza' + 'x'.repeat(35), 'sk-' + 'a'.repeat(30), 'https://discord.com/api/webhooks/' + '1'.repeat(18) + '/' + 'a'.repeat(60), 'my place: -12.3456' + ', 45.6789'];
     for (const s of bad) assert.ok(RULES.some(([, re]) => re.test(s)), s);
     for (const s of ['Built by a dad in Tasmania for his kids.', 'Ready to build', 'starter', 'Welcome', 'Version 0.8.5', 'x: 12, z: -40']) assert.ok(!RULES.some(([, re]) => re.test(s)), s);
-    assert.match(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'), /Built by a dad in Tasmania for his kids\./);
+    assert.match(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'), /Free for families and small businesses/);
   });
   test('public copy follows the trial playbook: no trust-system / lockout talk in README, FAQ or the UI', () => {
     for (const f of ['README.md', 'FAQ.md', 'public/index.html']) assert.ok(!/honou?r system|no hard[ ]lock|never[ ]locks? you out|nothing is (ever )?locked|lockouts?, ever/i.test(fs.readFileSync(path.join(ROOT, f), 'utf8')), f);
@@ -2564,7 +2564,7 @@ describe('v0.8: version, docs, audit headers and calm launchers', () => {
     for (const w of ['Two lanes', 'Home & Mates', 'Streamer Pro', 'Phone / Tablet Remote', 'Add-On Packs']) assert.ok(r.includes(w), 'README: ' + w);
     assert.ok(!h.includes('It only shows in **Streamer Live** mode'));
     for (const doc of [s, f, h, r, rd('llms.txt'), rd('public/index.html'), rd('public/remote.html')]) assert.ok(!/no hard[ ]lockout|honou?r system/i.test(doc));
-    assert.ok(r.includes('Built by a dad in Tasmania for his kids.'));
+    assert.ok(r.includes('Free for families and small businesses'));
   });
   test('every new v0.8 file starts with a plain-English audit header (telemetry, npm packages)', () => {
     for (const f of ['src/lanes.mjs', 'src/addon-packs.mjs', 'src/lan-remote.mjs', 'src/peace-of-mind.mjs', 'scripts/build-release.mjs', 'server.mjs']) {
@@ -4418,7 +4418,7 @@ describe('v0.9.3: live playtest polish + verified agent script + GitHub essentia
     const pj = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
     assert.equal(pj.license, 'PolyForm-Small-Business-1.0.0');
     assert.match(fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8'), /PolyForm Small Business License 1\.0\.0/);
-    assert.match(fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8'), /Permitted Purpose/);
+    assert.match(fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8'), /## Small Business/);
     const cl = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
     assert.ok(cl.indexOf('## [0.9.3] - 2026-12-13') > 0 && cl.indexOf('## [0.9.3]') < cl.indexOf('## [0.9.2]'));
   });
@@ -5258,7 +5258,7 @@ describe('Phase 3: Cosmo fixes and worldwide PII', () => {
       calls.push(u);
       if (u.includes('/api/tags')) return new Response(JSON.stringify({ models: [{ name: 'qwen2.5:3b' }, { name: 'llama3.2' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
       if (u.includes('/api/pull')) return new Response('{"status":"downloading","completed":42,"total":100}\n{"status":"success","completed":100,"total":100}\n', { status: 200 });
-      if (u.includes('/v1/models')) return new Response(JSON.stringify({ data: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (u.includes('/v1/models') || u.includes('generativelanguage.googleapis.com')) return new Response(JSON.stringify({ data: [], models: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
       return new Response('{}', { status: 404 });
     };
     const t = await boot({}, { fetchImpl, launchDeps: { exists: () => false, spawnImpl: () => { const err = new Error('missing'); const child = { on(ev, fn) { if (ev === 'error') queueMicrotask(() => fn(err)); }, unref() {} }; return child; }, portCheck: async () => false } });
@@ -5397,7 +5397,7 @@ describe('Phase 3: Cosmo fixes and worldwide PII', () => {
     assert.equal(help.status, 200);
     assert.equal(help.body.readOnly, true);
     assert.equal(help.body.fallback, true);
-    assert.match(help.body.reply, /Java Edition|Open to LAN/);
+    assert.match(help.body.reply, /Java Edition|Private World|localhost/);
     const after = (await t.get('/api/calm/state')).body;
     assert.equal(after.safety, before.safety);
     assert.equal(after.running, before.running);
@@ -5423,7 +5423,7 @@ describe('Phase 3: Cosmo fixes and worldwide PII', () => {
     assert.match(js, /Ask the Setup Helper|helperTitle/);
     assert.match(js, /helper-chip/);
     assert.match(js, /mcJava/);
-    assert.match(js, /worldFound/);
+    assert.match(js, /Start Private World|startWorld/);
     assert.match(css, /position: sticky/);
     assert.match(css, /\.dot/);
     const { detectMinecraftEditions } = await import('./src/launch.mjs');
@@ -5439,5 +5439,164 @@ describe('Phase 3: Cosmo fixes and worldwide PII', () => {
     assert.equal(typeof editions.launcher, 'boolean');
     assert.ok(help.body.status.minecraftEditions);
     assert.doesNotMatch(js, /innerHTML\s*=\s*[^;]*motd/);
+  });
+});
+
+describe('Playable Roblox place, private world, and cloud key setup', () => {
+  test('starter place has unique referents, a floor, spawn, HTTP, and a safe script', () => {
+    const place = fs.readFileSync(path.join(ROOT, 'roblox', 'starter.rbxlx'), 'utf8');
+    const refs = [...place.matchAll(/referent="([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(refs.length >= 8);
+    assert.equal(new Set(refs).size, refs.length);
+    assert.match(place, /<Item class="Workspace"/);
+    assert.match(place, /<Item class="HttpService"/);
+    assert.match(place, /<bool name="HttpEnabled">true<\/bool>/);
+    assert.match(place, /<Item class="ServerScriptService"/);
+    assert.match(place, /Name">Baseplate</);
+    assert.match(place, /<bool name="Anchored">true<\/bool>/);
+    assert.match(place, /<bool name="CanCollide">true<\/bool>/);
+    assert.match(place, /class="SpawnLocation"/);
+    assert.match(place, /AI character/);
+    assert.match(place, /Say hi in chat to talk to your AI buddy!/);
+    const cdata = [...place.matchAll(/<!\[CDATA\[([\s\S]*?)\]\]>/g)].map((m) => m[1]).join('\n');
+    assert.ok(cdata.includes('FilterStringAsync'));
+    assert.ok(!cdata.includes(']]>'));
+    assert.match(cdata, /api\/calm\/roblox\/ping/);
+    assert.match(cdata, /api\/calm\/roblox\/chat/);
+  });
+
+  test('Roblox ping marks the game connected and chat is filtered both ways', async () => {
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      if (u.includes('/api/tags')) return new Response(JSON.stringify({ models: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (u.includes('/api/chat')) return new Response(JSON.stringify({ message: { content: 'Hello from the buddy.' } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (u.includes('/v1/models')) return new Response(JSON.stringify({ data: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      return new Response('{}', { status: 404 });
+    };
+    const t = await boot({}, { fetchImpl });
+    const before = await t.get('/api/calm/connect-status');
+    assert.equal(before.body.robloxConnected, false);
+    const ping = await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    assert.equal(ping.status, 200);
+    const after = await t.get('/api/calm/connect-status');
+    assert.equal(after.body.robloxConnected, true);
+    assert.equal(after.body.gameReady, true);
+    assert.equal(after.body.step, 3);
+    const chat = await t.post('/api/calm/roblox/chat', { text: 'Please build a tower', player: 'Sam' });
+    assert.equal(chat.status, 200);
+    assert.equal(chat.body.action, 'tower');
+    assert.match(chat.body.reply, /buddy|Hello|Hi/i);
+    const samplePhone = '0412' + ' 345 ' + '678';
+    const blocked = await t.post('/api/calm/roblox/chat', { text: 'my phone is ' + samplePhone });
+    assert.ok(!JSON.stringify(blocked.body).includes('0412'));
+    assert.ok(!JSON.stringify(blocked.body).includes('345'));
+    const away = await boot({}, { peerAddress: () => '192.168.1.20', fetchImpl });
+    assert.equal((await away.post('/api/calm/roblox/ping', {})).status, 403);
+    assert.equal((await away.post('/api/calm/roblox/chat', { text: 'hi' })).status, 403);
+  });
+
+  test('private world refuses a download before the EULA, binds locally, and keeps the world on Fresh Start', async () => {
+    const { createLocalWorld, mateHostKind, serverPropertiesText, parseJavaVersion } = await import('./src/local-world.mjs');
+    const { wipeSavedAppData } = await import('./src/fresh-start.mjs');
+    assert.equal(parseJavaVersion('openjdk version "21.0.2"'), 21);
+    assert.equal(parseJavaVersion('java version "1.8.0_401"'), 8);
+    assert.equal(mateHostKind('192.168.1.20'), 'lan');
+    assert.equal(mateHostKind('8.8.8.8'), 'public');
+    assert.match(serverPropertiesText('secret-one'), /server-ip=127\.0\.0\.1/);
+    const root = mkTmp();
+    let downloads = 0;
+    const jar = Buffer.from('fake-server-jar');
+    const sha1 = (await import('node:crypto')).createHash('sha1').update(jar).digest('hex');
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      downloads++;
+      if (u.includes('version_manifest')) return new Response(JSON.stringify({ latest: { release: '1.21.1' }, versions: [{ id: '1.21.1', url: 'https://piston-meta.mojang.com/v1/packages/demo/1.21.1.json' }] }), { status: 200 });
+      if (u.includes('1.21.1.json')) return new Response(JSON.stringify({ downloads: { server: { url: 'https://piston-data.mojang.com/v1/objects/' + sha1 + '/server.jar', sha1 } } }), { status: 200 });
+      if (u.includes('server.jar')) return new Response(jar, { status: 200 });
+      return new Response('no', { status: 404 });
+    };
+    const world = createLocalWorld({ root, fetchImpl, execFileImpl: (_bin, _args, _opt, cb) => cb(null, '', 'openjdk version "21.0.2"'), spawnImpl: () => ({ stdout: { on() {} }, stderr: { on() {} }, stdin: { write() {} }, on() {}, unref() {} }) });
+    const denied = await world.start();
+    assert.equal(denied.ok, false);
+    assert.equal(downloads, 0);
+    const setup = await world.acceptEula();
+    assert.equal(setup.ok, true);
+    assert.ok(downloads >= 3);
+    const props = fs.readFileSync(world.propsPath(), 'utf8');
+    assert.match(props, /server-ip=127\.0\.0\.1/);
+    assert.match(props, /enable-rcon=true/);
+    const password = world.readPassword();
+    assert.ok(password.length >= 16);
+    assert.ok(!props.includes('change-me'));
+    const other = createLocalWorld({ root: mkTmp(), fetchImpl });
+    assert.notEqual(other.readPassword(), password);
+    fs.mkdirSync(path.join(world.worldDir, 'world'), { recursive: true });
+    fs.writeFileSync(path.join(world.worldDir, 'world', 'level.dat'), 'keep');
+    const dataDir = path.join(root, 'data');
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(path.join(dataDir, 'calm.json'), '{}');
+    wipeSavedAppData(dataDir, root);
+    assert.equal(fs.readFileSync(path.join(world.worldDir, 'world', 'level.dat'), 'utf8'), 'keep');
+    assert.equal(world.deleteWorld(false).ok, false);
+    assert.equal(fs.existsSync(path.join(world.worldDir, 'world', 'level.dat')), true);
+
+    const t = await boot({}, { appRoot: root, dataDir: path.join(root, 'data-live'), fetchImpl: async (url) => {
+      const u = String(url);
+      if (u.includes('/api/tags') || u.includes('/v1/models')) return new Response(JSON.stringify({ models: [], data: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      return new Response('{}', { status: 404 });
+    } });
+    const noPin = await t.post('/api/calm/mate-world', { host: '192.168.1.20', owner: 'Alex', pin: '0000' });
+    assert.equal(noPin.status, 401);
+    const page = await fetch(t.base + '/advanced');
+    const html = await page.text();
+    assert.match(html, /Back to Simple View/);
+    assert.match(html, /Roblox/);
+    const home = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    assert.match(home, /home-tab/);
+    assert.match(home, /Start Private World|startWorld/);
+    assert.doesNotMatch(home, /Open to LAN/);
+    assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'), /Open to LAN/);
+    const css = fs.readFileSync(path.join(ROOT, 'public', 'calm.css'), 'utf8');
+    assert.match(css, /display: block/);
+  });
+
+  test('cloud keys are detected, verified, masked, and local AI still auto-picks a chat model', async () => {
+    const { detectCloudProvider, pickModel } = await import('./src/launch.mjs');
+    assert.equal(detectCloudProvider('AIza' + 'demo'), 'gemini');
+    assert.equal(detectCloudProvider('sk-ant-' + 'demo'), 'anthropic');
+    assert.equal(detectCloudProvider('xai-' + 'demo'), 'xai');
+    assert.equal(detectCloudProvider('sk-' + 'demo'), 'openai');
+    assert.equal(pickModel(['nomic-embed-text', 'llama3.2:1b', 'qwen2.5:14b'], { lowSpec: true }), 'llama3.2:1b');
+    const seen = [];
+    const fetchImpl = async (url, init = {}) => {
+      const u = String(url);
+      seen.push(u);
+      if (u.includes('/api/tags')) return new Response(JSON.stringify({ models: [{ name: 'llama3.2' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (u.includes('/models')) {
+        const header = String(init.headers?.['x-api-key'] || init.headers?.authorization || init.headers?.['x-goog-api-key'] || '');
+        return new Response(JSON.stringify({ data: [] }), { status: header.includes('demo-key') ? 200 : 401, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response('{}', { status: 404 });
+    };
+    const t = await boot({}, { fetchImpl });
+    const key = 'sk-ant-' + 'demo-key-2468';
+    const saved = await t.post('/api/calm/ai-key', { key });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.body.provider, 'anthropic');
+    assert.equal(saved.body.model, 'claude-3-5-haiku-latest');
+    assert.equal(saved.body.verified, true);
+    assert.equal(saved.body.suffix, '2468');
+    assert.ok(!JSON.stringify(saved.body).includes(key));
+    assert.ok(seen.some((u) => u.includes('api.anthropic.com')));
+    await t.post('/api/calm/setup', { ai: 'cloud' });
+    const status = await t.get('/api/calm/connect-status');
+    assert.equal(status.body.aiReady, true);
+    const bad = await t.post('/api/calm/ai-key', { key: 'sk-' + 'nope-key-0000' });
+    assert.equal(bad.status, 400);
+    assert.ok(!JSON.stringify(bad.body).includes('nope-key'));
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    assert.match(js, /aistudio\.google\.com\/apikey/);
+    assert.match(js, /console\.anthropic\.com\/settings\/keys/);
+    assert.match(js, /console\.x\.ai/);
   });
 });

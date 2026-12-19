@@ -86,7 +86,7 @@ export async function createApp(opts = {}) {
   wipeSavedAppData(dataDir, appRoot);
   fs.mkdirSync(dataDir, { recursive: true });
   const publicDir = path.join(ROOT, 'public');
-  const calmApi = createCalmApi({ dataDir, now, fetchImpl: appFetch, updateFetch: opts.updateFetch || globalThis.fetch, conn: null, appRoot, config, saveConfig: (patch) => configFile.update(patch), launchDeps: opts.launchDeps || null });
+  const calmApi = createCalmApi({ dataDir, now, fetchImpl: appFetch, updateFetch: opts.updateFetch || globalThis.fetch, conn: null, appRoot, config, saveConfig: (patch) => configFile.update(patch), launchDeps: opts.launchDeps || null, worldDeps: opts.worldDeps || null });
 
   const settings = new JsonStore(path.join(dataDir, 'settings.json'), { uiMode: config.uiMode, pgSafe: config.pgSafe, secretsHidden: true, safeZero: false, dryRun: false, vibe: null });
   // v0.8 lanes: "home" (Home & Mates, free) or "streamer" (Streamer Pro), saved as "lane" in config.json.
@@ -982,6 +982,7 @@ export async function createApp(opts = {}) {
       for (const r of sse) r.end(); sse.clear();
       await Promise.race([addons.close().catch(() => {}), new Promise((r) => { const t = setTimeout(r, 1500); t.unref?.(); })]); // tidy a running mini-game first
       npcs.stop(); arenas.stop(); await referees.stop('closed').catch(() => {}); s23.worldPacks.stop?.(); await ctw.stop('closed').catch(() => {});
+      try { await calmApi.world.stop(); } catch { /* the private world is already stopped */ }
       conn.close(); s23.stop();
       await new Promise((r) => { server.close(() => r()); server.closeAllConnections?.(); });
     },

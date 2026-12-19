@@ -71,6 +71,23 @@ function spawnDetached(command, args, spawnImpl) {
   });
 }
 
+export const CLOUD_DEFAULTS = {
+  gemini: { model: 'gemini-2.0-flash', keyUrl: 'https://aistudio.google.com/apikey' },
+  openai: { model: 'gpt-4o-mini', keyUrl: 'https://platform.openai.com/api-keys', baseUrl: 'https://api.openai.com/v1' },
+  anthropic: { model: 'claude-3-5-haiku-latest', keyUrl: 'https://console.anthropic.com/settings/keys' },
+  xai: { model: 'grok-3-mini', keyUrl: 'https://console.x.ai/', baseUrl: 'https://api.x.ai/v1' },
+};
+
+/** Guess the cloud provider from a pasted key. Longer prefixes win, so sk-ant- is not treated as OpenAI. */
+export function detectCloudProvider(key) {
+  const k = String(key || '').trim();
+  if (k.startsWith('AIza')) return 'gemini';
+  if (k.startsWith('sk-ant-')) return 'anthropic';
+  if (k.startsWith('xai-')) return 'xai';
+  if (k.startsWith('sk-')) return 'openai';
+  return '';
+}
+
 export function isEmbeddingModel(name) {
   return /embed|nomic-embed|mxbai-embed|bge-|all-minilm|snowflake-arctic-embed/i.test(String(name || ''));
 }

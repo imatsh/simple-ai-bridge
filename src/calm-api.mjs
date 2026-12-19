@@ -23,7 +23,8 @@ import { RIDDLES } from './pro-modes.mjs';
 import { robloxPartOk } from './roblox-blocks.mjs';
 import { blockAllowed } from './features.mjs';
 import { ROOT } from './config.mjs';
-import { launchTarget, maskSecret, readLocalModels, pickModel, STARTER_MODELS, detectMinecraftEditions } from './launch.mjs';
+import { launchTarget, maskSecret, readLocalModels, pickModel, STARTER_MODELS, detectMinecraftEditions, detectCloudProvider, CLOUD_DEFAULTS } from './launch.mjs';
+import { createLocalWorld, createMateWorld } from './local-world.mjs';
 
 const LANG = /^[A-Za-z0-9_-]{1,40}$/;
 const GAMES = new Set(['', 'minecraft', 'roblox', 'both']);
@@ -31,7 +32,7 @@ const AIS = new Set(['', 'local', 'cloud', 'none']);
 
 function tokenHash(token) { return createHash('sha256').update(token).digest('hex'); }
 
-export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = globalThis.fetch, updateFetch = null, discover = discoverLan, localesDir = path.join(ROOT, 'locales'), conn = null, setLane = null, appRoot = ROOT, config = null, saveConfig = null, launchDeps = null } = {}) {
+export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = globalThis.fetch, updateFetch = null, discover = discoverLan, localesDir = path.join(ROOT, 'locales'), conn = null, setLane = null, appRoot = ROOT, config = null, saveConfig = null, launchDeps = null, worldDeps = null } = {}) {
   const link = { conn, setLane };
   const store = new CalmStore(path.join(dataDir, 'calm.json'), now);
   const tokens = new Map();
@@ -44,6 +45,10 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   const launchCool = new Map();
   let launcherOpened = false;
   const lanWatch = createLanWatch({ now });
+  const world = createLocalWorld({ root: appRoot, now, fetchImpl, lowSpec: () => !!store.data.lowSpec, ...(worldDeps || {}) });
+  const mate = createMateWorld({ now });
+  let robloxPingAt = 0;
+  const mateChat = { last: 0 };
   const builds = createBuildLog();
   const calls = { updates: 0 };
   const pinTries = { n: 0, until: 0 };
@@ -114,6 +119,15 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'POST' && sub === 'pull-model/cancel') return cancelPull();
     if (method === 'GET' && sub === 'pull-status') return { status: 200, body: { ok: true, ...pull } };
     if (method === 'POST' && sub === 'helper') return helper(body);
+    if (method === 'POST' && sub === 'roblox/ping') return robloxPing();
+    if (method === 'POST' && sub === 'roblox/chat') return robloxChat(body);
+    if (method === 'GET' && sub === 'world') return { status: 200, body: { ok: true, ...world.view(), mate: mate.view() } };
+    if (method === 'POST' && sub === 'world/eula') return worldEula(body);
+    if (method === 'POST' && sub === 'world/start') return worldStart();
+    if (method === 'POST' && sub === 'world/stop') return worldStop();
+    if (method === 'POST' && sub === 'world/delete') return worldDelete(body, token);
+    if (method === 'POST' && sub === 'mate-world') return mateConnect(body);
+    if (method === 'POST' && sub === 'mate-chat') return mateSay(body);
     if (method === 'POST' && sub === 'chat') return remember(body);
     return { status: 404, body: { ok: false, error: 'No such calm action.' } };
   }
@@ -367,7 +381,9 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
     const gemini = maskSecret(config?.ai?.gemini?.apiKey);
     const openai = maskSecret(config?.ai?.openai?.apiKey);
-    return { status: 200, body: { ok: true, ...local, model, picked: model, gemini, openai, provider: config?.ai?.provider || 'auto', pull: { ...pull } } };
+    const anthropic = maskSecret(config?.ai?.anthropic?.apiKey);
+    const xai = maskSecret(config?.ai?.xai?.apiKey);
+    return { status: 200, body: { ok: true, ...local, model, picked: model, gemini, openai, anthropic, xai, provider: config?.ai?.provider || 'auto', keyLinks: Object.fromEntries(Object.entries(CLOUD_DEFAULTS).map(([id, row]) => [id, row.keyUrl])), pull: { ...pull } } };
   }
   function saveModel(body) {
     const model = String(body.model || '').trim();
@@ -375,39 +391,172 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (typeof saveConfig === 'function') saveConfig({ ai: { ollama: { enabled: true, model }, provider: 'auto' } });
     return { status: 200, body: { ok: true, model } };
   }
-  function saveKey(body) {
-    const provider = body.provider === 'openai' ? 'openai' : body.provider === 'gemini' ? 'gemini' : '';
+  async function verifyCloudKey(provider, key) {
+    const spec = {
+      gemini: { url: 'https://generativelanguage.googleapis.com/v1beta/models', headers: { 'x-goog-api-key': key } },
+      openai: { url: 'https://api.openai.com/v1/models', headers: { authorization: 'Bearer ' + key } },
+      anthropic: { url: 'https://api.anthropic.com/v1/models', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' } },
+      xai: { url: 'https://api.x.ai/v1/models', headers: { authorization: 'Bearer ' + key } },
+    }[provider];
+    if (!spec) return false;
+    try {
+      const res = await fetchImpl(spec.url, { method: 'GET', headers: spec.headers, signal: AbortSignal.timeout(8000) });
+      return !!(res && res.ok);
+    } catch { return false; }
+  }
+  async function saveKey(body) {
     const key = String(body.key || '').trim();
-    if (!provider) return { status: 400, body: { ok: false, error: 'Choose Gemini or OpenAI.' } };
+    const guessed = detectCloudProvider(key);
+    const asked = ['gemini', 'openai', 'anthropic', 'xai'].includes(body.provider) ? body.provider : '';
+    const provider = guessed || asked;
+    if (!provider) return { status: 400, body: { ok: false, error: 'Paste a Gemini, OpenAI, Anthropic, or xAI key.' } };
     if (key.length < 8 || key.length > 200) return { status: 400, body: { ok: false, error: 'Paste the key, then press Save Key.' } };
+    const verified = await verifyCloudKey(provider, key);
+    if (!verified) return { status: 400, body: { ok: false, error: 'That key did not answer. Check it and try again.', provider } };
+    const model = CLOUD_DEFAULTS[provider].model;
     if (typeof saveConfig === 'function') {
-      if (provider === 'gemini') saveConfig({ ai: { provider: 'gemini', gemini: { apiKey: key } } });
-      else saveConfig({ ai: { provider: 'openai', openai: { apiKey: key, baseUrl: config?.ai?.openai?.baseUrl || 'https://api.openai.com/v1' } } });
+      if (provider === 'gemini') saveConfig({ ai: { provider: 'gemini', gemini: { apiKey: key } }, models: { fast: { name: model } } });
+      else if (provider === 'openai') saveConfig({ ai: { provider: 'openai', openai: { apiKey: key, baseUrl: CLOUD_DEFAULTS.openai.baseUrl, model } } });
+      else if (provider === 'anthropic') saveConfig({ ai: { provider: 'anthropic', anthropic: { apiKey: key, model } } });
+      else saveConfig({ ai: { provider: 'openai', xai: { apiKey: key, model }, openai: { apiKey: key, baseUrl: CLOUD_DEFAULTS.xai.baseUrl, model } } });
     }
-    return { status: 200, body: { ok: true, provider, ...maskSecret(key) } };
+    if (config && config.ai) {
+      config.ai.provider = provider === 'xai' ? 'openai' : provider;
+      if (provider === 'gemini') config.ai.gemini = { ...(config.ai.gemini || {}), apiKey: key };
+      if (provider === 'openai' || provider === 'xai') config.ai.openai = { ...(config.ai.openai || {}), apiKey: key, baseUrl: CLOUD_DEFAULTS[provider].baseUrl, model };
+      if (provider === 'anthropic') config.ai.anthropic = { apiKey: key, model };
+      if (provider === 'xai') config.ai.xai = { apiKey: key, model };
+    }
+    return { status: 200, body: { ok: true, provider, model, verified: true, ready: true, ...maskSecret(key) } };
   }
   async function connectStatus() {
     const local = await readLocalModels({ fetchImpl });
-    const hasKey = !!(config?.ai?.gemini?.apiKey || config?.ai?.openai?.apiKey);
+    const hasKey = !!(config?.ai?.gemini?.apiKey || config?.ai?.openai?.apiKey || config?.ai?.anthropic?.apiKey || config?.ai?.xai?.apiKey);
     const aiReady = store.data.ai === 'none' || (store.data.ai === 'cloud' && hasKey) || (store.data.ai !== 'cloud' && local.models.length > 0);
     const game = link.conn && typeof link.conn.status === 'function' ? link.conn.status() : null;
     const rconReady = !!(game && game.mode === 'rcon' && !game.demo);
     const lanWorlds = lanWatch.list();
     const lanWorldFound = lanWorlds.length > 0;
-    const gameReady = rconReady || lanWorldFound;
+    const robloxConnected = robloxPingAt > 0 && now() - robloxPingAt <= 15000;
+    const privateReady = world.view().ready;
+    const mateReady = mate.view().connected;
+    const gameReady = rconReady || privateReady || mateReady || robloxConnected;
     const editions = detectMinecraftEditions();
-    const snap = { aiReady, gameOpen: launcherOpened || lanWorldFound, gameReady, lanWorldFound, selectedGame: store.data.game || '', minecraftEditions: editions };
-    return { status: 200, body: { ok: true, aiReady, ollamaReady: local.engines.some((e) => e.id === 'ollama' && e.running), modelName: config?.ai?.ollama?.model || '', gameOpen: snap.gameOpen, gameReady, connected: gameReady, lanWorldFound, lanWorlds: lanWorlds.map((w) => w.motd), rconReady, minecraftEditions: editions, badge: local.badge, game: store.data.game, practice: !!(game && game.demo), guide: liveGuide(snap), step: gameReady ? 3 : snap.gameOpen ? 2 : aiReady ? 1 : 0 } };
+    const snap = { aiReady, gameOpen: launcherOpened || privateReady || robloxConnected || lanWorldFound, gameReady, lanWorldFound, robloxConnected, privateReady, selectedGame: store.data.game || '', minecraftEditions: editions };
+    return { status: 200, body: { ok: true, aiReady, ollamaReady: local.engines.some((e) => e.id === 'ollama' && e.running), modelName: config?.ai?.ollama?.model || '', gameOpen: snap.gameOpen, gameReady, connected: gameReady, lanWorldFound, lanWorlds: lanWorlds.map((w) => w.motd), rconReady, robloxConnected, privateReady, world: world.view(), minecraftEditions: editions, badge: local.badge, game: store.data.game, practice: !!(game && game.demo), guide: liveGuide(snap), step: gameReady ? 3 : snap.gameOpen ? 2 : aiReady ? 1 : 0 } };
   }
   function liveGuide(snap) {
-    if (snap.gameReady || snap.lanWorldFound) return 'World found! Click Try a Starter Pack to test your buddy in-game.';
+    if (snap.robloxConnected) return 'Roblox is connected. Say hi in chat to talk to your AI buddy.';
+    if (snap.privateReady || snap.gameReady) return 'The private world is ready. In Minecraft: Multiplayer, Direct Connection, type localhost.';
     if (snap.gameOpen && (snap.selectedGame === 'roblox')) return 'Click Play in Roblox Studio and chat to the NPC!';
-    if (snap.gameOpen) return "Once you're standing inside a Minecraft world, press Esc → Open to LAN → Start LAN World. I'm listening for your world automatically!";
     const editions = snap.minecraftEditions || {};
     if (snap.aiReady && editions.bedrock && !editions.java) return 'I see Minecraft for Windows (Bedrock) on this PC — open the Minecraft Launcher and pick Minecraft: Java Edition on the left sidebar (it\'s included with PC Minecraft), then click Play.';
-    if (snap.aiReady && editions.java) return 'Java Edition is on this PC. Click Open Minecraft Launcher, press Play, open Singleplayer, load a world, then press Esc, Open to LAN, and Start LAN World.';
-    if (snap.aiReady) return snap.selectedGame === 'roblox' ? 'AI is ready. Click Open starter.rbxlx in Roblox Studio.' : 'AI is ready. Click Open Minecraft Launcher, then pick Minecraft: Java Edition.';
+    if (snap.aiReady && editions.java) return 'Java Edition is on this PC. Click Start Private World, then join with localhost.';
+    if (snap.aiReady) return snap.selectedGame === 'roblox' ? 'AI is ready. Click Open starter.rbxlx in Roblox Studio.' : 'AI is ready. Click Start Private World (This PC only).';
     return 'AI is not ready yet. Click Start Ollama, or click Download Starter AI if Ollama is running with no model.';
+  }
+  function robloxPing() {
+    robloxPingAt = now();
+    return { status: 200, body: { ok: true, connected: true } };
+  }
+  function buildAction(text) {
+    const q = String(text || '').toLowerCase();
+    if (/\bferris\b/.test(q)) return 'ferris';
+    if (/\barch\b/.test(q)) return 'arch';
+    if (/\btower\b/.test(q)) return 'tower';
+    return '';
+  }
+  async function askAi(text) {
+    const model = config?.ai?.ollama?.model || 'llama3.2';
+    if (store.data.ai === 'local' || !store.data.ai || store.data.ai === 'none') {
+      try {
+        const chat = await ollamaChat({ model, timeoutMs: 8000, fetchImpl, messages: [
+          { role: 'system', content: 'You are a kids-friendly play buddy. Reply in one or two short sentences. You may suggest a tower, an arch, or a ferris wheel.' },
+          { role: 'user', content: text },
+        ] });
+        if (chat && chat.ok && chat.text) return chat.text;
+      } catch { /* a canned line is used when the local AI is quiet */ }
+    }
+    if (store.data.ai === 'cloud') {
+      const anthropicKey = config?.ai?.anthropic?.apiKey;
+      if (anthropicKey && config?.ai?.provider === 'anthropic') {
+        try {
+          const res = await fetchImpl('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-api-key': anthropicKey, 'anthropic-version': '2023-06-01' },
+            body: JSON.stringify({ model: config.ai.anthropic.model || CLOUD_DEFAULTS.anthropic.model, max_tokens: 120, messages: [{ role: 'user', content: text }] }),
+          });
+          const data = res && res.ok ? await res.json() : null;
+          const line = data?.content?.[0]?.text;
+          if (line) return String(line);
+        } catch { /* canned line below */ }
+      }
+      const key = config?.ai?.provider === 'openai' ? config?.ai?.openai?.apiKey : config?.ai?.gemini?.apiKey;
+      if (key && config?.ai?.provider === 'openai') {
+        try {
+          const res = await fetchImpl((config.ai.openai.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '') + '/chat/completions', {
+            method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
+            body: JSON.stringify({ model: config.ai.openai.model || 'gpt-4o-mini', messages: [{ role: 'user', content: text }] }),
+          });
+          const data = res && res.ok ? await res.json() : null;
+          const line = data?.choices?.[0]?.message?.content;
+          if (line) return String(line);
+        } catch { /* canned line below */ }
+      } else if (key) {
+        try {
+          const res = await fetchImpl('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' + encodeURIComponent(key), {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ text }] }] }),
+          });
+          const data = res && res.ok ? await res.json() : null;
+          const line = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (line) return String(line);
+        } catch { /* canned line below */ }
+      }
+    }
+    return 'Hi! I am your AI buddy. Ask me to build a tower, an arch, or a ferris wheel.';
+  }
+  async function robloxChat(body) {
+    const incoming = filterText(String(body.text || '').slice(0, 240), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'in', topics: store.topicsFor() });
+    if (!incoming.ok) {
+      store.addLog({ rule: incoming.flags[0] || 'filter', summary: 'A Roblox chat line was stopped.' });
+      const blocked = filterText(incoming.text, { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
+      return { status: 200, body: { ok: true, allowed: false, reply: blocked.text, action: '' } };
+    }
+    const raw = await askAi(incoming.text);
+    const outgoing = filterText(String(raw).slice(0, 400), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
+    return { status: 200, body: { ok: true, allowed: outgoing.ok, reply: outgoing.text, action: outgoing.ok ? buildAction(incoming.text) : '' } };
+  }
+  async function worldEula(body) {
+    if (body.accept !== true) return { status: 400, body: { ok: false, error: 'Tick Accept Minecraft EULA and Set Up first.' } };
+    const result = await world.acceptEula();
+    return { status: result.ok ? 200 : 502, body: result };
+  }
+  async function worldStart() {
+    const result = await world.start();
+    return { status: result.ok ? 200 : 409, body: result };
+  }
+  async function worldStop() {
+    return { status: 200, body: await world.stop() };
+  }
+  function worldDelete(body, token) {
+    if (store.pinSet() && !authed(token) && !store.checkPin(body.pin)) return { status: 401, body: { ok: false, error: 'A parent PIN is required to delete the saved world.' } };
+    const result = world.deleteWorld(body.confirm === true);
+    return { status: result.ok ? 200 : 400, body: result };
+  }
+  function mateConnect(body) {
+    const pinOk = store.checkPin(body.pin) || authed(body.token);
+    const result = mate.connect({ host: body.host, owner: body.owner, pinOk });
+    const status = result.ok ? 200 : (result.error && /PIN/.test(result.error) ? 401 : 400);
+    return { status, body: result };
+  }
+  function mateSay(body) {
+    const gate = mate.allowChat(body.player);
+    if (!gate.ok) return { status: 200, body: { ok: true, allowed: false, reply: gate.error } };
+    const incoming = filterText(String(body.text || '').slice(0, 240), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'in', topics: store.topicsFor() });
+    if (!incoming.ok) return { status: 200, body: { ok: true, allowed: false, reply: incoming.text } };
+    const outgoing = filterText(incoming.text, { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
+    return { status: 200, body: { ok: true, allowed: outgoing.ok, reply: outgoing.text } };
   }
   async function launch(body) {
     const target = body && body.target;
@@ -481,21 +630,20 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     return { status: 200, body: { ok: true, ...pull } };
   }
   const CHEAT = [
-    'Minecraft Java singleplayer: open Minecraft Launcher, pick Minecraft: Java Edition, press Play, open Singleplayer, load a world, then press Esc, Open to LAN, Start LAN World.',
-    'Minecraft for Windows (Bedrock) has no Open to LAN menu. Switch to Minecraft: Java Edition in the Minecraft Launcher.',
-    'A local, modded, or CurseForge Java server uses the host and port in Advanced.',
+    'Minecraft Java: click Start Private World (This PC only). When it is ready, open Multiplayer, Direct Connection, and type localhost.',
+    'Minecraft for Windows (Bedrock) cannot join that private Java world. Switch to Minecraft: Java Edition in the Minecraft Launcher.',
+    'A mate world needs a parent PIN. The usual home is this PC only.',
     'Roblox: open starter.rbxlx in Roblox Studio, allow HTTP requests if asked, press Play, and chat to the NPC.',
-    'Starter packs are on Calm Home after the world is found. Try a starter pack.',
+    'Starter packs are on Calm Home after the game is connected. Try a starter pack.',
   ].join(' ');
   function fallbackHelp(question, snap) {
     const q = String(question || '').toLowerCase();
     if (/roblox|studio/.test(q)) return 'Open starter.rbxlx in Roblox Studio, allow HTTP requests if asked, press Play, and chat to the NPC.';
     if (/bedrock|windows/.test(q) || (snap.minecraftEditions && snap.minecraftEditions.bedrock && !snap.minecraftEditions.java)) return 'I see Minecraft for Windows (Bedrock) on this PC — open the Minecraft Launcher and pick Minecraft: Java Edition on the left sidebar (it\'s included with PC Minecraft), then click Play.';
-    if (snap.minecraftEditions && snap.minecraftEditions.java && !/roblox|pack|server|curse|mod/.test(q)) return 'Java Edition is on this PC. Open Minecraft Launcher, press Play, open Singleplayer, load a world, then press Esc, Open to LAN, and Start LAN World.';
-    if (/server|curse|mod/.test(q)) return 'For a local or modded Java server, set the host and port in Advanced.';
-    if (/pack/.test(q)) return snap.lanWorldFound ? 'World found. Your buddy is ready. Press Try a starter pack.' : 'Starter packs appear after the Java world is open to LAN.';
-    if (snap.lanWorldFound) return 'World found! Your buddy is ready.';
-    return 'Open Minecraft Launcher, pick Minecraft: Java Edition, press Play, load a singleplayer world, then press Esc, Open to LAN, and Start LAN World.';
+    if (snap.minecraftEditions && snap.minecraftEditions.java && !/roblox|pack|server|curse|mod/.test(q)) return 'Java Edition is on this PC. Click Start Private World, then join with localhost.';
+    if (/server|curse|mod|mate/.test(q)) return 'A mate world needs a parent PIN. This PC stays the usual home.';
+    if (/pack/.test(q)) return 'Starter packs appear after the game is connected. Press Try a starter pack.';
+    return 'Click Start Private World (This PC only). When it is ready, open Multiplayer, Direct Connection, and type localhost.';
   }
   async function helper(body) {
     const incoming = filterText(String(body.text || '').slice(0, 400), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'in', topics: store.topicsFor() });
@@ -551,5 +699,5 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     return { status: 200, body: { ok: true, lines: chat.length } };
   }
 
-  return { handle, store, calls, chat, link };
+  return { handle, store, calls, chat, link, world, mate };
 }

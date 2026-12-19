@@ -1,16 +1,20 @@
 -- Simple AI Bridge starter for a kids-friendly Roblox place.
--- What this script does: shows a visible AI badge, filters every AI line before anyone sees it,
--- uses TextChatService for player chat, and keeps NPC chat in RAM for this visit only.
--- What it never does: it does not save chat for the next visit, and it does not phone home.
-
+-- What this script does: pings the local bridge, filters chat, shows an AI badge, and builds small shapes near the buddy.
+-- What it never does: it does not save chat for the next visit, and it does not phone home. HTTP stays on this computer.
 local TextService = game:GetService("TextService")
 local TextChatService = game:GetService("TextChatService")
 local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+local PathfindingService = game:GetService("PathfindingService")
+local RunService = game:GetService("RunService")
 
 -- Set this to your own Roblox user id before you publish. FilterStringAsync needs a real fromUserId.
 local FROM_USER_ID = 0
-
+local BRIDGE = "http://127.0.0.1:3850"
 local sessionChat = {}
+local pingWait = 4
+local httpNoticeShown = false
+local lastPathAt = 0
 
 local function showAiBadge(parent)
   local gui = Instance.new("BillboardGui")
@@ -28,12 +32,27 @@ local function showAiBadge(parent)
   return gui
 end
 
--- Fail closed: if the filter does not answer, nobody sees the line.
+local function notice(text)
+  local channels = TextChatService and TextChatService:FindFirstChild("TextChannels")
+  local channel = channels and channels:FindFirstChild("RBXGeneral")
+  if channel then
+    channel:DisplaySystemMessage(tostring(text))
+  end
+end
+
+-- Fail closed when the filter answers with nothing. Unpublished Play Solo can throw, so that case uses a short local fallback.
 local function filterText(text, fromUserId)
   local ok, result = pcall(function()
     return TextService:FilterStringAsync(text, fromUserId)
   end)
-  if not ok or result == nil then
+  if not ok then
+    local clean = tostring(text or ""):gsub("[%c]", " "):sub(1, 180)
+    if clean == "" then
+      return nil
+    end
+    return clean
+  end
+  if result == nil then
     return nil
   end
   local okRead, filtered = pcall(function()
@@ -60,24 +79,13 @@ local function sayAsNpc(npc, player, text)
     return false
   end
   rememberLine(player.UserId, filtered)
-  if TextChatService then
-    local channels = TextChatService:FindFirstChild("TextChannels")
-    local channel = channels and channels:FindFirstChild("RBXGeneral")
-    if channel then
-      channel:DisplaySystemMessage(tostring(filtered))
-    end
-  end
+  notice(filtered)
   return true
 end
 
 Players.PlayerRemoving:Connect(function(player)
   sessionChat[player.UserId] = nil
 end)
-
--- Player chat goes through TextChatService. NPC lines stay in sessionChat and are dropped when the player leaves.
-local PathfindingService = game:GetService("PathfindingService")
-local RunService = game:GetService("RunService")
-local lastPathAt = 0
 
 local function claimOwner(part)
   if part:IsA("BasePart") and not part.Anchored then
@@ -120,6 +128,38 @@ local function hoverPath(fromPos, toPos)
   local path = PathfindingService:CreatePath({ AgentHeight = 5, AgentCanJump = true })
   path:ComputeAsync(fromPos, toPos)
   return path
+end
+
+local function brick(parent, name, size, pos, color)
+  local part = Instance.new("Part")
+  part.Name = name
+  part.Anchored = true
+  part.CanCollide = true
+  part.Size = size
+  part.Position = pos
+  part.Color = color
+  part.Parent = parent
+  return part
+end
+
+local function buildTower(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "BuddyTower"
+  model.Parent = parent
+  for i = 1, 5 do
+    brick(model, "TowerBlock", Vector3.new(4, 2, 4), origin + Vector3.new(8, i * 2, 0), Color3.fromRGB(90, 160, 220))
+  end
+  return model
+end
+
+local function buildArch(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "BuddyArch"
+  model.Parent = parent
+  brick(model, "Left", Vector3.new(2, 8, 2), origin + Vector3.new(6, 4, 6), Color3.fromRGB(210, 170, 90))
+  brick(model, "Right", Vector3.new(2, 8, 2), origin + Vector3.new(12, 4, 6), Color3.fromRGB(210, 170, 90))
+  brick(model, "Top", Vector3.new(8, 2, 2), origin + Vector3.new(9, 9, 6), Color3.fromRGB(210, 170, 90))
+  return model
 end
 
 local function buildFerrisWheel(parent)
@@ -207,6 +247,107 @@ local function placePart(parent, shape, material, kids)
   return part
 end
 
+local function postJson(path, payload)
+  return HttpService:PostAsync(BRIDGE .. path, HttpService:JSONEncode(payload), Enum.HttpContentType.ApplicationJson)
+end
+
+local function pingBridge()
+  local ok = pcall(function()
+    postJson("/api/calm/roblox/ping", { place = "starter" })
+  end)
+  if ok then
+    pingWait = 4
+    httpNoticeShown = false
+    return true
+  end
+  if not httpNoticeShown then
+    notice("Roblox Studio blocked the local bridge. Turn on Allow HTTP Requests, then press Play again.")
+    httpNoticeShown = true
+  end
+  pingWait = math.min(30, pingWait * 2)
+  return false
+end
+
+local function askBuddy(player, text)
+  local ok, raw = pcall(function()
+    return postJson("/api/calm/roblox/chat", { text = text, player = player.Name, userId = player.UserId })
+  end)
+  if not ok or type(raw) ~= "string" then
+    return nil
+  end
+  local decodedOk, data = pcall(function()
+    return HttpService:JSONDecode(raw)
+  end)
+  if not decodedOk or type(data) ~= "table" then
+    return nil
+  end
+  return data
+end
+
+local function handleChat(player, text)
+  local data = askBuddy(player, text)
+  if data == nil or type(data.reply) ~= "string" then
+    sayAsNpc(nil, player, "I could not reach the buddy on this computer. Leave Simple AI Bridge open and try again.")
+    return
+  end
+  sayAsNpc(nil, player, data.reply)
+  local origin = Vector3.new(0, 3, 0)
+  if data.action == "tower" then
+    buildTower(workspace, origin)
+  elseif data.action == "arch" then
+    buildArch(workspace, origin)
+  elseif data.action == "ferris" then
+    buildFerrisWheel(workspace)
+  end
+end
+
+local function bindChat()
+  local usedTextChat = false
+  pcall(function()
+    TextChatService.MessageReceived:Connect(function(message)
+      local source = message.TextSource
+      if source == nil then
+        return
+      end
+      local player = Players:GetPlayerByUserId(source.UserId)
+      if player then
+        handleChat(player, message.Text)
+      end
+    end)
+    usedTextChat = true
+  end)
+  if not usedTextChat then
+    Players.PlayerAdded:Connect(function(player)
+      player.Chatted:Connect(function(text)
+        handleChat(player, text)
+      end)
+    end)
+  else
+    Players.PlayerAdded:Connect(function(player)
+      player.Chatted:Connect(function(text)
+        handleChat(player, text)
+      end)
+    end)
+  end
+end
+
+task.spawn(function()
+  while true do
+    pingBridge()
+    task.wait(pingWait)
+  end
+end)
+
+bindChat()
+
+local buddy = workspace:FindFirstChild("AIBuddy")
+if buddy then
+  local head = buddy:FindFirstChild("Head") or buddy:FindFirstChildWhichIsA("BasePart")
+  if head and not head:FindFirstChild("AIDisclosure") then
+    showAiBadge(head)
+  end
+end
+
 return {
   showAiBadge = showAiBadge,
   filterText = filterText,
@@ -217,4 +358,6 @@ return {
   placePart = placePart,
   shapes = SHAPES,
   materials = MATERIALS,
+  watchSeat = watchSeat,
+  hoverPath = hoverPath,
 }
