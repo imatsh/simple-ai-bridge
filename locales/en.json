@@ -72,6 +72,11 @@
     "pullHint": "Ollama is running with no models yet.",
     "downloadStarter": "Download Starter AI (llama3.2)",
     "downloading": "Downloading starter AI... {pct}%",
+    "downloadSize": "One-time ~2 GB download — free, runs on your computer",
+    "cancelDownload": "Cancel",
+    "retryDownload": "Retry",
+    "checkAgain": "Check again",
+    "getOllama": "Get Ollama",
     "providerLabel": "Cloud provider",
     "keyLabel": "API key",
     "saveKey": "Save Key",
@@ -137,7 +142,14 @@
     "openRoblox": "Open starter.rbxlx in Roblox Studio",
     "rbStep1": "1. Open starter.rbxlx. If asked, turn on Allow HTTP Requests in Game Settings, Security.",
     "rbStep2": "2. Press Play in Roblox Studio and chat to the NPC.",
-    "openAdvanced": "Open Live Dashboard"
+    "openAdvanced": "Open Live Dashboard",
+    "stepAi": "AI Ready",
+    "stepGame": "Game Open",
+    "stepConnected": "Connected! (Try a Pack)",
+    "tryPack": "Try a starter pack",
+    "opening": "Opening…",
+    "getMinecraft": "Get Minecraft",
+    "getRoblox": "Get Roblox Studio"
   },
   "parent": {
     "title": "Parent Safety & Pro",

@@ -72,6 +72,11 @@
     "pullHint": "O Ollama está rodando sem modelos.",
     "downloadStarter": "Baixar IA inicial (llama3.2)",
     "downloading": "Baixando a IA inicial... {pct}%",
+    "downloadSize": "Download único de cerca de 2 GB — grátis, no seu computador",
+    "cancelDownload": "Cancelar",
+    "retryDownload": "Tentar de novo",
+    "checkAgain": "Checar de novo",
+    "getOllama": "Obter Ollama",
     "providerLabel": "Provedor na nuvem",
     "keyLabel": "Chave da API",
     "saveKey": "Salvar chave",
@@ -137,7 +142,14 @@
     "openRoblox": "Abrir starter.rbxlx no Roblox Studio",
     "rbStep1": "1. Abra starter.rbxlx. Se pedir, ligue Allow HTTP Requests em Game Settings, Security.",
     "rbStep2": "2. Aperte Play no Roblox Studio e fale com o NPC.",
-    "openAdvanced": "Abrir o painel ao vivo"
+    "openAdvanced": "Abrir o painel ao vivo",
+    "stepAi": "IA pronta",
+    "stepGame": "Jogo aberto",
+    "stepConnected": "Conectado! (Teste um pack)",
+    "tryPack": "Testar um pack inicial",
+    "opening": "Abrindo…",
+    "getMinecraft": "Obter Minecraft",
+    "getRoblox": "Obter Roblox Studio"
   },
   "parent": {
     "title": "Segurança dos pais e Pro",

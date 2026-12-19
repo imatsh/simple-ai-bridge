@@ -130,8 +130,7 @@ function renderStep2() {
       <div class="pair">${btn('quiet', 'start-ollama', 'play', L.step2.startOllama)}${btn('quiet', 'recheck-ai', 'search', L.step2.recheck)}</div>
       <p><a class="link" href="https://ollama.com/download">${esc(L.step2.ollamaDownload)}</a></p>
       ${state.aiModels.length ? `<label class="field" for="ai-model"><span class="lbl">${esc(L.step2.modelLabel)}</span><select id="ai-model">${state.aiModels.map((m) => `<option value="${esc(m)}"${m === state.aiModel ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></label>` : ''}
-      ${state.aiBadge && /0 model/.test(state.aiBadge) ? btn('primary', 'pull-model', 'play', L.step2.downloadStarter) : ''}
-      ${state.pullPercent != null && state.pulling ? `<p class="note" role="status">${esc(L.step2.downloading.replace('{pct}', String(state.pullPercent)))}</p>` : ''}
+      ${downloadBox()}
     </section>` : '';
   const cloudBox = state.ai === 'cloud' ? `<section class="box">
       <label class="field" for="cloud-provider"><span class="lbl">${esc(L.step2.providerLabel)}</span><select id="cloud-provider"><option value="gemini"${state.cloudProvider === 'gemini' ? ' selected' : ''}>Gemini</option><option value="openai"${state.cloudProvider === 'openai' ? ' selected' : ''}>OpenAI</option></select></label>
@@ -176,26 +175,44 @@ function renderHome() {
     </div>
     ${stop}
     ${connectCard()}
-    <section class="box"><h2>${esc(L.home.packsTitle)}</h2><p>${esc(L.home.packsLead)}</p><p class="packs">${esc(L.home.packs)}</p></section>
+    <section class="box" id="starter-packs"><h2>${esc(L.home.packsTitle)}</h2><p>${esc(L.home.packsLead)}</p><p class="packs">${esc(L.home.packs)}</p></section>
     <section class="box"><h2>${esc(L.home.timerTitle)}</h2><p>${esc(timerLine())}</p>${bonus}</section>
     ${notice()}
   </main>${footer(true)}`;
+}
+function downloadBox() {
+  if (state.ai !== 'local' || state.aiReady) return '';
+  const busy = state.pulling;
+  return `<p class="hint">${esc(L.step2.downloadSize)}</p>
+    ${busy ? '' : btn('primary', state.pullError ? 'pull-model' : 'pull-model', 'play', state.pullError ? L.step2.retryDownload : L.step2.downloadStarter)}
+    ${busy ? `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Number(state.pullPercent) || 0}"><span style="width:${Number(state.pullPercent) || 0}%"></span></div><p class="note" role="status">${esc(L.step2.downloading.replace('{pct}', String(state.pullPercent || 0)))}</p>${btn('quiet', 'pull-cancel', 'stop', L.step2.cancelDownload)}` : ''}
+    ${state.pullError ? `<p class="note" role="status">${esc(state.pullError)}</p>` : ''}`;
+}
+function launchBtn(action, label) {
+  const cooling = state.openingUntil && state.openingUntil[action] > Date.now();
+  return `<button type="button" class="btn quiet" data-action="${action}" ${cooling ? 'disabled' : ''}>${esc(cooling ? L.home.opening : label)}</button>`;
+}
+function missingLink(kind) {
+  const map = { ollama: ['https://ollama.com/download', L.step2.getOllama], minecraft: ['https://www.minecraft.net/download', L.home.getMinecraft], roblox: ['https://create.roblox.com/', L.home.getRoblox] };
+  const row = map[kind];
+  if (!row || !state.missing || !state.missing[kind]) return '';
+  return `<p><a class="link" href="${row[0]}">${esc(row[1])}</a></p>${btn('quiet', 'recheck-connect', 'search', L.step2.checkAgain)}`;
 }
 function connectCard() {
   const game = state.game || 'minecraft';
   const mc = game === 'minecraft' || game === 'both';
   const rb = game === 'roblox' || game === 'both';
-  const light = (ok, ready, wait) => `<p class="note">${esc(ok ? ready : wait)}</p>`;
+  const step = (n, label, on) => `<li class="${on ? 'on' : ''}">${esc(n + '. ' + label)}</li>`;
   return `<section class="box"><h2>${esc(L.home.connectTitle)}</h2>
-    ${light(state.aiReady, L.home.aiReady, L.home.aiWait)}
-    ${state.aiReady ? '' : btn('quiet', 'start-ollama', 'play', L.step2.startOllama)}
-    ${state.ai === 'local' && !state.aiReady ? btn('primary', 'pull-model', 'play', L.step2.downloadStarter) : ''}
-    ${state.pulling ? `<p class="note" role="status">${esc(L.step2.downloading.replace('{pct}', String(state.pullPercent || 0)))}</p>` : ''}
-    ${light(state.gameReady, L.home.gameReady, L.home.gameWait)}
-    ${btn('quiet', 'recheck-connect', 'search', L.step2.recheck)}
+    <ol class="steps">${step(1, L.home.stepAi, state.aiReady)}${step(2, L.home.stepGame, state.gameOpen)}${step(3, L.home.stepConnected, state.gameReady)}</ol>
+    ${state.gameReady ? btn('primary', 'try-pack', 'play', L.home.tryPack) : ''}
+    ${state.aiReady ? '' : launchBtn('start-ollama', L.step2.startOllama)}
+    ${downloadBox()}
+    ${missingLink('ollama')}
+    ${btn('quiet', 'recheck-connect', 'search', L.step2.checkAgain)}
     ${state.launchNote ? `<p class="note" role="status">${esc(state.launchNote)}</p>` : ''}
-    ${mc ? `<h2>${esc(L.step1.gameMinecraft)}</h2>${btn('quiet', 'launch-minecraft', 'play', L.home.openMinecraft)}<p>${esc(L.home.mcStep1)}</p><p>${esc(L.home.mcStep2)}</p>` : ''}
-    ${rb ? `<h2>${esc(L.step1.gameRoblox)}</h2>${btn('quiet', 'launch-roblox', 'play', L.home.openRoblox)}<p>${esc(L.home.rbStep1)}</p><p>${esc(L.home.rbStep2)}</p>` : ''}
+    ${mc ? `<h2>${esc(L.step1.gameMinecraft)}</h2>${launchBtn('launch-minecraft', L.home.openMinecraft)}${missingLink('minecraft')}<p>${esc(L.home.mcStep1)}</p><p>${esc(L.home.mcStep2)}</p>` : ''}
+    ${rb ? `<h2>${esc(L.step1.gameRoblox)}</h2>${launchBtn('launch-roblox', L.home.openRoblox)}${missingLink('roblox')}<p>${esc(L.home.rbStep1)}</p><p>${esc(L.home.rbStep2)}</p>` : ''}
     <p><a class="link" href="/advanced">${esc(L.home.openAdvanced)}</a></p>
   </section>`;
 }
@@ -545,6 +562,8 @@ app.addEventListener('click', (e) => {
   if (action === 'game') { state.game = value; state.notice = ''; return render(); }
   if (action === 'ai') { state.ai = value; state.notice = ''; state.checkNote = ''; render(); if (value === 'local') autoLocal(); return; }
   if (action === 'pull-model') return startPull();
+  if (action === 'pull-cancel') return cancelPull();
+  if (action === 'try-pack') { const box = document.getElementById('starter-packs'); if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (action === 'start-ollama') return launchNow('ollama');
   if (action === 'recheck-ai') return refreshAi();
   if (action === 'recheck-connect') return refreshConnect();
@@ -701,27 +720,47 @@ async function autoLocal() {
   }
 }
 async function startPull() {
-  state.pulling = true; state.pullPercent = 0; render();
+  state.pulling = true; state.pullPercent = 0; state.pullError = ''; render();
   const res = await api('POST', '/api/calm/pull-model', { model: 'llama3.2' });
-  if (!res.data || res.status >= 400) { state.pulling = false; state.launchNote = (res.data && res.data.error) || L.common.saveFailed; return render(); }
+  if (!res.data || res.status >= 400) { state.pulling = false; state.pullError = (res.data && res.data.error) || L.common.saveFailed; return render(); }
   const tick = async () => {
     const st = await api('GET', '/api/calm/pull-status');
     state.pullPercent = st.data && typeof st.data.percent === 'number' ? st.data.percent : state.pullPercent;
+    if (st.data && st.data.cancelled) { state.pulling = false; return render(); }
     if (st.data && st.data.done) { state.pulling = false; await refreshAi(); await refreshConnect(); return; }
-    if (st.data && st.data.error) { state.pulling = false; state.launchNote = st.data.error; return render(); }
+    if (st.data && st.data.error) { state.pulling = false; state.pullError = st.data.error; return render(); }
     render();
     setTimeout(tick, 700);
   };
   tick();
 }
+async function cancelPull() {
+  await api('POST', '/api/calm/pull-model/cancel', {});
+  state.pulling = false; state.pullError = '';
+  render();
+}
 async function refreshConnect() {
+  if (document.visibilityState === 'hidden') return;
   const res = await api('GET', '/api/calm/connect-status');
-  if (res.data && res.status < 400) { state.aiReady = !!res.data.aiReady; state.gameReady = !!res.data.gameReady; }
+  if (res.data && res.status < 400) {
+    state.aiReady = !!res.data.aiReady;
+    state.gameOpen = !!res.data.gameOpen;
+    state.gameReady = !!res.data.gameReady;
+  }
   render();
 }
 async function launchNow(target) {
+  const action = target === 'ollama' ? 'start-ollama' : target === 'minecraft' ? 'launch-minecraft' : 'launch-roblox';
+  state.openingUntil = state.openingUntil || {};
+  state.openingUntil[action] = Date.now() + 6000;
+  render();
   const res = await api('POST', '/api/calm/launch', { target });
-  state.launchNote = (res.data && (res.data.message || res.data.error)) || L.common.saveFailed;
+  const data = res.data || {};
+  state.launchNote = data.message || data.error || L.common.saveFailed;
+  state.missing = state.missing || {};
+  if (data.installed === false) state.missing[target === 'roblox_starter' ? 'roblox' : target] = true;
+  else if (data.ok) state.missing[target === 'roblox_starter' ? 'roblox' : target] = false;
+  if (data.opened) state.gameOpen = true;
   if (state.step === 2) state.checkNote = state.launchNote;
   render();
   if (target === 'ollama') setTimeout(refreshAi, 800);
@@ -755,7 +794,8 @@ async function boot() {
     if (state.step === 'home') {
       refreshConnect();
       if (state.ai === 'local') autoLocal();
-      setInterval(() => { if (state.step === 'home') refreshConnect(); }, 4000);
+      setInterval(() => { if (state.step === 'home' && document.visibilityState !== 'hidden') refreshConnect(); }, 4000);
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.step === 'home') refreshConnect(); });
     }
   }
   catch {

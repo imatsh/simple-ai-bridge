@@ -39,7 +39,10 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   const skills = createSkillGate();
   const starters = loadStarterSkills(path.join(ROOT, 'skills'));
   const micGate = createMicGate();
-  const pull = { running: false, percent: 0, model: '', done: false, error: '' };
+  const pull = { running: false, percent: 0, model: '', done: false, error: '', cancelled: false };
+  let pullAbort = null;
+  const launchCool = new Map();
+  let launcherOpened = false;
   const builds = createBuildLog();
   const calls = { updates: 0 };
   const pinTries = { n: 0, until: 0 };
@@ -107,6 +110,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'GET' && sub === 'connect-status') return connectStatus();
     if (method === 'POST' && sub === 'launch') return launch(body);
     if (method === 'POST' && sub === 'pull-model') return pullModel(body);
+    if (method === 'POST' && sub === 'pull-model/cancel') return cancelPull();
     if (method === 'GET' && sub === 'pull-status') return { status: 200, body: { ok: true, ...pull } };
     if (method === 'POST' && sub === 'chat') return remember(body);
     return { status: 404, body: { ok: false, error: 'No such calm action.' } };
@@ -356,7 +360,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const local = await readLocalModels({ fetchImpl });
     let model = config?.ai?.ollama?.model || '';
     if (!model && local.models.length) {
-      model = pickModel(local.models);
+      model = pickModel(local.models, { lowSpec: !!store.data.lowSpec });
       if (model && typeof saveConfig === 'function') saveConfig({ ai: { ollama: { enabled: true, model }, provider: 'auto' } });
     }
     const gemini = maskSecret(config?.ai?.gemini?.apiKey);
@@ -386,21 +390,31 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const aiReady = store.data.ai === 'none' || (store.data.ai === 'cloud' && hasKey) || (store.data.ai !== 'cloud' && local.models.length > 0);
     const game = link.conn && typeof link.conn.status === 'function' ? link.conn.status() : null;
     const gameReady = !!(game && game.mode === 'rcon' && !game.demo);
-    return { status: 200, body: { ok: true, aiReady, gameReady, badge: local.badge, game: store.data.game, practice: !!(game && game.demo) } };
+    return { status: 200, body: { ok: true, aiReady, gameOpen: launcherOpened, gameReady, connected: gameReady, badge: local.badge, game: store.data.game, practice: !!(game && game.demo), step: gameReady ? 3 : launcherOpened ? 2 : aiReady ? 1 : 0 } };
   }
   async function launch(body) {
-    return launchTarget(body && body.target, { appRoot, ...(launchDeps || {}) });
+    const target = body && body.target;
+    const last = launchCool.get(target) || 0;
+    if (now() - last < 6000) return { status: 200, body: { ok: true, opening: true, cooldown: true, message: 'Opening…' } };
+    launchCool.set(target, now());
+    const result = await launchTarget(target, { appRoot, fetchImpl, ...(launchDeps || {}) });
+    if (result.body && result.body.ok && (target === 'minecraft' || target === 'roblox_starter')) launcherOpened = true;
+    return result;
   }
   async function pullModel(body) {
     const model = STARTER_MODELS.has(body && body.model) ? body.model : 'llama3.2';
     if (body && body.model && !STARTER_MODELS.has(body.model)) return { status: 400, body: { ok: false, error: 'That model is not on the starter list.' } };
-    if (pull.running) return { status: 200, body: { ok: true, ...pull } };
-    pull.running = true; pull.percent = 0; pull.model = model; pull.done = false; pull.error = '';
+    if (pull.running && pull.model === model) return { status: 200, body: { ok: true, ...pull, duplicate: true } };
+    if (pull.running) return { status: 200, body: { ok: true, ...pull, duplicate: true } };
+    pull.running = true; pull.percent = 0; pull.model = model; pull.done = false; pull.error = ''; pull.cancelled = false;
+    pullAbort = new AbortController();
+    const signal = pullAbort.signal;
     (async () => {
       try {
-        const res = await fetchImpl('http://127.0.0.1:11434/api/pull', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: model, stream: true }) });
+        const res = await fetchImpl('http://127.0.0.1:11434/api/pull', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: model, stream: true }), signal });
         if (!res || !res.ok) throw new Error('Ollama did not start the download.');
         const text = await res.text();
+        if (signal.aborted) return;
         for (const line of text.split('\n')) {
           if (!line.trim()) continue;
           let row = null;
@@ -410,9 +424,16 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
         pull.percent = 100; pull.done = true; pull.running = false;
         if (typeof saveConfig === 'function') saveConfig({ ai: { ollama: { enabled: true, model }, provider: 'auto' } });
       } catch (e) {
-        pull.running = false; pull.error = 'The starter AI could not be downloaded. Check that Ollama is running, then try again.';
+        pull.running = false;
+        if (signal.aborted || (e && e.name === 'AbortError')) { pull.cancelled = true; pull.error = ''; }
+        else pull.error = 'The starter AI download stopped. Press Retry. Ollama can continue a partial download.';
       }
     })();
+    return { status: 200, body: { ok: true, ...pull } };
+  }
+  function cancelPull() {
+    if (pullAbort) pullAbort.abort();
+    pull.running = false; pull.cancelled = true; pull.done = false;
     return { status: 200, body: { ok: true, ...pull } };
   }
   function connect(body) {

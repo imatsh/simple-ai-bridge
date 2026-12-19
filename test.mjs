@@ -5265,7 +5265,7 @@ describe('Phase 3: Cosmo fixes and worldwide PII', () => {
     assert.equal(denied.status, 400);
     const launched = await t.post('/api/calm/launch', { target: 'ollama' });
     assert.equal(launched.status, 200);
-    assert.equal(launched.body.ok, false);
+    assert.equal(launched.body.alreadyRunning, true);
     const status = await t.get('/api/calm/ai-status');
     assert.equal(status.status, 200);
     assert.equal(status.body.model, 'llama3.2');
@@ -5305,5 +5305,54 @@ describe('Phase 3: Cosmo fixes and worldwide PII', () => {
     assert.equal((await away.post('/api/calm/launch', { target: 'ollama' })).status, 403);
     assert.equal((await away.post('/api/calm/ai-key', { provider: 'gemini', key: secret })).status, 403);
     assert.equal((await away.post('/api/calm/pull-model', { model: 'llama3.2' })).status, 403);
+    assert.equal((await away.post('/api/calm/pull-model/cancel', {})).status, 403);
+  });
+
+  test('setup polish skips embed models, prefers small models on Low-Spec, and can cancel a pull', async () => {
+    const { pickModel, isEmbeddingModel, launchTarget, robloxStudioPath } = await import('./src/launch.mjs');
+    assert.equal(isEmbeddingModel('nomic-embed-text'), true);
+    assert.equal(isEmbeddingModel('llama3.2'), false);
+    assert.equal(pickModel(['nomic-embed-text', 'llama3.2:latest']), 'llama3.2:latest');
+    assert.equal(pickModel(['llama3.2:latest', 'llama3.2:1b', 'qwen2.5:14b'], { lowSpec: true }), 'llama3.2:1b');
+    const mc = await launchTarget('minecraft', { platform: 'linux', exists: () => false, spawnImpl: () => { throw new Error('no'); } });
+    assert.equal(mc.body.installed, false);
+    assert.equal(mc.body.getUrl, 'https://www.minecraft.net/download');
+    const rb = await launchTarget('roblox_starter', { appRoot: ROOT, platform: 'linux', exists: (p) => String(p).endsWith('starter.rbxlx'), readdir: () => [] });
+    assert.equal(rb.body.installed, false);
+    assert.equal(rb.body.getUrl, 'https://create.roblox.com/');
+    assert.equal(robloxStudioPath({ platform: 'win32', env: { LOCALAPPDATA: 'C:\\Users\\you\\AppData\\Local' }, readdir: () => ['version-empty', 'version-live'], exists: (p) => String(p).includes('version-live') && String(p).endsWith('RobloxStudioBeta.exe') }).includes('RobloxStudioBeta.exe'), true);
+    let aborted = false;
+    const fetchImpl = async (url, init = {}) => {
+      const u = String(url);
+      if (u.includes('/api/tags')) return new Response(JSON.stringify({ models: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (u.includes('/v1/models')) return new Response(JSON.stringify({ data: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (u.includes('/api/pull')) {
+        return await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => resolve(new Response('{"status":"success","completed":100,"total":100}\n', { status: 200 })), 400);
+          init.signal?.addEventListener('abort', () => { aborted = true; clearTimeout(timer); reject(Object.assign(new Error('aborted'), { name: 'AbortError' })); });
+        });
+      }
+      return new Response('{}', { status: 404 });
+    };
+    const t = await boot({}, { fetchImpl });
+    const first = await t.post('/api/calm/pull-model', { model: 'llama3.2' });
+    assert.equal(first.status, 200);
+    const second = await t.post('/api/calm/pull-model', { model: 'llama3.2' });
+    assert.equal(second.body.duplicate, true);
+    const cancelled = await t.post('/api/calm/pull-model/cancel', {});
+    assert.equal(cancelled.status, 200);
+    assert.equal(cancelled.body.cancelled, true);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(aborted, true);
+    const status = await t.get('/api/calm/connect-status');
+    assert.equal(status.body.gameOpen, false);
+    assert.equal(status.body.connected, false);
+    assert.equal(status.body.step, 0);
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    assert.match(js, /AI Ready|stepAi/);
+    assert.match(js, /visibilityState/);
+    assert.match(js, /pull-cancel/);
+    assert.match(js, /try-pack/);
+    assert.match(js, /downloadSize/);
   });
 });
