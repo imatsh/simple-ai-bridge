@@ -5463,6 +5463,18 @@ describe('Playable Roblox place, private world, and cloud key setup', () => {
     assert.ok(!cdata.includes(']]>'));
     assert.match(cdata, /api\/calm\/roblox\/ping/);
     assert.match(cdata, /api\/calm\/roblox\/chat/);
+    assert.match(place, /<Item class="RemoteEvent"/);
+    assert.match(place, /AIBuddyChat/);
+    assert.match(place, /<Item class="LocalScript"/);
+    assert.match(place, /SpeechBubble/);
+    assert.match(place, /Players:GetPlayers\(\)/);
+    const lua = fs.readFileSync(path.join(ROOT, 'roblox', 'SimpleAIBridge.luau'), 'utf8');
+    assert.doesNotMatch(lua, /DisplaySystemMessage/);
+    assert.doesNotMatch(lua, /MessageReceived/);
+    assert.match(place, /DisplaySystemMessage/);
+    assert.match(place, /Connected to Simple AI Bridge! Say hi in chat!/);
+    assert.match(place, /Allow HTTP Requests in Studio Game Settings/);
+    assert.doesNotMatch(cdata, /https?:\/\/(?!127\.0\.0\.1)/);
   });
 
   test('Roblox ping marks the game connected and chat is filtered both ways', async () => {
@@ -5558,6 +5570,82 @@ describe('Playable Roblox place, private world, and cloud key setup', () => {
     assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'), /Open to LAN/);
     const css = fs.readFileSync(path.join(ROOT, 'public', 'calm.css'), 'utf8');
     assert.match(css, /display: block/);
+    const card = home.slice(home.indexOf('function connectCard'), home.indexOf('function helperBox'));
+    assert.ok(card.indexOf('eula-tick') >= 0 && card.indexOf('eula-tick') < card.indexOf('next-step-wrap'), 'EULA box sits above the next button');
+    assert.match(home, /acceptEula/);
+  });
+
+  test('private world matches the installed Minecraft version to the Java on this PC and reports a startup error', async () => {
+    const { createLocalWorld, readInstalledVersions, plainWorldError } = await import('./src/local-world.mjs');
+    assert.match(plainWorldError('UnsupportedClassVersionError: class file version 69.0'), /newer Java/);
+    const root = mkTmp();
+    const game = path.join(root, 'minecraft');
+    fs.mkdirSync(path.join(game, 'versions', '1.21.6'), { recursive: true });
+    fs.writeFileSync(path.join(game, 'launcher_profiles.json'), JSON.stringify({ profiles: { play: { lastVersionId: '1.21.6' } } }));
+    assert.deepEqual(readInstalledVersions({ dir: game }), ['1.21.6']);
+    const jarOld = Buffer.from('server-1216');
+    const jarNew = Buffer.from('server-latest');
+    const sha = async (buf) => (await import('node:crypto')).createHash('sha1').update(buf).digest('hex');
+    const shaOld = await sha(jarOld);
+    const shaNew = await sha(jarNew);
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      if (u.includes('version_manifest')) return new Response(JSON.stringify({ latest: { release: '1.22' }, versions: [
+        { id: '1.22', type: 'release', url: 'https://piston-meta.mojang.com/v1/packages/demo/1.22.json' },
+        { id: '1.21.6', type: 'release', url: 'https://piston-meta.mojang.com/v1/packages/demo/1.21.6.json' },
+      ] }), { status: 200 });
+      if (u.includes('1.22.json')) return new Response(JSON.stringify({ javaVersion: { majorVersion: 25 }, downloads: { server: { url: 'https://piston-data.mojang.com/v1/objects/' + shaNew + '/server.jar', sha1: shaNew } } }), { status: 200 });
+      if (u.includes('1.21.6.json')) return new Response(JSON.stringify({ javaVersion: { majorVersion: 21 }, downloads: { server: { url: 'https://piston-data.mojang.com/v1/objects/' + shaOld + '/server.jar', sha1: shaOld } } }), { status: 200 });
+      if (u.includes(shaOld)) return new Response(jarOld, { status: 200 });
+      if (u.includes(shaNew)) return new Response(jarNew, { status: 200 });
+      return new Response('no', { status: 404 });
+    };
+    let exitFn = null;
+    let errFn = null;
+    const world = createLocalWorld({
+      root, fetchImpl, platform: 'linux', home: root, env: { HOME: root },
+      execFileImpl: (_bin, _args, _opt, cb) => cb(null, '', 'openjdk version "21.0.2"'),
+      spawnImpl: () => ({
+        stdout: { on() {} },
+        stderr: { on(_ev, fn) { errFn = fn; } },
+        stdin: { write() {} },
+        on(ev, fn) { if (ev === 'exit') exitFn = fn; },
+        unref() {},
+      }),
+    });
+    // Point the version reader at the fake Minecraft folder by writing versions where linux home expects them.
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.6'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.minecraft', 'launcher_profiles.json'), JSON.stringify({ profiles: { play: { lastVersionId: '1.21.6' } } }));
+    const setup = await world.acceptEula();
+    assert.equal(setup.ok, true, setup.error || '');
+    assert.equal(setup.version, '1.21.6');
+    assert.equal(fs.readFileSync(path.join(world.worldDir, 'server.jar'), 'utf8'), 'server-1216');
+    const started = await world.start();
+    assert.equal(started.ok, true);
+    errFn(Buffer.from('java.lang.UnsupportedClassVersionError: net/minecraft/bundler/Main has been compiled by a more recent version'));
+    exitFn(1);
+    const view = world.view();
+    assert.equal(view.ready, false);
+    assert.equal(view.running, false);
+    assert.doesNotMatch(view.message, /starting/);
+    assert.match(view.message, /newer Java|stopped/);
+  });
+
+  test('Roblox tab helper answers with Roblox steps', async () => {
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      if (u.includes('/api/tags') || u.includes('/v1/models')) return new Response(JSON.stringify({ models: [], data: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      return new Response('{}', { status: 404 });
+    };
+    const t = await boot({}, { fetchImpl });
+    await t.post('/api/calm/setup', { game: 'minecraft', ai: 'none' });
+    const help = await t.post('/api/calm/helper', { text: 'What do I do next?', game: 'roblox' });
+    assert.equal(help.status, 200);
+    assert.match(help.body.reply, /Roblox|starter\.rbxlx/);
+    assert.doesNotMatch(help.body.reply, /Java Edition is on this PC/);
+    const status = await t.get('/api/calm/connect-status?tab=roblox');
+    assert.match(status.body.guide, /Roblox|starter\.rbxlx/);
+    assert.doesNotMatch(status.body.guide, /Java Edition is on this PC/);
   });
 
   test('cloud keys are detected, verified, masked, and local AI still auto-picks a chat model', async () => {

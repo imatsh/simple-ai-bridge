@@ -14,6 +14,7 @@ local BRIDGE = "http://127.0.0.1:3850"
 local sessionChat = {}
 local pingWait = 4
 local httpNoticeShown = false
+local welcomePending = true
 local lastPathAt = 0
 
 local function showAiBadge(parent)
@@ -32,12 +33,38 @@ local function showAiBadge(parent)
   return gui
 end
 
-local function notice(text)
-  local channels = TextChatService and TextChatService:FindFirstChild("TextChannels")
-  local channel = channels and channels:FindFirstChild("RBXGeneral")
-  if channel then
-    channel:DisplaySystemMessage(tostring(text))
+-- Chat display uses TextChatService on the client. The server only fires AIBuddyChat.
+local function chatEvent()
+  local folder = game:GetService("ReplicatedStorage")
+  local event = folder:FindFirstChild("AIBuddyChat")
+  if event == nil then
+    event = Instance.new("RemoteEvent")
+    event.Name = "AIBuddyChat"
+    event.Parent = folder
   end
+  return event
+end
+
+local function setWorldText(text)
+  local line = tostring(text or "")
+  local buddy = workspace:FindFirstChild("AIBuddy")
+  local head = buddy and buddy:FindFirstChild("Head")
+  local bubble = head and head:FindFirstChild("SpeechBubble")
+  local bubbleText = bubble and bubble:FindFirstChild("SpeechText")
+  if bubbleText then
+    bubbleText.Text = line
+  end
+  local sign = workspace:FindFirstChild("WelcomeSign")
+  local gui = sign and sign:FindFirstChild("WelcomeGui")
+  local welcome = gui and gui:FindFirstChild("WelcomeText")
+  if welcome then
+    welcome.Text = line
+  end
+end
+
+local function notice(text)
+  setWorldText(text)
+  chatEvent():FireAllClients(tostring(text))
 end
 
 -- Fail closed when the filter answers with nothing. Unpublished Play Solo can throw, so that case uses a short local fallback.
@@ -252,18 +279,25 @@ local function postJson(path, payload)
 end
 
 local function pingBridge()
-  local ok = pcall(function()
+  local ok, err = pcall(function()
     postJson("/api/calm/roblox/ping", { place = "starter" })
   end)
   if ok then
     pingWait = 4
+    if httpNoticeShown or welcomePending then
+      notice("Connected to Simple AI Bridge! Say hi in chat!")
+    end
     httpNoticeShown = false
+    welcomePending = false
     return true
   end
-  if not httpNoticeShown then
-    notice("Roblox Studio blocked the local bridge. Turn on Allow HTTP Requests, then press Play again.")
-    httpNoticeShown = true
+  local reason = tostring(err or "")
+  local line = "Turn on Allow HTTP Requests in Studio Game Settings -> Security"
+  if reason ~= "" and not string.find(string.lower(reason), "http requests are not enabled", 1, true) then
+    line = line .. " (" .. reason .. ")"
   end
+  notice(line)
+  httpNoticeShown = true
   pingWait = math.min(30, pingWait * 2)
   return false
 end
@@ -301,34 +335,17 @@ local function handleChat(player, text)
   end
 end
 
-local function bindChat()
-  local usedTextChat = false
-  pcall(function()
-    TextChatService.MessageReceived:Connect(function(message)
-      local source = message.TextSource
-      if source == nil then
-        return
-      end
-      local player = Players:GetPlayerByUserId(source.UserId)
-      if player then
-        handleChat(player, message.Text)
-      end
-    end)
-    usedTextChat = true
+local function watchPlayer(player)
+  player.Chatted:Connect(function(text)
+    handleChat(player, text)
   end)
-  if not usedTextChat then
-    Players.PlayerAdded:Connect(function(player)
-      player.Chatted:Connect(function(text)
-        handleChat(player, text)
-      end)
-    end)
-  else
-    Players.PlayerAdded:Connect(function(player)
-      player.Chatted:Connect(function(text)
-        handleChat(player, text)
-      end)
-    end)
+end
+
+local function bindChat()
+  for _, player in ipairs(Players:GetPlayers()) do
+    watchPlayer(player)
   end
+  Players.PlayerAdded:Connect(watchPlayer)
 end
 
 task.spawn(function()
@@ -346,7 +363,25 @@ if buddy then
   if head and not head:FindFirstChild("AIDisclosure") then
     showAiBadge(head)
   end
+  if head and not head:FindFirstChild("SpeechBubble") then
+    local bubble = Instance.new("BillboardGui")
+    bubble.Name = "SpeechBubble"
+    bubble.Size = UDim2.fromOffset(280, 64)
+    bubble.StudsOffset = Vector3.new(0, 4, 0)
+    bubble.AlwaysOnTop = true
+    local speech = Instance.new("TextLabel")
+    speech.Name = "SpeechText"
+    speech.Size = UDim2.fromScale(1, 1)
+    speech.BackgroundTransparency = 0.2
+    speech.TextScaled = true
+    speech.Text = "Say hi in chat to talk to your AI buddy!"
+    speech.Parent = bubble
+    bubble.Parent = head
+  end
 end
+
+chatEvent()
+notice("Waiting for Simple AI Bridge on this computer.")
 
 return {
   showAiBadge = showAiBadge,

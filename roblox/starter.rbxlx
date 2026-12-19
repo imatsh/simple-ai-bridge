@@ -2,18 +2,14 @@
   <External>null</External>
   <External>nil</External>
   <Item class="Workspace" referent="RBXWORKSPACE01">
-    <Properties>
-      <string name="Name">Workspace</string>
-    </Properties>
+    <Properties><string name="Name">Workspace</string></Properties>
     <Item class="Part" referent="RBXBASEPLATE01">
       <Properties>
         <string name="Name">Baseplate</string>
         <bool name="Anchored">true</bool>
         <bool name="CanCollide">true</bool>
-        <token name="Material">1280</token>
         <Vector3 name="size"><X>512</X><Y>20</Y><Z>512</Z></Vector3>
         <CoordinateFrame name="CFrame"><X>0</X><Y>-10</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-        <Color3uint8 name="Color3uint8">4288914085</Color3uint8>
       </Properties>
     </Item>
     <Item class="SpawnLocation" referent="RBXSPAWN0001">
@@ -21,24 +17,12 @@
         <string name="Name">SpawnLocation</string>
         <bool name="Anchored">true</bool>
         <bool name="CanCollide">true</bool>
-        <bool name="Neutral">true</bool>
         <Vector3 name="size"><X>12</X><Y>1</Y><Z>12</Z></Vector3>
         <CoordinateFrame name="CFrame"><X>0</X><Y>0.5</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
       </Properties>
     </Item>
     <Item class="Model" referent="RBXAIBUDDY001">
-      <Properties>
-        <string name="Name">AIBuddy</string>
-      </Properties>
-      <Item class="Part" referent="RBXBUDDYROOT1">
-        <Properties>
-          <string name="Name">HumanoidRootPart</string>
-          <bool name="Anchored">true</bool>
-          <bool name="CanCollide">true</bool>
-          <Vector3 name="size"><X>2</X><Y>2</Y><Z>1</Z></Vector3>
-          <CoordinateFrame name="CFrame"><X>6</X><Y>3</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-        </Properties>
-      </Item>
+      <Properties><string name="Name">AIBuddy</string></Properties>
       <Item class="Part" referent="RBXBUDDYHEAD1">
         <Properties>
           <string name="Name">Head</string>
@@ -48,25 +32,19 @@
           <CoordinateFrame name="CFrame"><X>6</X><Y>4.5</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
         </Properties>
         <Item class="BillboardGui" referent="RBXAIBADGE001">
-          <Properties>
-            <string name="Name">AIDisclosure</string>
-            <bool name="AlwaysOnTop">true</bool>
-            <Vector3 name="StudsOffset"><X>0</X><Y>2</Y><Z>0</Z></Vector3>
-          </Properties>
+          <Properties><string name="Name">AIDisclosure</string><bool name="AlwaysOnTop">true</bool></Properties>
           <Item class="TextLabel" referent="RBXAIBADGELBL">
-            <Properties>
-              <string name="Name">BadgeText</string>
-              <string name="Text">AI character</string>
-              <bool name="TextScaled">true</bool>
-            </Properties>
+            <Properties><string name="Name">BadgeText</string><string name="Text">AI character</string></Properties>
+          </Item>
+        </Item>
+        <Item class="BillboardGui" referent="RBXSPEECH0001">
+          <Properties><string name="Name">SpeechBubble</string><bool name="AlwaysOnTop">true</bool></Properties>
+          <Item class="TextLabel" referent="RBXSPEECHTXT1">
+            <Properties><string name="Name">SpeechText</string><string name="Text">Say hi in chat to talk to your AI buddy!</string></Properties>
           </Item>
         </Item>
       </Item>
-      <Item class="Humanoid" referent="RBXBUDDYHUMN1">
-        <Properties>
-          <string name="Name">Humanoid</string>
-        </Properties>
-      </Item>
+      <Item class="Humanoid" referent="RBXBUDDYHUMN1"><Properties><string name="Name">Humanoid</string></Properties></Item>
     </Item>
     <Item class="Part" referent="RBXWELCOME001">
       <Properties>
@@ -77,30 +55,25 @@
         <CoordinateFrame name="CFrame"><X>0</X><Y>3</Y><Z>-8</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
       </Properties>
       <Item class="SurfaceGui" referent="RBXWELCOMEGUI">
-        <Properties>
-          <string name="Name">WelcomeGui</string>
-          <token name="Face">5</token>
-        </Properties>
+        <Properties><string name="Name">WelcomeGui</string></Properties>
         <Item class="TextLabel" referent="RBXWELCOMETXT">
           <Properties>
             <string name="Name">WelcomeText</string>
             <string name="Text">Say hi in chat to talk to your AI buddy!</string>
-            <bool name="TextScaled">true</bool>
           </Properties>
         </Item>
       </Item>
     </Item>
   </Item>
   <Item class="HttpService" referent="RBXHTTPSVC001">
-    <Properties>
-      <string name="Name">HttpService</string>
-      <bool name="HttpEnabled">true</bool>
-    </Properties>
+    <Properties><string name="Name">HttpService</string><bool name="HttpEnabled">true</bool></Properties>
+  </Item>
+  <Item class="ReplicatedStorage" referent="RBXREPSTORE01">
+    <Properties><string name="Name">ReplicatedStorage</string></Properties>
+    <Item class="RemoteEvent" referent="RBXBUDDYEVT01"><Properties><string name="Name">AIBuddyChat</string></Properties></Item>
   </Item>
   <Item class="ServerScriptService" referent="RBXSSSERVICE1">
-    <Properties>
-      <string name="Name">ServerScriptService</string>
-    </Properties>
+    <Properties><string name="Name">ServerScriptService</string></Properties>
     <Item class="Script" referent="RBXBRIDGESCR1">
       <Properties>
         <string name="Name">SimpleAIBridge</string>
@@ -120,6 +93,7 @@ local BRIDGE = "http://127.0.0.1:3850"
 local sessionChat = {}
 local pingWait = 4
 local httpNoticeShown = false
+local welcomePending = true
 local lastPathAt = 0
 
 local function showAiBadge(parent)
@@ -138,12 +112,38 @@ local function showAiBadge(parent)
   return gui
 end
 
-local function notice(text)
-  local channels = TextChatService and TextChatService:FindFirstChild("TextChannels")
-  local channel = channels and channels:FindFirstChild("RBXGeneral")
-  if channel then
-    channel:DisplaySystemMessage(tostring(text))
+-- Chat display uses TextChatService on the client. The server only fires AIBuddyChat.
+local function chatEvent()
+  local folder = game:GetService("ReplicatedStorage")
+  local event = folder:FindFirstChild("AIBuddyChat")
+  if event == nil then
+    event = Instance.new("RemoteEvent")
+    event.Name = "AIBuddyChat"
+    event.Parent = folder
   end
+  return event
+end
+
+local function setWorldText(text)
+  local line = tostring(text or "")
+  local buddy = workspace:FindFirstChild("AIBuddy")
+  local head = buddy and buddy:FindFirstChild("Head")
+  local bubble = head and head:FindFirstChild("SpeechBubble")
+  local bubbleText = bubble and bubble:FindFirstChild("SpeechText")
+  if bubbleText then
+    bubbleText.Text = line
+  end
+  local sign = workspace:FindFirstChild("WelcomeSign")
+  local gui = sign and sign:FindFirstChild("WelcomeGui")
+  local welcome = gui and gui:FindFirstChild("WelcomeText")
+  if welcome then
+    welcome.Text = line
+  end
+end
+
+local function notice(text)
+  setWorldText(text)
+  chatEvent():FireAllClients(tostring(text))
 end
 
 -- Fail closed when the filter answers with nothing. Unpublished Play Solo can throw, so that case uses a short local fallback.
@@ -358,18 +358,25 @@ local function postJson(path, payload)
 end
 
 local function pingBridge()
-  local ok = pcall(function()
+  local ok, err = pcall(function()
     postJson("/api/calm/roblox/ping", { place = "starter" })
   end)
   if ok then
     pingWait = 4
+    if httpNoticeShown or welcomePending then
+      notice("Connected to Simple AI Bridge! Say hi in chat!")
+    end
     httpNoticeShown = false
+    welcomePending = false
     return true
   end
-  if not httpNoticeShown then
-    notice("Roblox Studio blocked the local bridge. Turn on Allow HTTP Requests, then press Play again.")
-    httpNoticeShown = true
+  local reason = tostring(err or "")
+  local line = "Turn on Allow HTTP Requests in Studio Game Settings -> Security"
+  if reason ~= "" and not string.find(string.lower(reason), "http requests are not enabled", 1, true) then
+    line = line .. " (" .. reason .. ")"
   end
+  notice(line)
+  httpNoticeShown = true
   pingWait = math.min(30, pingWait * 2)
   return false
 end
@@ -407,34 +414,17 @@ local function handleChat(player, text)
   end
 end
 
-local function bindChat()
-  local usedTextChat = false
-  pcall(function()
-    TextChatService.MessageReceived:Connect(function(message)
-      local source = message.TextSource
-      if source == nil then
-        return
-      end
-      local player = Players:GetPlayerByUserId(source.UserId)
-      if player then
-        handleChat(player, message.Text)
-      end
-    end)
-    usedTextChat = true
+local function watchPlayer(player)
+  player.Chatted:Connect(function(text)
+    handleChat(player, text)
   end)
-  if not usedTextChat then
-    Players.PlayerAdded:Connect(function(player)
-      player.Chatted:Connect(function(text)
-        handleChat(player, text)
-      end)
-    end)
-  else
-    Players.PlayerAdded:Connect(function(player)
-      player.Chatted:Connect(function(text)
-        handleChat(player, text)
-      end)
-    end)
+end
+
+local function bindChat()
+  for _, player in ipairs(Players:GetPlayers()) do
+    watchPlayer(player)
   end
+  Players.PlayerAdded:Connect(watchPlayer)
 end
 
 task.spawn(function()
@@ -452,7 +442,25 @@ if buddy then
   if head and not head:FindFirstChild("AIDisclosure") then
     showAiBadge(head)
   end
+  if head and not head:FindFirstChild("SpeechBubble") then
+    local bubble = Instance.new("BillboardGui")
+    bubble.Name = "SpeechBubble"
+    bubble.Size = UDim2.fromOffset(280, 64)
+    bubble.StudsOffset = Vector3.new(0, 4, 0)
+    bubble.AlwaysOnTop = true
+    local speech = Instance.new("TextLabel")
+    speech.Name = "SpeechText"
+    speech.Size = UDim2.fromScale(1, 1)
+    speech.BackgroundTransparency = 0.2
+    speech.TextScaled = true
+    speech.Text = "Say hi in chat to talk to your AI buddy!"
+    speech.Parent = bubble
+    bubble.Parent = head
+  end
 end
+
+chatEvent()
+notice("Waiting for Simple AI Bridge on this computer.")
 
 return {
   showAiBadge = showAiBadge,
@@ -471,14 +479,27 @@ return {
       </Properties>
     </Item>
   </Item>
-  <Item class="Players" referent="RBXPLAYERS001">
-    <Properties>
-      <string name="Name">Players</string>
-    </Properties>
-  </Item>
-  <Item class="Lighting" referent="RBXLIGHTING01">
-    <Properties>
-      <string name="Name">Lighting</string>
-    </Properties>
+  <Item class="StarterPlayer" referent="RBXSTARTPLY01">
+    <Properties><string name="Name">StarterPlayer</string></Properties>
+    <Item class="StarterPlayerScripts" referent="RBXSTARTSCR01">
+      <Properties><string name="Name">StarterPlayerScripts</string></Properties>
+      <Item class="LocalScript" referent="RBXBUDDYLOC01">
+        <Properties>
+          <string name="Name">AIBuddyDisplay</string>
+          <ProtectedString name="Source"><![CDATA[-- Client display for the AI buddy. TextChatService display calls stay on the client.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextChatService = game:GetService("TextChatService")
+local event = ReplicatedStorage:WaitForChild("AIBuddyChat")
+event.OnClientEvent:Connect(function(text)
+  local channels = TextChatService:FindFirstChild("TextChannels")
+  local channel = channels and channels:FindFirstChild("RBXGeneral")
+  if channel then
+    channel:DisplaySystemMessage(tostring(text))
+  end
+end)
+]]></ProtectedString>
+        </Properties>
+      </Item>
+    </Item>
   </Item>
 </roblox>

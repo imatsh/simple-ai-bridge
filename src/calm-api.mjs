@@ -72,7 +72,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
   }
 
-  async function handle({ method, pathname, body = {}, token }) {
+  async function handle({ method, pathname, body = {}, token, query = null }) {
     const sub = pathname.replace(/^\/api\/calm\/?/, '').replace(/\/+$/, '');
     if (method === 'GET' && (sub === '' || sub === 'state')) return { status: 200, body: store.view() };
     if (method === 'GET' && sub === 'locales') {
@@ -113,7 +113,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'GET' && sub === 'ai-status') return aiStatus();
     if (method === 'POST' && sub === 'ai-model') return saveModel(body);
     if (method === 'POST' && sub === 'ai-key') return saveKey(body);
-    if (method === 'GET' && sub === 'connect-status') return connectStatus();
+    if (method === 'GET' && sub === 'connect-status') return connectStatus(query && typeof query.get === 'function' ? query.get('tab') : '');
     if (method === 'POST' && sub === 'launch') return launch(body);
     if (method === 'POST' && sub === 'pull-model') return pullModel(body);
     if (method === 'POST' && sub === 'pull-model/cancel') return cancelPull();
@@ -123,7 +123,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'POST' && sub === 'roblox/chat') return robloxChat(body);
     if (method === 'GET' && sub === 'world') return { status: 200, body: { ok: true, ...world.view(), mate: mate.view() } };
     if (method === 'POST' && sub === 'world/eula') return worldEula(body);
-    if (method === 'POST' && sub === 'world/start') return worldStart();
+    if (method === 'POST' && sub === 'world/start') return worldStart(body);
     if (method === 'POST' && sub === 'world/stop') return worldStop();
     if (method === 'POST' && sub === 'world/delete') return worldDelete(body, token);
     if (method === 'POST' && sub === 'mate-world') return mateConnect(body);
@@ -429,7 +429,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
     return { status: 200, body: { ok: true, provider, model, verified: true, ready: true, ...maskSecret(key) } };
   }
-  async function connectStatus() {
+  async function connectStatus(tab) {
     const local = await readLocalModels({ fetchImpl });
     const hasKey = !!(config?.ai?.gemini?.apiKey || config?.ai?.openai?.apiKey || config?.ai?.anthropic?.apiKey || config?.ai?.xai?.apiKey);
     const aiReady = store.data.ai === 'none' || (store.data.ai === 'cloud' && hasKey) || (store.data.ai !== 'cloud' && local.models.length > 0);
@@ -442,13 +442,14 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const mateReady = mate.view().connected;
     const gameReady = rconReady || privateReady || mateReady || robloxConnected;
     const editions = detectMinecraftEditions();
-    const snap = { aiReady, gameOpen: launcherOpened || privateReady || robloxConnected || lanWorldFound, gameReady, lanWorldFound, robloxConnected, privateReady, selectedGame: store.data.game || '', minecraftEditions: editions };
+    const selectedGame = tab === 'roblox' || tab === 'minecraft' ? tab : (store.data.game || '');
+    const snap = { aiReady, gameOpen: launcherOpened || privateReady || robloxConnected || lanWorldFound, gameReady, lanWorldFound, robloxConnected, privateReady, selectedGame, minecraftEditions: editions };
     return { status: 200, body: { ok: true, aiReady, ollamaReady: local.engines.some((e) => e.id === 'ollama' && e.running), modelName: config?.ai?.ollama?.model || '', gameOpen: snap.gameOpen, gameReady, connected: gameReady, lanWorldFound, lanWorlds: lanWorlds.map((w) => w.motd), rconReady, robloxConnected, privateReady, world: world.view(), minecraftEditions: editions, badge: local.badge, game: store.data.game, practice: !!(game && game.demo), guide: liveGuide(snap), step: gameReady ? 3 : snap.gameOpen ? 2 : aiReady ? 1 : 0 } };
   }
   function liveGuide(snap) {
     if (snap.robloxConnected) return 'Roblox is connected. Say hi in chat to talk to your AI buddy.';
+    if (snap.selectedGame === 'roblox') return snap.gameOpen ? 'Click Play in Roblox Studio and say hi in chat to your AI buddy.' : 'Open starter.rbxlx in Roblox Studio, turn on Allow HTTP Requests, then press Play.';
     if (snap.privateReady || snap.gameReady) return 'The private world is ready. In Minecraft: Multiplayer, Direct Connection, type localhost.';
-    if (snap.gameOpen && (snap.selectedGame === 'roblox')) return 'Click Play in Roblox Studio and chat to the NPC!';
     const editions = snap.minecraftEditions || {};
     if (snap.aiReady && editions.bedrock && !editions.java) return 'I see Minecraft for Windows (Bedrock) on this PC — open the Minecraft Launcher and pick Minecraft: Java Edition on the left sidebar (it\'s included with PC Minecraft), then click Play.';
     if (snap.aiReady && editions.java) return 'Java Edition is on this PC. Click Start Private World, then join with localhost.';
@@ -532,8 +533,9 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const result = await world.acceptEula();
     return { status: result.ok ? 200 : 502, body: result };
   }
-  async function worldStart() {
-    const result = await world.start();
+  async function worldStart(body) {
+    const wanted = body && typeof body.version === 'string' && /^\d+\.\d+(\.\d+)?$/.test(body.version) ? body.version : '';
+    const result = await world.start(wanted);
     return { status: result.ok ? 200 : 409, body: result };
   }
   async function worldStop() {
@@ -638,7 +640,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   ].join(' ');
   function fallbackHelp(question, snap) {
     const q = String(question || '').toLowerCase();
-    if (/roblox|studio/.test(q)) return 'Open starter.rbxlx in Roblox Studio, allow HTTP requests if asked, press Play, and chat to the NPC.';
+    if (snap.selectedGame === 'roblox' || /roblox|studio/.test(q)) return 'Open starter.rbxlx in Roblox Studio. Turn on Allow HTTP Requests in Game Settings, Security, then press Play and say hi in chat.';
     if (/bedrock|windows/.test(q) || (snap.minecraftEditions && snap.minecraftEditions.bedrock && !snap.minecraftEditions.java)) return 'I see Minecraft for Windows (Bedrock) on this PC — open the Minecraft Launcher and pick Minecraft: Java Edition on the left sidebar (it\'s included with PC Minecraft), then click Play.';
     if (snap.minecraftEditions && snap.minecraftEditions.java && !/roblox|pack|server|curse|mod/.test(q)) return 'Java Edition is on this PC. Click Start Private World, then join with localhost.';
     if (/server|curse|mod|mate/.test(q)) return 'A mate world needs a parent PIN. This PC stays the usual home.';
@@ -652,7 +654,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const snap = {
       ollamaReady: local.engines.some((e) => e.id === 'ollama' && e.running),
       modelName: config?.ai?.ollama?.model || '',
-      selectedGame: store.data.game || '',
+      selectedGame: body.game === 'roblox' || body.game === 'minecraft' ? body.game : (store.data.game || ''),
       lanWorldFound: lanWatch.list().length > 0,
       bridgeOn: !!store.data.running,
       minecraftEditions: detectMinecraftEditions(),
@@ -674,7 +676,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       } catch { /* the verified sheet is the answer when the local AI is slow */ }
     }
     const outgoing = filterText(String(reply).slice(0, 600), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
-    return { status: 200, body: { ok: true, readOnly: true, reply: outgoing.text, fallback, guide: liveGuide({ aiReady: snap.ollamaReady || store.data.ai === 'none', gameOpen: launcherOpened || snap.lanWorldFound, gameReady: snap.lanWorldFound, lanWorldFound: snap.lanWorldFound, selectedGame: snap.selectedGame, minecraftEditions: snap.minecraftEditions }), status: snap } };
+    return { status: 200, body: { ok: true, readOnly: true, reply: outgoing.text, fallback, guide: liveGuide({ aiReady: snap.ollamaReady || store.data.ai === 'none', gameOpen: launcherOpened || snap.lanWorldFound, gameReady: false, lanWorldFound: snap.lanWorldFound, selectedGame: snap.selectedGame, minecraftEditions: snap.minecraftEditions }), status: snap } };
   }
   function connect(body) {
     if (publicServerBlocked(body.host, store.data.publicGuard !== false)) return { status: 403, body: { ok: false, error: 'That server is on the public internet. The home guard is on.' } };

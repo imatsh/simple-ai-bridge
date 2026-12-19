@@ -48,6 +48,43 @@ export function findBundledJava({ platform = process.platform, env = process.env
   return found;
 }
 
+export function minecraftDir({ platform = process.platform, env = process.env, home = '' } = {}) {
+  if (platform === 'win32') return path.join(env.APPDATA || '', '.minecraft');
+  if (platform === 'darwin') return path.join(home || env.HOME || '', 'Library', 'Application Support', 'minecraft');
+  return path.join(home || env.HOME || '', '.minecraft');
+}
+
+/** Installed Java Edition versions, newest-looking names first. Reads folders and launcher_profiles.json only. */
+export function readInstalledVersions({ dir, exists = fs.existsSync, readdir = (d) => fs.readdirSync(d), readFile = (f) => fs.readFileSync(f, 'utf8') } = {}) {
+  const found = [];
+  const add = (id) => {
+    const name = String(id || '').trim();
+    if (/^\d+\.\d+(\.\d+)?$/.test(name) && !found.includes(name)) found.push(name);
+  };
+  const versionsDir = path.join(dir || '', 'versions');
+  if (dir && exists(versionsDir)) {
+    let names = [];
+    try { names = readdir(versionsDir); } catch { names = []; }
+    for (const name of names) add(name);
+  }
+  const profiles = path.join(dir || '', 'launcher_profiles.json');
+  if (dir && exists(profiles)) {
+    try {
+      const data = JSON.parse(readFile(profiles));
+      for (const row of Object.values(data.profiles || {})) add(row && row.lastVersionId);
+    } catch { /* a broken launcher file is ignored */ }
+  }
+  return found;
+}
+
+export function plainWorldError(log) {
+  const text = String(log || '');
+  if (/UnsupportedClassVersionError/i.test(text)) return 'This private world needs a newer Java than the one on this PC. The game version was matched again. Press Start Private World.';
+  const line = text.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).slice(-1)[0] || '';
+  if (line) return 'The private world stopped: ' + line.slice(0, 180);
+  return 'The private world stopped before it was ready.';
+}
+
 export function mateHostKind(host) {
   const h = String(host || '').trim().toLowerCase();
   if (!h || h === 'localhost' || h === '127.0.0.1' || h === '::1') return 'local';
@@ -92,12 +129,14 @@ export function createLocalWorld({
   home = '',
 } = {}) {
   const worldDir = path.join(root, 'worlds', 'private');
-  const state = { eula: false, running: false, ready: false, java: '', message: '', child: null, password: '' };
+  const state = { eula: false, running: false, ready: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '' };
+  const gameDir = minecraftDir({ platform, env, home });
 
   function secretPath() { return path.join(worldDir, 'rcon.secret'); }
   function propsPath() { return path.join(worldDir, 'server.properties'); }
   function jarPath() { return path.join(worldDir, 'server.jar'); }
   function eulaPath() { return path.join(worldDir, 'eula.txt'); }
+  function versionPath() { return path.join(worldDir, 'server-version.txt'); }
 
   function readPassword() {
     if (state.password) return state.password;
@@ -116,6 +155,9 @@ export function createLocalWorld({
       running: state.running,
       ready: state.ready,
       java: state.java,
+      javaMajor: state.javaMajor,
+      version: state.version || (exists(versionPath()) ? fs.readFileSync(versionPath(), 'utf8').trim() : ''),
+      versions: state.versions.length ? state.versions : readInstalledVersions({ dir: gameDir, exists }),
       join: 'localhost',
       message: state.message,
       javaDownload: JAVA_DOWNLOAD,
@@ -134,28 +176,58 @@ export function createLocalWorld({
 
   async function findJava() {
     const pathMajor = await probeJava('java');
-    if (pathMajor >= 21) { state.java = 'java'; return { ok: true, bin: 'java', major: pathMajor }; }
+    if (pathMajor >= 17) { state.java = 'java'; state.javaMajor = pathMajor; return { ok: true, bin: 'java', major: pathMajor }; }
+    let best = { bin: '', major: 0 };
     for (const bin of findBundledJava({ platform, env, home, exists })) {
       const major = await probeJava(bin);
-      if (major >= 21) { state.java = bin; return { ok: true, bin, major }; }
+      if (major > best.major) best = { bin, major };
     }
-    state.message = 'Java 21 is needed for the private world.';
-    return { ok: false, bin: '', major: pathMajor, download: JAVA_DOWNLOAD };
+    if (best.major >= 17) { state.java = best.bin; state.javaMajor = best.major; return { ok: true, bin: best.bin, major: best.major }; }
+    state.message = 'Java is needed for the private world.';
+    return { ok: false, bin: '', major: pathMajor || best.major, download: JAVA_DOWNLOAD };
   }
 
-  async function downloadJar() {
+  async function readVersion(row) {
+    const versionUrl = mojangUrl(row && row.url);
+    if (!versionUrl) return null;
+    const verRes = await fetchImpl(versionUrl);
+    if (!verRes || !verRes.ok) return null;
+    return verRes.json();
+  }
+
+  async function chooseRelease(manifest, javaMajor, wanted) {
+    const rows = (manifest.versions || []).filter((v) => v && v.id && v.url && (!v.type || v.type === 'release'));
+    const installed = readInstalledVersions({ dir: gameDir, exists });
+    state.versions = installed.filter((id) => rows.some((v) => v.id === id));
+    const order = [];
+    if (wanted && rows.some((v) => v.id === wanted)) order.push(wanted);
+    for (const id of state.versions) if (!order.includes(id)) order.push(id);
+    for (const row of rows) if (!order.includes(row.id)) order.push(row.id);
+    let checked = 0;
+    for (const id of order) {
+      if (checked >= 16) break;
+      checked++;
+      const row = rows.find((v) => v.id === id);
+      const ver = await readVersion(row);
+      if (!ver) continue;
+      const need = Number(ver.javaVersion && ver.javaVersion.majorVersion) || 0;
+      if (!need || need <= javaMajor) return { id, ver };
+    }
+    return null;
+  }
+
+  async function downloadJar(wanted) {
     if (!view().eula) return { ok: false, error: 'Accept the Minecraft EULA before the server file is downloaded.' };
+    const java = state.javaMajor ? { ok: true, major: state.javaMajor } : await findJava();
+    if (!java.ok) return { ok: false, error: state.message, download: JAVA_DOWNLOAD };
     const manRes = await fetchImpl(MANIFEST_URL);
     if (!manRes || !manRes.ok) return { ok: false, error: 'The Minecraft version list did not download.' };
     const manifest = await manRes.json();
-    const latest = manifest && manifest.latest && manifest.latest.release;
-    const row = (manifest.versions || []).find((v) => v.id === latest);
-    const versionUrl = mojangUrl(row && row.url);
-    if (!versionUrl) return { ok: false, error: 'The Minecraft version link was not an official Mojang address.' };
-    const verRes = await fetchImpl(versionUrl);
-    if (!verRes || !verRes.ok) return { ok: false, error: 'The Minecraft version file did not download.' };
-    const ver = await verRes.json();
-    const server = ver && ver.downloads && ver.downloads.server;
+    const picked = await chooseRelease(manifest, java.major, wanted || state.version);
+    if (!picked) return { ok: false, error: 'No official Minecraft server matches the Java on this PC.' };
+    const saved = exists(versionPath()) ? fs.readFileSync(versionPath(), 'utf8').trim() : '';
+    if (exists(jarPath()) && saved === picked.id) { state.version = picked.id; return { ok: true, version: picked.id }; }
+    const server = picked.ver && picked.ver.downloads && picked.ver.downloads.server;
     const jarUrl = mojangUrl(server && server.url);
     if (!jarUrl || !server.sha1) return { ok: false, error: 'The official server file link was missing.' };
     const jarRes = await fetchImpl(jarUrl);
@@ -165,7 +237,9 @@ export function createLocalWorld({
     if (sha !== String(server.sha1).toLowerCase()) return { ok: false, error: 'The server file did not match Mojang\'s checksum.' };
     fs.mkdirSync(worldDir, { recursive: true });
     fs.writeFileSync(jarPath(), buf);
-    return { ok: true, version: latest };
+    fs.writeFileSync(versionPath(), picked.id + '\n');
+    state.version = picked.id;
+    return { ok: true, version: picked.id };
   }
 
   async function acceptEula() {
@@ -182,13 +256,14 @@ export function createLocalWorld({
     return { ok: true, ...view() };
   }
 
-  async function start() {
+  async function start(wanted) {
     if (!view().eula) return { ok: false, error: 'Accept the Minecraft EULA first.' };
     if (state.running) return { ok: true, ...view() };
     const java = await findJava();
     if (!java.ok) return { ok: false, error: state.message, download: JAVA_DOWNLOAD };
-    if (!exists(jarPath())) {
-      const got = await downloadJar();
+    const saved = exists(versionPath()) ? fs.readFileSync(versionPath(), 'utf8').trim() : '';
+    if (!exists(jarPath()) || (wanted && wanted !== saved) || !saved) {
+      const got = await downloadJar(wanted);
       if (!got.ok) return got;
     }
     const password = readPassword();
@@ -199,12 +274,31 @@ export function createLocalWorld({
     state.running = true;
     state.ready = false;
     state.message = 'The private world is starting.';
+    state.log = '';
     const onText = (chunk) => {
+      state.log = (state.log + String(chunk)).slice(-4000);
       if (/Done \(/i.test(String(chunk))) { state.ready = true; state.message = 'The private world is ready.'; }
+      else if (/UnsupportedClassVersionError/i.test(state.log)) {
+        state.ready = false;
+        state.running = false;
+        state.message = plainWorldError(state.log);
+      }
     };
     child.stdout?.on?.('data', onText);
     child.stderr?.on?.('data', onText);
-    child.on?.('exit', () => { state.running = false; state.ready = false; state.child = null; });
+    child.on?.('error', (err) => {
+      state.running = false;
+      state.ready = false;
+      state.child = null;
+      state.message = plainWorldError(err && err.message);
+    });
+    child.on?.('exit', () => {
+      const failed = !state.ready;
+      state.running = false;
+      state.ready = false;
+      state.child = null;
+      if (failed) state.message = plainWorldError(state.log);
+    });
     child.unref?.();
     return { ok: true, ...view() };
   }

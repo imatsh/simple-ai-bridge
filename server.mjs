@@ -943,7 +943,7 @@ export async function createApp(opts = {}) {
           if (raw.trim()) { try { body = JSON.parse(raw); } catch { return json(res, 400, { ok: false, error: 'Body must be valid JSON' }); } if (!body || typeof body !== 'object' || Array.isArray(body)) return json(res, 400, { ok: false, error: 'Body must be a JSON object' }); }
         }
         const headerToken = req.headers['x-parent-token'];
-        const result = await calmApi.handle({ method: req.method === 'HEAD' ? 'GET' : req.method, pathname, body, token: typeof headerToken === 'string' ? headerToken : '' });
+        const result = await calmApi.handle({ method: req.method === 'HEAD' ? 'GET' : req.method, pathname, body, token: typeof headerToken === 'string' ? headerToken : '', query: url.searchParams });
         return json(res, result.status, result.body);
       }
       if (pathname.startsWith('/api/')) {

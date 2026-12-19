@@ -222,21 +222,27 @@ function connectCard() {
   const next = nextStep();
   const world = state.world || {};
   const join = world.ready ? `<div class="join-row"><p>${esc(L.home.joinLine)}</p><button type="button" class="btn quiet" data-action="copy-join">${esc(L.home.copyJoin)}</button></div>` : '';
-  const eula = `<label class="field"><span><input id="eula-tick" type="checkbox" ${state.eulaTick ? 'checked' : ''}> ${esc(L.home.eulaLabel)}</span></label>`;
+  const versions = Array.isArray(world.versions) ? world.versions : [];
+  const picker = versions.length > 1 ? `<label class="field" for="world-version"><span class="lbl">${esc(L.home.versionPick)}</span><select id="world-version">${versions.map((v) => `<option value="${esc(v)}"${v === (state.worldVersion || world.version) ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>` : '';
+  const eula = tab === 'minecraft' && !world.eula ? `<label class="field"><span><input id="eula-tick" type="checkbox" ${state.eulaTick ? 'checked' : ''}> ${esc(L.home.eulaLabel)}</span></label>` : '';
   const javaMiss = world.javaDownload && world.message && /Java/.test(world.message) ? `<p><a class="link" href="${esc(world.javaDownload)}">${esc(L.home.getJava)}</a></p>` : '';
+  const worldNote = world.message && !world.ready ? `<p class="note" role="status">${esc(world.message)}</p>` : '';
   return `<section class="box"><h2>${esc(L.home.connectTitle)}</h2>
     <ol class="steps">${step(1, L.home.stepAi, state.aiReady, !state.aiReady)}${step(2, L.home.stepGame, state.gameOpen, state.aiReady && !state.gameOpen)}${step(3, L.home.stepConnected, state.gameReady, state.gameOpen && !state.gameReady)}</ol>
-    <p class="next-step-wrap">${btn('primary next-step', next.action, 'play', next.label)}</p>
     ${state.aiReady ? `<p class="note"><span class="dot on" aria-hidden="true"></span>${esc(L.home.aiQuiet)}</p>` : ''}
     ${downloadBox()}
     ${missingLink('ollama')}
-    ${btn('quiet', 'recheck-connect', 'search', L.step2.checkAgain)}
-    ${state.launchNote ? `<p class="note" role="status">${esc(state.launchNote)}</p>` : ''}
     <div class="game-tabs" role="tablist">
       <button type="button" class="btn quiet" role="tab" data-action="home-tab" data-value="minecraft" aria-pressed="${tab === 'minecraft' ? 'true' : 'false'}">${esc(L.step1.gameMinecraft)}</button>
       <button type="button" class="btn quiet" role="tab" data-action="home-tab" data-value="roblox" aria-pressed="${tab === 'roblox' ? 'true' : 'false'}">${esc(L.step1.gameRoblox)}</button>
     </div>
-    ${tab === 'minecraft' ? `<div class="game-block"><h2>${esc(L.step1.gameMinecraft)}</h2>${eula}${launchBtn('launch-minecraft', L.home.openMinecraft)}${missingLink('minecraft')}<p>${esc(L.home.mcJava)}</p><p>${esc(L.home.mcBedrock)}</p>${join}${javaMiss}${world.running ? btn('quiet', 'world-stop', 'stop', L.home.stopWorld) : ''}</div>` : ''}
+    ${eula}
+    ${tab === 'minecraft' ? picker : ''}
+    <p class="next-step-wrap">${btn('primary next-step', next.action, 'play', next.label)}</p>
+    ${worldNote}
+    ${btn('quiet', 'recheck-connect', 'search', L.step2.checkAgain)}
+    ${state.launchNote ? `<p class="note" role="status">${esc(state.launchNote)}</p>` : ''}
+    ${tab === 'minecraft' ? `<div class="game-block"><h2>${esc(L.step1.gameMinecraft)}</h2>${launchBtn('launch-minecraft', L.home.openMinecraft)}${missingLink('minecraft')}<p>${esc(L.home.mcJava)}</p><p>${esc(L.home.mcBedrock)}</p>${join}${javaMiss}${world.running ? btn('quiet', 'world-stop', 'stop', L.home.stopWorld) : ''}</div>` : ''}
     ${tab === 'roblox' ? `<div class="game-block"><h2>${esc(L.step1.gameRoblox)}</h2>${launchBtn('launch-roblox', L.home.openRoblox)}${missingLink('roblox')}<p>${esc(L.home.rbStep1)}</p><p>${esc(L.home.rbStep2)}</p></div>` : ''}
     <details class="game-block"><summary>${esc(L.home.mateTitle)}</summary>
       <p class="hint">${esc(L.home.mateHint)}</p>
@@ -618,7 +624,7 @@ app.addEventListener('click', (e) => {
   if (action === 'save-key') return saveCloudKey();
   if (action === 'launch-minecraft') return launchNow('minecraft');
   if (action === 'launch-roblox') return launchNow('roblox_starter');
-  if (action === 'home-tab') { if (value === 'minecraft' || value === 'roblox') state.homeTab = value; return render(); }
+  if (action === 'home-tab') { if (value === 'minecraft' || value === 'roblox') state.homeTab = value; render(); return refreshConnect(); }
   if (action === 'world-eula') return acceptWorld();
   if (action === 'world-start') return startWorld();
   if (action === 'world-stop') return stopWorld();
@@ -760,6 +766,7 @@ app.addEventListener('input', (e) => {
   if (t.id === 'mate-pin') state.matePin = t.value;
   if (t.id === 'mate-host') state.mateHost = t.value;
   if (t.id === 'mate-owner') state.mateOwner = t.value;
+  if (t.id === 'world-version') state.worldVersion = t.value;
 });
 app.addEventListener('change', (e) => {
   const t = e.target;
@@ -820,7 +827,7 @@ async function cancelPull() {
 }
 async function refreshConnect() {
   if (document.visibilityState === 'hidden') return;
-  const res = await api('GET', '/api/calm/connect-status');
+  const res = await api('GET', '/api/calm/connect-status?tab=' + encodeURIComponent(homeTab()));
   if (res.data && res.status < 400) {
     state.aiReady = !!res.data.aiReady;
     state.gameOpen = !!res.data.gameOpen;
@@ -828,6 +835,7 @@ async function refreshConnect() {
     state.lanWorldFound = !!res.data.lanWorldFound;
     if (res.data.world) state.world = res.data.world;
     if (res.data.guide) state.helperGuide = res.data.guide;
+    if (res.data.world && res.data.world.version && !state.worldVersion) state.worldVersion = res.data.world.version;
   }
   render();
 }
@@ -857,7 +865,9 @@ async function acceptWorld() {
   render();
 }
 async function startWorld() {
-  const res = await api('POST', '/api/calm/world/start', {});
+  const picked = document.getElementById('world-version');
+  if (picked) state.worldVersion = picked.value;
+  const res = await api('POST', '/api/calm/world/start', { version: state.worldVersion || '' });
   state.world = res.data && res.data.ready !== undefined ? res.data : state.world;
   state.launchNote = (res.data && (res.data.message || res.data.error)) || '';
   render();
@@ -886,7 +896,7 @@ async function joinMate() {
   render();
 }
 async function sendHelper() {
-  const res = await api('POST', '/api/calm/helper', { text: state.helperDraft || '' });
+  const res = await api('POST', '/api/calm/helper', { text: state.helperDraft || '', game: homeTab() });
   state.helperReply = (res.data && res.data.reply) || ((res.data && res.data.error) || L.common.saveFailed);
   render();
 }
