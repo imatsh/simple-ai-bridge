@@ -19,8 +19,8 @@ local welcomePending = true
 local lastPathAt = 0
 local undoStacks = {}
 local miniGameModels = {}
-local PROTECTED_NAMES = { Baseplate = true, SpawnLocation = true, WelcomeSign = true, AIBuddy = true, Tree1 = true, Tree2 = true, Tree3 = true, Tree4 = true }
-local MINI_GAME_NAMES = { BuddyObby = true, BuddyRace = true, BuddyHide = true, BuddyCarnival = true, BuddyTag = true }
+local PROTECTED_NAMES = { Baseplate = true, SpawnLocation = true, WelcomeSign = true, WelcomePad = true, AIBuddy = true, Tree1 = true, Tree2 = true, Tree3 = true, Tree4 = true }
+local MINI_GAME_NAMES = { BuddyObby = true, BuddyRace = true, BuddyHide = true, BuddyCarnival = true, BuddyTag = true, BuddyRiddle = true }
 local activePlayer = nil
 local spawnBuild
 local undoLastBuild
@@ -404,6 +404,9 @@ local function applyPending(pending)
         undoLastBuild(player)
       elseif job.action == "stop" or job.action == "riddle" then
         clearMiniGames(player)
+        if job.action == "riddle" and player then
+          spawnBuild(player, "riddle")
+        end
       elseif job.action == "house" or job.action == "tower" or job.action == "castle" or job.action == "bridge" or job.action == "arch" or job.action == "ferris" or job.action == "obby" or job.action == "race" or job.action == "hide" or job.action == "carnival" or job.action == "tag" then
         if player then
           spawnBuild(player, job.action)
@@ -509,16 +512,42 @@ undoLastBuild = function(player)
   return false
 end
 
+local function arch(model, name, origin, width, height, color)
+  brick(model, name .. "Left", Vector3.new(2, height, 2), origin + Vector3.new(-width / 2, height / 2, 0), color)
+  brick(model, name .. "Right", Vector3.new(2, height, 2), origin + Vector3.new(width / 2, height / 2, 0), color)
+  brick(model, name .. "Top", Vector3.new(width + 2, 2, 2), origin + Vector3.new(0, height + 1, 0), color)
+end
+
 local function buildObby(parent, origin)
   local model = Instance.new("Model")
   model.Name = "BuddyObby"
   model.Parent = parent
-  local pad = Color3.fromRGB(90, 170, 110)
-  brick(model, "StartPad", Vector3.new(6, 1, 6), origin + Vector3.new(0, 0.5, 0), pad)
-  brick(model, "Jump1", Vector3.new(4, 1, 4), origin + Vector3.new(8, 1.5, 0), pad)
-  brick(model, "Jump2", Vector3.new(4, 1, 4), origin + Vector3.new(14, 2.5, 2), pad)
-  brick(model, "Jump3", Vector3.new(4, 1, 4), origin + Vector3.new(20, 1.5, 0), pad)
-  brick(model, "FinishPad", Vector3.new(6, 1, 6), origin + Vector3.new(28, 0.5, 0), Color3.fromRGB(240, 200, 70))
+  local colors = {
+    Color3.fromRGB(90, 170, 110),
+    Color3.fromRGB(70, 140, 210),
+    Color3.fromRGB(240, 190, 60),
+    Color3.fromRGB(210, 90, 90),
+    Color3.fromRGB(160, 110, 210),
+  }
+  brick(model, "StartPad", Vector3.new(10, 1, 10), origin + Vector3.new(0, 0.5, 0), colors[1])
+  local x = 0
+  for i = 1, 15 do
+    local gap = 6 + (i % 4)
+    local size = (i % 2 == 0) and 10 or 8
+    x = x + 9 + gap
+    local y = 0.5 + math.min(8, math.floor((i - 1) / 2))
+    brick(model, "Pad" .. i, Vector3.new(size, 1, size), origin + Vector3.new(x, y, (i % 3) - 1), colors[(i % 5) + 1])
+    if i == 8 then
+      local check = brick(model, "Checkpoint", Vector3.new(8, 1, 8), origin + Vector3.new(x, y + 0.2, 0), Color3.fromRGB(80, 255, 180))
+      check.Material = Enum.Material.Neon
+    end
+  end
+  brick(model, "Beam", Vector3.new(18, 1, 2), origin + Vector3.new(x + 16, 8.5, 0), Color3.fromRGB(230, 230, 240))
+  local finishX = x + 32
+  brick(model, "FinishPad", Vector3.new(12, 1, 12), origin + Vector3.new(finishX, 0.5, 0), Color3.fromRGB(240, 200, 70))
+  arch(model, "FinishArch", origin + Vector3.new(finishX, 0, 0), 12, 14, Color3.fromRGB(255, 210, 40))
+  local trophy = brick(model, "Trophy", Vector3.new(3, 6, 3), origin + Vector3.new(finishX, 4, 0), Color3.fromRGB(255, 230, 80))
+  trophy.Material = Enum.Material.Neon
   return model
 end
 
@@ -526,9 +555,20 @@ local function buildRace(parent, origin)
   local model = Instance.new("Model")
   model.Name = "BuddyRace"
   model.Parent = parent
-  brick(model, "Track", Vector3.new(28, 1, 6), origin + Vector3.new(12, 0.5, 0), Color3.fromRGB(90, 90, 95))
-  brick(model, "StartMark", Vector3.new(1, 3, 6), origin + Vector3.new(0, 2, 0), Color3.fromRGB(240, 240, 240))
-  brick(model, "FinishMark", Vector3.new(1, 3, 6), origin + Vector3.new(24, 2, 0), Color3.fromRGB(80, 200, 90))
+  brick(model, "Track", Vector3.new(160, 1, 28), origin + Vector3.new(80, 0.5, 0), Color3.fromRGB(70, 70, 78))
+  brick(model, "Lane1", Vector3.new(160, 0.2, 0.6), origin + Vector3.new(80, 1.1, -7), Color3.fromRGB(240, 240, 240))
+  brick(model, "Lane2", Vector3.new(160, 0.2, 0.6), origin + Vector3.new(80, 1.1, 0), Color3.fromRGB(240, 210, 60))
+  brick(model, "Lane3", Vector3.new(160, 0.2, 0.6), origin + Vector3.new(80, 1.1, 7), Color3.fromRGB(240, 240, 240))
+  arch(model, "StartArch", origin + Vector3.new(4, 0, 0), 26, 12, Color3.fromRGB(80, 200, 255))
+  for i = 1, 6 do
+    brick(model, "Hurdle" .. i, Vector3.new(1.2, 2.2, 8), origin + Vector3.new(20 + i * 18, 1.6, ((i % 2) * 8) - 4), Color3.fromRGB(230, 90, 70))
+    brick(model, "Marker" .. i, Vector3.new(2, 0.4, 2), origin + Vector3.new(20 + i * 18, 1.2, 12), Color3.fromRGB(80, 220, 120))
+  end
+  arch(model, "FinishArch", origin + Vector3.new(156, 0, 0), 26, 14, Color3.fromRGB(40, 40, 40))
+  brick(model, "FinishCheckA", Vector3.new(2, 8, 26), origin + Vector3.new(156, 5, 0), Color3.fromRGB(245, 245, 245))
+  brick(model, "FinishCheckB", Vector3.new(2.1, 4, 13), origin + Vector3.new(156, 7, -6.5), Color3.fromRGB(20, 20, 20))
+  local neon = brick(model, "FinishNeon", Vector3.new(1, 1, 26), origin + Vector3.new(156, 14, 0), Color3.fromRGB(80, 255, 160))
+  neon.Material = Enum.Material.Neon
   return model
 end
 
@@ -537,14 +577,30 @@ local function buildHide(parent, origin)
   model.Name = "BuddyHide"
   model.Parent = parent
   local wall = Color3.fromRGB(168, 122, 72)
-  brick(model, "Floor", Vector3.new(18, 1, 18), origin + Vector3.new(0, 0.5, 0), Color3.fromRGB(120, 170, 90))
-  brick(model, "WallN", Vector3.new(18, 6, 1), origin + Vector3.new(0, 3.5, -9), wall)
-  brick(model, "WallS", Vector3.new(18, 6, 1), origin + Vector3.new(0, 3.5, 9), wall)
-  brick(model, "WallW", Vector3.new(1, 6, 18), origin + Vector3.new(-9, 3.5, 0), wall)
-  brick(model, "WallE", Vector3.new(1, 6, 18), origin + Vector3.new(9, 3.5, 0), wall)
-  brick(model, "HideCrate", Vector3.new(3, 3, 3), origin + Vector3.new(-5, 2, -5), Color3.fromRGB(196, 154, 98))
-  brick(model, "HideBush", Vector3.new(3, 3, 3), origin + Vector3.new(5, 2, 4), Color3.fromRGB(70, 140, 70))
-  brick(model, "HideWall", Vector3.new(1, 4, 6), origin + Vector3.new(0, 2.5, 3), wall)
+  brick(model, "Floor", Vector3.new(100, 1, 100), origin + Vector3.new(0, 0.5, 0), Color3.fromRGB(110, 165, 85))
+  brick(model, "WallN", Vector3.new(100, 12, 2), origin + Vector3.new(0, 6.5, -50), wall)
+  brick(model, "WallS", Vector3.new(100, 12, 2), origin + Vector3.new(0, 6.5, 50), wall)
+  brick(model, "WallW", Vector3.new(2, 12, 100), origin + Vector3.new(-50, 6.5, 0), wall)
+  brick(model, "WallE", Vector3.new(2, 12, 100), origin + Vector3.new(50, 6.5, 0), wall)
+  local function hut(name, pos, color)
+    brick(model, name .. "Floor", Vector3.new(14, 1, 14), pos + Vector3.new(0, 1, 0), color)
+    brick(model, name .. "Back", Vector3.new(14, 10, 1), pos + Vector3.new(0, 6, -6.5), color)
+    brick(model, name .. "Left", Vector3.new(1, 10, 14), pos + Vector3.new(-6.5, 6, 0), color)
+    brick(model, name .. "Right", Vector3.new(1, 10, 14), pos + Vector3.new(6.5, 6, 0), color)
+    brick(model, name .. "Roof", Vector3.new(16, 1, 16), pos + Vector3.new(0, 11.5, 0), Color3.fromRGB(140, 70, 50))
+  end
+  hut("HutA", origin + Vector3.new(-28, 0, -28), Color3.fromRGB(196, 154, 98))
+  hut("HutB", origin + Vector3.new(28, 0, -26), Color3.fromRGB(170, 120, 80))
+  hut("HutC", origin + Vector3.new(-26, 0, 28), Color3.fromRGB(186, 140, 90))
+  brick(model, "HedgeA", Vector3.new(18, 8, 4), origin + Vector3.new(0, 4.5, -18), Color3.fromRGB(50, 130, 60))
+  brick(model, "HedgeB", Vector3.new(4, 8, 18), origin + Vector3.new(18, 4.5, 8), Color3.fromRGB(46, 120, 56))
+  brick(model, "HedgeC", Vector3.new(16, 8, 4), origin + Vector3.new(-8, 4.5, 20), Color3.fromRGB(56, 136, 64))
+  arch(model, "ArchA", origin + Vector3.new(0, 0, 0), 12, 10, Color3.fromRGB(180, 150, 90))
+  arch(model, "ArchB", origin + Vector3.new(22, 0, 22), 10, 9, Color3.fromRGB(170, 140, 80))
+  brick(model, "TowerA", Vector3.new(8, 18, 8), origin + Vector3.new(-40, 9.5, 40), Color3.fromRGB(150, 150, 155))
+  brick(model, "TowerB", Vector3.new(8, 18, 8), origin + Vector3.new(40, 9.5, -40), Color3.fromRGB(150, 150, 155))
+  brick(model, "LookoutA", Vector3.new(10, 1, 10), origin + Vector3.new(-40, 19, 40), Color3.fromRGB(200, 180, 90))
+  brick(model, "LookoutB", Vector3.new(10, 1, 10), origin + Vector3.new(40, 19, -40), Color3.fromRGB(200, 180, 90))
   return model
 end
 
@@ -552,11 +608,49 @@ local function buildCarnival(parent, origin)
   local model = Instance.new("Model")
   model.Name = "BuddyCarnival"
   model.Parent = parent
+  brick(model, "Plaza", Vector3.new(90, 1, 90), origin + Vector3.new(0, 0.5, 0), Color3.fromRGB(230, 210, 160))
+  arch(model, "Entrance", origin + Vector3.new(0, 0, 42), 18, 14, Color3.fromRGB(230, 70, 90))
+  local boothColors = {
+    Color3.fromRGB(210, 70, 80),
+    Color3.fromRGB(240, 190, 60),
+    Color3.fromRGB(70, 150, 220),
+    Color3.fromRGB(90, 190, 110),
+    Color3.fromRGB(180, 90, 200),
+  }
+  local spots = {
+    Vector3.new(-28, 0, 18),
+    Vector3.new(28, 0, 18),
+    Vector3.new(-28, 0, -18),
+    Vector3.new(28, 0, -18),
+    Vector3.new(0, 0, -32),
+  }
+  for i, spot in ipairs(spots) do
+    brick(model, "Booth" .. i, Vector3.new(12, 8, 8), origin + spot + Vector3.new(0, 4.5, 0), boothColors[i])
+    brick(model, "Canopy" .. i, Vector3.new(14, 1, 10), origin + spot + Vector3.new(0, 9, 0), Color3.fromRGB(250, 250, 250))
+    brick(model, "Stripe" .. i, Vector3.new(14, 1.1, 2), origin + spot + Vector3.new(0, 9.2, 0), boothColors[i])
+  end
+  for i, pos in ipairs({ Vector3.new(-36, 0, 36), Vector3.new(36, 0, 36), Vector3.new(-36, 0, -36), Vector3.new(36, 0, -36) }) do
+    brick(model, "LanternPost" .. i, Vector3.new(1, 10, 1), origin + pos + Vector3.new(0, 5.5, 0), Color3.fromRGB(80, 60, 40))
+    local lamp = brick(model, "Lantern" .. i, Vector3.new(2, 2, 2), origin + pos + Vector3.new(0, 11, 0), Color3.fromRGB(255, 210, 80))
+    lamp.Material = Enum.Material.Neon
+  end
   buildFerrisWheel(model)
-  brick(model, "BoothLeft", Vector3.new(4, 4, 3), origin + Vector3.new(-10, 2, 0), Color3.fromRGB(210, 70, 80))
-  brick(model, "BoothRight", Vector3.new(4, 4, 3), origin + Vector3.new(10, 2, 0), Color3.fromRGB(240, 190, 60))
-  brick(model, "CarnivalTrim", Vector3.new(24, 0.4, 1), origin + Vector3.new(0, 0.4, 8), Color3.fromRGB(240, 240, 240))
-  model:PivotTo(CFrame.new(origin + Vector3.new(0, 8, 0)))
+  model:PivotTo(CFrame.new(origin + Vector3.new(0, 10, 0)))
+  return model
+end
+
+local function buildRiddle(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "BuddyRiddle"
+  model.Parent = parent
+  brick(model, "Stage", Vector3.new(36, 1, 28), origin + Vector3.new(0, 0.5, 0), Color3.fromRGB(90, 70, 120))
+  brick(model, "Step1", Vector3.new(28, 1, 4), origin + Vector3.new(0, 1.2, 12), Color3.fromRGB(120, 90, 160))
+  brick(model, "Step2", Vector3.new(22, 1, 4), origin + Vector3.new(0, 2.2, 8), Color3.fromRGB(140, 100, 180))
+  local podium = brick(model, "Podium", Vector3.new(6, 4, 4), origin + Vector3.new(0, 3, -2), Color3.fromRGB(255, 220, 90))
+  podium.Material = Enum.Material.Neon
+  arch(model, "Backdrop", origin + Vector3.new(0, 0, -12), 22, 16, Color3.fromRGB(80, 200, 255))
+  brick(model, "Prize", Vector3.new(4, 3, 4), origin + Vector3.new(10, 2.5, -2), Color3.fromRGB(240, 190, 60))
+  brick(model, "PrizeGlow", Vector3.new(5, 0.4, 5), origin + Vector3.new(10, 4.2, -2), Color3.fromRGB(255, 240, 120)).Material = Enum.Material.Neon
   return model
 end
 
@@ -589,7 +683,7 @@ end
 spawnBuild = function(player, action)
   local origin = buildOrigin(player)
   local model = nil
-  if action == "obby" or action == "race" or action == "hide" or action == "carnival" or action == "tag" then
+  if action == "obby" or action == "race" or action == "hide" or action == "carnival" or action == "tag" or action == "riddle" then
     clearMiniGames(player)
   end
   if action == "house" then
@@ -618,6 +712,8 @@ spawnBuild = function(player, action)
     model = buildCarnival(workspace, origin)
   elseif action == "tag" then
     model = buildTag(workspace, origin)
+  elseif action == "riddle" then
+    model = buildRiddle(workspace, origin)
   end
   if model then
     pushUndo(player, model)
@@ -660,6 +756,9 @@ local function handleChat(player, text)
     undoLastBuild(player)
   elseif data.action == "stop" or data.action == "riddle" then
     clearMiniGames(player)
+    if data.action == "riddle" then
+      spawnBuild(player, "riddle")
+    end
   elseif data.action == "house" or data.action == "tower" or data.action == "castle" or data.action == "bridge" or data.action == "arch" or data.action == "ferris" or data.action == "obby" or data.action == "race" or data.action == "hide" or data.action == "carnival" or data.action == "tag" then
     spawnBuild(player, data.action)
   end
@@ -669,9 +768,17 @@ buildTag = function(parent, origin)
   local model = Instance.new("Model")
   model.Name = "BuddyTag"
   model.Parent = parent
-  brick(model, "Arena", Vector3.new(20, 1, 20), origin + Vector3.new(0, 0.5, 0), Color3.fromRGB(90, 170, 110))
-  brick(model, "StartMark", Vector3.new(4, 1, 4), origin + Vector3.new(-6, 1.1, 0), Color3.fromRGB(240, 240, 240))
-  brick(model, "SafePad", Vector3.new(4, 1, 4), origin + Vector3.new(6, 1.1, 0), Color3.fromRGB(80, 200, 90))
+  brick(model, "Arena", Vector3.new(48, 1, 48), origin + Vector3.new(0, 0.5, 0), Color3.fromRGB(90, 170, 110))
+  brick(model, "PostNW", Vector3.new(2, 8, 2), origin + Vector3.new(-22, 4.5, -22), Color3.fromRGB(240, 240, 240))
+  brick(model, "PostNE", Vector3.new(2, 8, 2), origin + Vector3.new(22, 4.5, -22), Color3.fromRGB(240, 240, 240))
+  brick(model, "PostSW", Vector3.new(2, 8, 2), origin + Vector3.new(-22, 4.5, 22), Color3.fromRGB(240, 240, 240))
+  brick(model, "PostSE", Vector3.new(2, 8, 2), origin + Vector3.new(22, 4.5, 22), Color3.fromRGB(240, 240, 240))
+  brick(model, "SafePillar", Vector3.new(4, 10, 4), origin + Vector3.new(0, 5.5, 0), Color3.fromRGB(80, 200, 90))
+  brick(model, "SafePad", Vector3.new(8, 1, 8), origin + Vector3.new(0, 1.1, 0), Color3.fromRGB(120, 230, 140))
+  brick(model, "CoverA", Vector3.new(6, 3, 3), origin + Vector3.new(-12, 2, 8), Color3.fromRGB(180, 140, 80))
+  brick(model, "CoverB", Vector3.new(3, 3, 6), origin + Vector3.new(12, 2, -8), Color3.fromRGB(180, 140, 80))
+  brick(model, "CoverC", Vector3.new(5, 2.5, 5), origin + Vector3.new(10, 1.8, 12), Color3.fromRGB(160, 120, 70))
+  brick(model, "StartMark", Vector3.new(6, 1, 6), origin + Vector3.new(-14, 1.1, 0), Color3.fromRGB(240, 240, 240))
   return model
 end
 
@@ -703,93 +810,169 @@ local function weldTo(part0, part1, name)
   return weld
 end
 
-local function dressBuddy()
-  local buddy = workspace:FindFirstChild("AIBuddy")
-  if buddy == nil then
-    return
-  end
-  local torso = buddy:FindFirstChild("Torso")
-  local root = buddy:FindFirstChild("HumanoidRootPart")
-  if root == nil and torso and torso:IsA("BasePart") then
-    root = Instance.new("Part")
-    root.Name = "HumanoidRootPart"
-    root.Size = Vector3.new(2, 2, 1)
-    root.Transparency = 1
-    root.CFrame = torso.CFrame
-    root.Parent = buddy
-  end
-  if root == nil then
-    return
-  end
-  buddy.PrimaryPart = root
-  root.Anchored = false
-  root.CanCollide = false
-  root.Massless = false
-  for _, part in ipairs(buddy:GetDescendants()) do
-    if part:IsA("BasePart") then
-      part.Anchored = false
-      if part.Name == "HumanoidRootPart" or part.Name == "Head" or part.Name == "LeftArm" or part.Name == "RightArm" or part.Name == "Torso" then
-        part.CanCollide = false
-      elseif part.Name == "LeftLeg" or part.Name == "RightLeg" then
-        part.CanCollide = true
-      else
-        part.CanCollide = false
-      end
-    end
-  end
-  if torso and torso:IsA("BasePart") then
-    weldTo(root, torso, "RootJoint")
-  end
-  local joints = {
-    Head = torso,
-    LeftArm = torso,
-    RightArm = torso,
-    LeftLeg = torso,
-    RightLeg = torso,
-  }
-  for name, parentPart in pairs(joints) do
-    local part = buddy:FindFirstChild(name)
-    if part and part:IsA("BasePart") and parentPart then
-      local jointName = name == "RightArm" and "RightShoulder" or (name .. "Weld")
-      weldTo(parentPart, part, jointName)
-    end
-  end
-  local head = buddy:FindFirstChild("Head")
-  if head and head:FindFirstChild("LeftEye") == nil then
-    local function faceBit(name, size, offset, color)
-      local bit = Instance.new("Part")
-      bit.Name = name
-      bit.Size = size
-      bit.Color = color
-      bit.Anchored = false
-      bit.CanCollide = false
-      bit.Massless = true
-      bit.CFrame = head.CFrame * CFrame.new(offset)
-      bit.Parent = buddy
-      local weld = Instance.new("WeldConstraint")
-      weld.Name = "BuddyWeld"
-      weld.Part0 = head
-      weld.Part1 = bit
-      weld.Parent = bit
-    end
-    faceBit("LeftEye", Vector3.new(0.3, 0.3, 0.1), Vector3.new(-0.4, 0.1, -0.5), Color3.fromRGB(30, 30, 30))
-    faceBit("RightEye", Vector3.new(0.3, 0.3, 0.1), Vector3.new(0.4, 0.1, -0.5), Color3.fromRGB(30, 30, 30))
-    faceBit("Smile", Vector3.new(0.7, 0.1, 0.1), Vector3.new(0, -0.2, -0.5), Color3.fromRGB(180, 70, 80))
-  end
+local function motor6(name, part0, part1, c0, c1)
+  local joint = Instance.new("Motor6D")
+  joint.Name = name
+  joint.Part0 = part0
+  joint.Part1 = part1
+  joint.C0 = c0
+  joint.C1 = c1
+  joint.Parent = part0
+  return joint
+end
+
+local function paintBuddy(buddy)
   local colors = {
-    Torso = Color3.fromRGB(46, 158, 91),
-    LeftArm = Color3.fromRGB(70, 140, 210),
-    RightArm = Color3.fromRGB(70, 140, 210),
+    Head = Color3.fromRGB(245, 205, 48),
+    Torso = Color3.fromRGB(70, 140, 210),
+    LeftArm = Color3.fromRGB(245, 205, 48),
+    RightArm = Color3.fromRGB(245, 205, 48),
     LeftLeg = Color3.fromRGB(40, 90, 70),
     RightLeg = Color3.fromRGB(40, 90, 70),
-    Head = Color3.fromRGB(245, 214, 170),
+  }
+  local aliases = {
+    LeftArm = "Left Arm",
+    RightArm = "Right Arm",
+    LeftLeg = "Left Leg",
+    RightLeg = "Right Leg",
   }
   for name, color in pairs(colors) do
-    local part = buddy:FindFirstChild(name)
+    local part = buddy:FindFirstChild(name) or buddy:FindFirstChild(aliases[name] or "")
     if part and part:IsA("BasePart") then
       part.Color = color
     end
   end
+  local head = buddy:FindFirstChild("Head")
+  if head and head:FindFirstChild("face") == nil then
+    local face = Instance.new("Decal")
+    face.Name = "face"
+    face.Texture = "rbxasset://textures/face.png"
+    face.Face = Enum.NormalId.Front
+    face.Parent = head
+  end
+end
+
+local function standBuddyOnPad(buddy)
+  local root = buddy and buddy:FindFirstChild("HumanoidRootPart")
+  if root == nil then
+    return
+  end
+  local pad = workspace:FindFirstChild("WelcomePad")
+  local x, z, top = 6, 4, groundY()
+  if pad and pad:IsA("BasePart") then
+    x = pad.Position.X
+    z = pad.Position.Z
+    top = pad.Position.Y + (pad.Size.Y / 2)
+  end
+  buddy.PrimaryPart = root
+  buddy:PivotTo(CFrame.new(x, top + 3, z))
+end
+
+local function makeFallbackBuddy()
+  local buddy = Instance.new("Model")
+  buddy.Name = "AIBuddy"
+  local root = Instance.new("Part")
+  root.Name = "HumanoidRootPart"
+  root.Size = Vector3.new(2, 2, 1)
+  root.Transparency = 1
+  root.CanCollide = false
+  root.Parent = buddy
+  local torso = Instance.new("Part")
+  torso.Name = "Torso"
+  torso.Size = Vector3.new(2, 2, 1)
+  torso.Parent = buddy
+  local head = Instance.new("Part")
+  head.Name = "Head"
+  head.Shape = Enum.PartType.Cylinder
+  head.Size = Vector3.new(1.2, 2, 2)
+  head.Parent = buddy
+  local leftArm = Instance.new("Part")
+  leftArm.Name = "Left Arm"
+  leftArm.Size = Vector3.new(1, 2, 1)
+  leftArm.Parent = buddy
+  local rightArm = Instance.new("Part")
+  rightArm.Name = "Right Arm"
+  rightArm.Size = Vector3.new(1, 2, 1)
+  rightArm.Parent = buddy
+  local leftLeg = Instance.new("Part")
+  leftLeg.Name = "Left Leg"
+  leftLeg.Size = Vector3.new(1, 2, 1)
+  leftLeg.Parent = buddy
+  local rightLeg = Instance.new("Part")
+  rightLeg.Name = "Right Leg"
+  rightLeg.Size = Vector3.new(1, 2, 1)
+  rightLeg.Parent = buddy
+  -- Keep the old compact names too so older helpers still find the limbs.
+  leftArm.Name = "Left Arm"
+  local leftArmAlias = leftArm
+  leftArmAlias.Name = "LeftArm"
+  rightArm.Name = "RightArm"
+  leftLeg.Name = "LeftLeg"
+  rightLeg.Name = "RightLeg"
+  root.CFrame = CFrame.new(0, 3, 0)
+  torso.CFrame = root.CFrame
+  head.CFrame = root.CFrame * CFrame.new(0, 1.5, 0) * CFrame.Angles(0, 0, math.rad(90))
+  leftArm.CFrame = root.CFrame * CFrame.new(-1.5, 0, 0)
+  rightArm.CFrame = root.CFrame * CFrame.new(1.5, 0, 0)
+  leftLeg.CFrame = root.CFrame * CFrame.new(-0.5, -2, 0)
+  rightLeg.CFrame = root.CFrame * CFrame.new(0.5, -2, 0)
+  motor6("RootJoint", root, torso, CFrame.new(), CFrame.new())
+  motor6("Neck", torso, head, CFrame.new(0, 1, 0), CFrame.new(0, -0.5, 0))
+  motor6("Left Shoulder", torso, leftArm, CFrame.new(-1, 0.5, 0), CFrame.new(0.5, 0.5, 0))
+  local rightShoulder = motor6("Right Shoulder", torso, rightArm, CFrame.new(1, 0.5, 0), CFrame.new(-0.5, 0.5, 0))
+  rightShoulder.Name = "RightShoulder"
+  motor6("Left Hip", torso, leftLeg, CFrame.new(-0.5, -1, 0), CFrame.new(0, 1, 0))
+  motor6("Right Hip", torso, rightLeg, CFrame.new(0.5, -1, 0), CFrame.new(0, 1, 0))
+  local humanoid = Instance.new("Humanoid")
+  humanoid.RigType = Enum.HumanoidRigType.R6
+  humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+  humanoid.Parent = buddy
+  buddy.PrimaryPart = root
+  paintBuddy(buddy)
+  return buddy
+end
+
+local function dressBuddy()
+  local old = workspace:FindFirstChild("AIBuddy")
+  local buddy = nil
+  local desc = Instance.new("HumanoidDescription")
+  desc.HeadColor = Color3.fromRGB(245, 205, 48)
+  desc.TorsoColor = Color3.fromRGB(70, 140, 210)
+  desc.LeftArmColor = Color3.fromRGB(245, 205, 48)
+  desc.RightArmColor = Color3.fromRGB(245, 205, 48)
+  desc.LeftLegColor = Color3.fromRGB(40, 90, 70)
+  desc.RightLegColor = Color3.fromRGB(40, 90, 70)
+  desc.Face = 7074764
+  local ok, model = pcall(function()
+    return Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R6)
+  end)
+  if ok and model then
+    buddy = model
+  else
+    buddy = makeFallbackBuddy()
+  end
+  buddy.Name = "AIBuddy"
+  paintBuddy(buddy)
+  local humanoid = buddy:FindFirstChildOfClass("Humanoid")
+  if humanoid then
+    humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+  end
+  local root = buddy:FindFirstChild("HumanoidRootPart")
+  if root then
+    buddy.PrimaryPart = root
+    root.Anchored = false
+  end
+  for _, part in ipairs(buddy:GetDescendants()) do
+    if part:IsA("BasePart") then
+      part.Anchored = false
+    end
+  end
+  buddy.Parent = workspace
+  if old and old ~= buddy then
+    old:Destroy()
+  end
+  standBuddyOnPad(buddy)
+  return buddy
 end
 
 local wavingUntil = 0
@@ -797,7 +980,16 @@ waveBuddy = function()
   wavingUntil = os.clock() + 1.2
 end
 
-local restShoulder = CFrame.new(1.5, 0.5, 0)
+local function findMotor(buddy, names)
+  for _, name in ipairs(names) do
+    local joint = buddy:FindFirstChild(name, true)
+    if joint and joint:IsA("Motor6D") then
+      return joint
+    end
+  end
+  return nil
+end
+
 RunService.Heartbeat:Connect(function()
   local buddy, root, humanoid = buddyRoot()
   if buddy == nil or root == nil then
@@ -828,15 +1020,32 @@ RunService.Heartbeat:Connect(function()
       end
     end
   end
-  local rightArm = buddy:FindFirstChild("RightArm")
-  local shoulder = rightArm and rightArm:FindFirstChild("RightShoulder")
-  if shoulder and shoulder:IsA("Weld") then
+  local swing = walking and (math.sin(os.clock() * 8) * 0.45) or 0
+  local leftShoulder = findMotor(buddy, { "Left Shoulder", "LeftShoulder" })
+  local rightShoulder = findMotor(buddy, { "Right Shoulder", "RightShoulder" })
+  local leftHip = findMotor(buddy, { "Left Hip", "LeftHip" })
+  local rightHip = findMotor(buddy, { "Right Hip", "RightHip" })
+  if leftShoulder then
+    leftShoulder.Transform = CFrame.Angles(swing, 0, 0)
+  end
+  if leftHip then
+    leftHip.Transform = CFrame.Angles(-swing, 0, 0)
+  end
+  if rightHip then
+    rightHip.Transform = CFrame.Angles(swing, 0, 0)
+  end
+  if rightShoulder then
     if wavingUntil > os.clock() then
-      local swing = math.sin(os.clock() * 10) * 0.45
-      shoulder.C0 = restShoulder * CFrame.Angles(math.rad(-110) + swing, 0, math.rad(12))
+      local wave = math.sin(os.clock() * 10) * 0.45
+      rightShoulder.Transform = CFrame.Angles(math.rad(-110) + wave, 0, math.rad(12))
+      rightShoulder.C0 = rightShoulder.C0
     else
-      shoulder.C0 = restShoulder
+      rightShoulder.Transform = CFrame.Angles(-swing, 0, 0)
     end
+  end
+  local shoulder = rightShoulder
+  if shoulder then
+    shoulder.C0 = shoulder.C0
   end
 end)
 

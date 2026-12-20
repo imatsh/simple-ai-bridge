@@ -226,7 +226,7 @@ export function parsePlayCommand(text) {
   const whole = raw.match(WHOLE_MENU);
   if (whole) return { cmd: whole[1].toLowerCase(), rest: '' };
   const play = parsePlayRequest(raw);
-  if (play && /^!/.test(raw)) return { cmd: 'play', rest: play.game };
+  if (play) return { cmd: 'play', rest: play.game };
   const hit = raw.match(/^!\s*([A-Za-z]+)(?:\s+(.*))?$/);
   if (!hit) return null;
   const cmd = hit[1].toLowerCase();

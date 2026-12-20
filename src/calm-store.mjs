@@ -132,7 +132,8 @@ export class CalmStore {
   view() {
     const d = this.data;
     return {
-      ok: true, setupDone: !!d.setupDone, lang: d.lang, game: d.game, ai: d.ai, safety: d.safety,
+      ok: true, setupDone: !!d.setupDone, lang: d.lang, game: d.game, ai: d.ai === 'ollama' ? 'local' : d.ai, safety: d.safety,
+      agentUrls: d.ai === 'agent' ? { mcp: 'http://127.0.0.1:3850/mcp', help: 'http://127.0.0.1:3850/api/help' } : null,
       pinSet: this.pinSet(), proMode: !!d.proMode, toggles: { ...d.toggles }, blockText: d.blockText,
       profiles: d.profiles, bots: d.bots, running: !!d.running, minutesLeft: this.minutesLeft(),
       activeProfile: this.activeProfile(), activeBot: this.activeBot(),

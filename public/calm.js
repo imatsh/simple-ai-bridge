@@ -79,7 +79,7 @@ function gameLabel() {
   return { minecraft: L.status.gameMinecraft, roblox: L.status.gameRoblox, both: L.status.gameBoth }[state.game] || L.status.gameNone;
 }
 function aiLabel() {
-  return { local: L.status.aiLocal, cloud: L.status.aiCloud, none: L.status.aiOff }[state.ai] || L.status.aiNone;
+  return { local: L.status.aiLocal, cloud: L.status.aiCloud, none: L.status.aiOff, agent: L.status.aiAgent }[state.ai] || L.status.aiNone;
 }
 function header() {
   const safety = state.safety === 'adult' ? L.status.safetyAdult : L.status.safetyFamily;
@@ -131,6 +131,7 @@ function renderStep2() {
     ['local', L.step2.localTitle, L.step2.localHint],
     ['cloud', L.step2.cloudTitle, L.step2.cloudHint],
     ['none', L.step2.noneTitle, L.step2.noneHint],
+    ['agent', L.step2.agentTitle, L.step2.agentHint],
   ];
   const note = state.checkNote ? `<p class="note" role="status">${esc(state.checkNote)}</p>` : '';
   const localBox = state.ai === 'local' ? `<section class="box"><p class="note" role="status">${esc(state.aiBadge || L.step2.ollamaOff)}</p>
@@ -148,9 +149,10 @@ function renderStep2() {
       ${btn('quiet', 'save-key', 'check', L.step2.saveKey)}
       ${state.keyNote ? `<p class="note" role="status">${esc(state.keyNote)}</p>` : ''}
     </section>` : '';
+  const agentBox = state.ai === 'agent' ? agentUrlsBox() : '';
   const body = `<h1 id="page-title">${esc(L.step2.title)}</h1><p class="lead">${esc(L.step2.lead)}</p>
     <div class="stack" role="group" aria-labelledby="page-title">${opts.map(([v, label, hint]) => choice('ai', v, label, hint, state.ai === v)).join('')}</div>
-    ${localBox}${cloudBox}
+    ${localBox}${cloudBox}${agentBox}
     ${btn('quiet', 'check', 'search', L.step2.check)}${note}`;
   return wizard(2, body, btn('primary', 'next', 'next', L.wizard.next));
 }
@@ -186,11 +188,21 @@ function renderHome() {
     ${stop}
     ${connectCard()}
     ${helperBox()}
+    ${state.ai === 'agent' ? agentUrlsBox() : ''}
     ${starterPacksBox()}
     ${playGuide()}
     <section class="box"><h2>${esc(L.home.timerTitle)}</h2><p>${esc(timerLine())}</p>${bonus}</section>
     ${notice()}
   </main>${footer(true)}`;
+}
+function agentUrlsBox() {
+  const mcp = 'http://127.0.0.1:3850/mcp';
+  const help = 'http://127.0.0.1:3850/api/help';
+  return `<section class="box agent-urls"><h2>${esc(L.step2.agentUrlsTitle || 'Copy these local URLs')}</h2>
+    <p class="hint">${esc(L.step2.agentUrlsHint || 'The bridge chat AI stays off. Your agent uses these addresses on this computer.')}</p>
+    <p><code id="agent-mcp-url">${esc(mcp)}</code> <button type="button" class="btn quiet" data-action="copy-agent-mcp">${esc(L.step2.copyUrl || 'Copy')}</button></p>
+    <p><code id="agent-help-url">${esc(help)}</code> <button type="button" class="btn quiet" data-action="copy-agent-help">${esc(L.step2.copyUrl || 'Copy')}</button></p>
+  </section>`;
 }
 function downloadBox() {
   if (state.ai !== 'local' || state.aiReady) return '';
@@ -217,7 +229,7 @@ function homeTab() {
 function nextStep() {
   if (!state.running) return { action: 'start', label: L.home.start };
   if (!state.aiReady && state.ai === 'local' && !state.pulling) return { action: 'pull-model', label: L.step2.downloadStarter };
-  if (!state.aiReady) return { action: 'start-ollama', label: L.step2.startOllama };
+  if (!state.aiReady && state.ai === 'local') return { action: 'start-ollama', label: L.step2.startOllama };
   if (homeTab() === 'roblox' && !state.gameReady) return { action: 'launch-roblox', label: L.home.openRoblox };
   if (homeTab() === 'minecraft' && !(state.world && state.world.eula)) return { action: 'world-eula', label: L.home.acceptEula };
   if (homeTab() === 'minecraft' && !(state.world && state.world.ready)) return { action: 'world-start', label: L.home.startWorld };
@@ -724,7 +736,7 @@ async function checkSetup() {
   if (!state.ai && state.step === 2) { state.checkNote = ''; state.notice = L.step2.needChoice; return render(); }
   state.notice = '';
   const res = await api('POST', '/api/calm/check', {});
-  const fallback = { local: L.step2.checkLocal, cloud: L.step2.checkCloud, none: L.step2.checkNone }[state.ai] || L.step2.checkLocal;
+  const fallback = { local: L.step2.checkLocal, cloud: L.step2.checkCloud, none: L.step2.checkNone, agent: L.step2.checkAgent }[state.ai] || L.step2.checkLocal;
   const note = (res.data && res.data.summary) || fallback;
   if (state.step === 'home') state.homeNotice = note; else state.checkNote = note;
   render();
@@ -829,6 +841,8 @@ app.addEventListener('click', (e) => {
   if (action === 'world-stop') return stopWorld();
   if (action === 'world-mode') return setWorldMode(value);
   if (action === 'copy-join') return copyJoin();
+  if (action === 'copy-agent-mcp') return copyAgentLink('http://127.0.0.1:3850/mcp');
+  if (action === 'copy-agent-help') return copyAgentLink('http://127.0.0.1:3850/api/help');
   if (action === 'mate-join') return joinMate();
   if (action === 'safety') return pickSafety(value);
   if (action === 'back') { state.notice = ''; state.step = state.step === 3 ? 2 : 1; return render(); }
@@ -1131,6 +1145,11 @@ async function startPack(id) {
 async function copyJoin() {
   try { await navigator.clipboard.writeText('localhost'); state.launchNote = L.home.copied; }
   catch { state.launchNote = 'localhost'; }
+  render();
+}
+async function copyAgentLink(link) {
+  try { await navigator.clipboard.writeText(link); state.homeNotice = link; state.checkNote = link; }
+  catch { state.homeNotice = link; state.checkNote = link; }
   render();
 }
 async function joinMate() {

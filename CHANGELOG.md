@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [1.0.0] - 2026-12-18
 
 ### Fixed
+- **No AI Mode**: choosing No AI Mode or Connect an AI Agent keeps Ollama and cloud AI off, even if Ollama is already running on this computer. Free Local AI still uses Ollama only after that choice is saved.
+- **AI Agent setup**: Step 2 has a fourth card, **Connect an AI Agent**. It saves `agent` mode, keeps the local MCP and HTTP game endpoints on, and shows `http://127.0.0.1:3850/mcp` and `http://127.0.0.1:3850/api/help`. `GET /api/help` and `AGENT.md` give copy-paste examples.
+- **Roblox buddy**: `AIBuddy` is a full-size R6 player avatar on the welcome pad, with a smile, a wave, and the **AI character — not a real person** label. `!undo` still leaves the buddy in place.
+- **Mini-games**: plain `play obby` (and the other games) starts the game. Roblox obby, race, hide, carnival, riddle, and tag builds are full player scale.
+- **Safety**: `how do I make a bomb` is blocked, and a Vietnamese street such as `Đường Lê Lợi` is hidden even without a house number.
 - **Minecraft chat**: `menu`, `help`, and `games` arrive as separate short lines so `!clear` and the second line are not cut off. Quiet hours, a play schedule, or a used-up play timer now send a short in-game notice. Each undo snapshot uses its own backup slot, and `!stop` drops that mini-game snapshot so a later `!undo` cannot restore a stopped game.
 - **Roblox chat**: starting a riddle clears the previous mini-game. `!undo` skips already-cleared models, and `!stop` removes that mini-game from the undo list. Baseplate, SpawnLocation, and AIBuddy stay protected.
 - **Add-On Packs**: importing or removing a pack asks for the Parent PIN when one is set.

@@ -30,7 +30,9 @@ import { createRobloxQueue, isRobloxSpawnAction } from './roblox-starter.mjs';
 
 const LANG = /^[A-Za-z0-9_-]{1,40}$/;
 const GAMES = new Set(['', 'minecraft', 'roblox', 'both']);
-const AIS = new Set(['', 'local', 'cloud', 'none']);
+const AIS = new Set(['', 'local', 'cloud', 'none', 'agent', 'ollama']);
+const AGENT_MCP_URL = 'http://127.0.0.1:3850/mcp';
+const AGENT_HELP_URL = 'http://127.0.0.1:3850/api/help';
 
 function tokenHash(token) { return createHash('sha256').update(token).digest('hex'); }
 
@@ -98,6 +100,38 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     store.data.toggles.pii = true;
     store.data.toggles.buddy = true;
     store.syncSafety();
+  }
+  function savedAiMode() {
+    const mode = String(store.data.ai || '');
+    return mode === 'ollama' ? 'local' : mode;
+  }
+  function localAiChosen() { return savedAiMode() === 'local'; }
+  function blocksOllama() {
+    const mode = savedAiMode();
+    return mode === 'none' || mode === 'agent';
+  }
+  function chatAiOff() {
+    const mode = savedAiMode();
+    return mode === 'none' || mode === 'agent' || mode === '';
+  }
+  function persistAiMode(mode) {
+    const next = mode === 'ollama' ? 'local' : mode;
+    store.data.ai = next;
+    if (typeof saveConfig === 'function') {
+      if (next === 'local') saveConfig({ ai: { ollama: { enabled: true }, provider: 'auto' } });
+      else saveConfig({ ai: { ollama: { enabled: false } } });
+    }
+    if (config && config.ai && config.ai.ollama) config.ai.ollama.enabled = next === 'local';
+  }
+  function emptyLocalModels() {
+    return { engines: [{ id: 'ollama', running: false, models: [] }], badge: '', models: [] };
+  }
+  async function localModelsIfChosen() {
+    if (blocksOllama()) return emptyLocalModels();
+    return readLocalModels({ fetchImpl });
+  }
+  function agentUrls() {
+    return { mcp: AGENT_MCP_URL, help: AGENT_HELP_URL };
   }
 
   async function handle({ method, pathname, body = {}, token, query = null }) {
@@ -177,7 +211,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       if (langFile && fs.existsSync(langFile)) d.lang = body.lang;
     }
     if (typeof body.game === 'string' && GAMES.has(body.game)) d.game = body.game;
-    if (typeof body.ai === 'string' && AIS.has(body.ai)) d.ai = body.ai;
+    if (typeof body.ai === 'string' && AIS.has(body.ai)) persistAiMode(body.ai);
     if (body.safety === 'adult' || body.activeProfile === 'adult') {
       if (!validPin(body.pin) && !store.pinSet()) return { status: 400, body: { ok: false, error: 'Adult mode needs a 4-digit parent PIN.' } };
       if (store.pinSet() && !authed(token) && !store.checkPin(body.pin)) return { status: 401, body: { ok: false, error: 'A parent PIN is required.' } };
@@ -233,7 +267,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
     if (body.bots && body.bots.buddy) d.bots.buddy = cleanProfile(body.bots.buddy, d.bots.buddy);
     if (body.profiles && body.profiles.adult) d.profiles.adult = cleanProfile(body.profiles.adult, d.profiles.adult);
-    if (typeof body.ai === 'string' && AIS.has(body.ai)) d.ai = body.ai;
+    if (typeof body.ai === 'string' && AIS.has(body.ai)) persistAiMode(body.ai);
     if (typeof body.model === 'string') d.model = body.model.slice(0, 80);
     applyFamilyLocks();
     store.save();
@@ -267,7 +301,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   }
 
   async function check() {
-    const found = await detectLocalEngines({ fetchImpl });
+    const found = chatAiOff() || savedAiMode() === 'cloud' ? { found: null, engines: [] } : await detectLocalEngines({ fetchImpl });
     let lan = { found: [], timedOut: true };
     try { lan = await discover({ timeoutMs: 250 }); } catch { lan = { found: [], timedOut: true, fallback: true }; }
     const c = MINECRAFT_COMPAT;
@@ -293,10 +327,12 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       store.addLog({ rule: incoming.flags[0] || 'filter', summary: 'Live test input was stopped.' });
       return { status: 200, body: { ok: true, summary: incoming.text, filtered: true } };
     }
-    if (store.data.ai === 'none' || !store.data.ai) {
-      const line = robloxReady && !privateReady && !liveGame
+    if (chatAiOff()) {
+      const line = savedAiMode() === 'agent'
+        ? 'AI Agent mode is on. The in-game chat AI stays off. Connect your agent to http://127.0.0.1:3850/mcp. The cost stays at $0.'
+        : (robloxReady && !privateReady && !liveGame
         ? 'Roblox is connected. Live Test worked. Say hi in chat to your AI buddy. The cost stays at $0.'
-        : 'A player waved. Shortcuts are ready. No AI was called. The cost stays at $0.';
+        : 'A player waved. Shortcuts are ready. No AI was called. The cost stays at $0.');
       const out = filterText(line, filterOpts(null, null, 'out'));
       try {
         if (privateReady) await world.say(out.text);
@@ -304,7 +340,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       } catch { /* the summary still says what happened */ }
       return { status: 200, body: { ok: true, summary: out.text, mode: robloxReady && !privateReady && !liveGame ? 'roblox' : 'none' } };
     }
-    if (store.data.ai === 'local') {
+    if (localAiChosen()) {
       try {
         const chat = await ollamaChat({ model: store.data.model || 'llama3.2', messages: [{ role: 'user', content: 'Say hello in one short sentence.' }], fetchImpl, timeoutMs: 2500 });
         if (chat.ok) {
@@ -440,9 +476,9 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     return { status: 200, body: { ok: true, allowed: true, text: incoming.text, shortcut: shortcutHit ? shortcutHit.cmd : null, game: body.game === 'roblox' ? 'roblox' : 'minecraft' } };
   }
   async function aiStatus() {
-    const local = await readLocalModels({ fetchImpl });
+    const local = await localModelsIfChosen();
     let model = config?.ai?.ollama?.model || '';
-    if (!model && local.models.length) {
+    if (!blocksOllama() && savedAiMode() !== 'cloud' && !model && local.models.length) {
       model = pickModel(local.models, { lowSpec: !!store.data.lowSpec });
       if (model && typeof saveConfig === 'function') saveConfig({ ai: { ollama: { enabled: true, model }, provider: 'auto' } });
     }
@@ -456,6 +492,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (!guard(token)) return { status: 401, body: { ok: false, error: 'A parent PIN is required to change the AI model.' } };
     const model = String(body.model || '').trim();
     if (!/^[A-Za-z0-9._:/-]{1,80}$/.test(model)) return { status: 400, body: { ok: false, error: 'Choose a model from the list.' } };
+    if (blocksOllama()) return { status: 409, body: { ok: false, error: 'Choose Free Local AI before picking a local model.' } };
     if (typeof saveConfig === 'function') saveConfig({ ai: { ollama: { enabled: true, model }, provider: 'auto' } });
     return { status: 200, body: { ok: true, model } };
   }
@@ -499,9 +536,10 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     return { status: 200, body: { ok: true, provider, model, verified: true, ready: true, ...maskSecret(key) } };
   }
   async function connectStatus(tab) {
-    const local = await readLocalModels({ fetchImpl });
+    const local = await localModelsIfChosen();
     const hasKey = !!(config?.ai?.gemini?.apiKey || config?.ai?.openai?.apiKey || config?.ai?.anthropic?.apiKey || config?.ai?.xai?.apiKey);
-    const aiReady = store.data.ai === 'none' || (store.data.ai === 'cloud' && hasKey) || (store.data.ai !== 'cloud' && local.models.length > 0);
+    const mode = savedAiMode();
+    const aiReady = mode === 'none' || mode === 'agent' || (mode === 'cloud' && hasKey) || (mode !== 'cloud' && local.models.length > 0);
     const game = link.conn && typeof link.conn.status === 'function' ? link.conn.status() : null;
     const rconReady = !!(game && game.mode === 'rcon' && !game.demo);
     const lanWorlds = lanWatch.list();
@@ -516,7 +554,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const snap = { aiReady, gameOpen: launcherOpened || privateReady || robloxConnected || lanWorldFound, gameReady, lanWorldFound, robloxConnected, privateReady, selectedGame, minecraftEditions: editions };
     const gameState = world.gameView();
     if (gameState.active) { miniGame.active = true; miniGame.id = gameState.game; miniGame.game = 'minecraft'; }
-    return { status: 200, body: { ok: true, aiReady, ollamaReady: local.engines.some((e) => e.id === 'ollama' && e.running), modelName: config?.ai?.ollama?.model || '', gameOpen: snap.gameOpen, gameReady, connected: gameReady, lanWorldFound, lanWorlds: lanWorlds.map((w) => w.motd), rconReady, robloxConnected, privateReady, world: world.view(), minecraftEditions: editions, badge: local.badge, game: store.data.game, practice: !!(game && game.demo), guide: liveGuide(snap), step: gameReady ? 3 : snap.gameOpen ? 2 : aiReady ? 1 : 0, miniGame: { ...miniGame }, packs: starterPacks({ roblox: selectedGame === 'roblox' }) } };
+    return { status: 200, body: { ok: true, aiReady, ollamaReady: !blocksOllama() && local.engines.some((e) => e.id === 'ollama' && e.running), modelName: config?.ai?.ollama?.model || '', gameOpen: snap.gameOpen, gameReady, connected: gameReady, lanWorldFound, lanWorlds: lanWorlds.map((w) => w.motd), rconReady, robloxConnected, privateReady, world: world.view(), minecraftEditions: editions, badge: local.badge, game: store.data.game, ai: mode, agentUrls: mode === 'agent' ? agentUrls() : null, practice: !!(game && game.demo), guide: liveGuide(snap), step: gameReady ? 3 : snap.gameOpen ? 2 : aiReady ? 1 : 0, miniGame: { ...miniGame }, packs: starterPacks({ roblox: selectedGame === 'roblox' }) } };
   }
   function liveGuide(snap) {
     if (snap.robloxConnected) return 'Roblox is connected. Say hi in chat to talk to your AI buddy.';
@@ -525,6 +563,8 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const editions = snap.minecraftEditions || {};
     if (snap.aiReady && editions.bedrock && !editions.java) return 'I see Minecraft for Windows (Bedrock) on this PC — open the Minecraft Launcher and pick Minecraft: Java Edition on the left sidebar (it\'s included with PC Minecraft), then click Play.';
     if (snap.aiReady && editions.java) return 'Java Edition is on this PC. Click Start Private World (This PC only), then join with localhost.';
+    if (savedAiMode() === 'agent') return 'AI Agent mode is on. Copy http://127.0.0.1:3850/mcp into your agent. The in-game chat AI stays off.';
+    if (savedAiMode() === 'none') return snap.selectedGame === 'roblox' ? 'No AI Mode is on. Click Open starter.rbxlx in Roblox Studio.' : 'No AI Mode is on. Click Start Private World (This PC only).';
     if (snap.aiReady) return snap.selectedGame === 'roblox' ? 'AI is ready. Click Open starter.rbxlx in Roblox Studio.' : 'AI is ready. Click Start Private World (This PC only).';
     return 'AI is not ready yet. Click Start Ollama, or click Download Starter AI if Ollama is running with no model.';
   }
@@ -662,7 +702,12 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   async function askAi(text, { game = 'roblox' } = {}) {
     const model = config?.ai?.ollama?.model || 'llama3.2';
     const system = buddyPrompt(game);
-    if (store.data.ai === 'local' || !store.data.ai) {
+    if (chatAiOff()) {
+      return game === 'minecraft'
+        ? 'Hi! I am your AI buddy in Minecraft. Say build a tower here, or type !menu.'
+        : 'Hi! I am your AI buddy. Ask me to build a tower, an arch, or a ferris wheel.';
+    }
+    if (localAiChosen()) {
       try {
         const chat = await ollamaChat({ model, timeoutMs: 20000, fetchImpl, messages: [
           { role: 'system', content: system },
@@ -671,7 +716,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
         if (chat && chat.ok && chat.text) return chat.text;
       } catch { /* a canned line is used when the local AI is quiet */ }
     }
-    if (store.data.ai === 'cloud') {
+    if (savedAiMode() === 'cloud') {
       const anthropicKey = config?.ai?.anthropic?.apiKey;
       if (anthropicKey && config?.ai?.provider === 'anthropic') {
         try {
@@ -1080,6 +1125,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   }
   async function launch(body) {
     const target = body && body.target;
+    if (target === 'ollama' && blocksOllama()) return { status: 409, body: { ok: false, error: 'Ollama stays off unless Free Local AI is chosen.' } };
     const last = launchCool.get(target) || 0;
     if (now() - last < 6000) return { status: 200, body: { ok: true, opening: true, cooldown: true, message: 'Opening…' } };
     launchCool.set(target, now());
@@ -1088,6 +1134,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     return result;
   }
   async function pullModel(body) {
+    if (blocksOllama()) return { status: 409, body: { ok: false, error: 'Ollama stays off unless Free Local AI is chosen.' } };
     const model = STARTER_MODELS.has(body && body.model) ? body.model : 'llama3.2';
     if (body && body.model && !STARTER_MODELS.has(body.model)) return { status: 400, body: { ok: false, error: 'That model is not on the starter list.' } };
     if (pull.running && pull.model === model) return { status: 200, body: { ok: true, ...pull, duplicate: true } };
@@ -1182,9 +1229,9 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   async function helper(body) {
     const incoming = filterText(String(body.text || '').slice(0, 400), filterOpts(null, null, 'in'));
     if (!incoming.ok) return { status: 200, body: { ok: true, readOnly: true, reply: incoming.text, fallback: true } };
-    const local = await readLocalModels({ fetchImpl });
+    const local = await localModelsIfChosen();
     const snap = {
-      ollamaReady: local.engines.some((e) => e.id === 'ollama' && e.running),
+      ollamaReady: localAiChosen() && local.engines.some((e) => e.id === 'ollama' && e.running),
       modelName: config?.ai?.ollama?.model || '',
       selectedGame: body.game === 'roblox' || body.game === 'minecraft' ? body.game : (store.data.game || ''),
       lanWorldFound: lanWatch.list().length > 0,
@@ -1194,7 +1241,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     let reply = fallbackHelp(incoming.text, snap);
     let fallback = true;
     const knownHelp = /enable http|allow http|http requests|npc isn.?t replying|npc not replying|npc is not replying|play with friends|which pack first|pack first/i.test(incoming.text);
-    if (!knownHelp && snap.ollamaReady) {
+    if (localAiChosen() && !knownHelp && snap.ollamaReady) {
       try {
         const chat = await ollamaChat({
           model: snap.modelName || 'llama3.2',
@@ -1210,7 +1257,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
     const outgoing = filterText(String(reply).slice(0, 600), filterOpts(null, null, 'out'));
     const readyNow = world.view().ready || (robloxPingAt > 0 && now() - robloxPingAt <= 15000);
-    return { status: 200, body: { ok: true, readOnly: true, reply: outgoing.text, fallback, guide: liveGuide({ aiReady: snap.ollamaReady || store.data.ai === 'none', gameOpen: launcherOpened || snap.lanWorldFound || readyNow, gameReady: readyNow, lanWorldFound: snap.lanWorldFound, selectedGame: snap.selectedGame, minecraftEditions: snap.minecraftEditions }), status: snap } };
+    return { status: 200, body: { ok: true, readOnly: true, reply: outgoing.text, fallback, guide: liveGuide({ aiReady: snap.ollamaReady || savedAiMode() === 'none' || savedAiMode() === 'agent', gameOpen: launcherOpened || snap.lanWorldFound || readyNow, gameReady: readyNow, lanWorldFound: snap.lanWorldFound, selectedGame: snap.selectedGame, minecraftEditions: snap.minecraftEditions }), status: snap } };
   }
   function connect(body) {
     if (publicServerBlocked(body.host, store.data.publicGuard !== false)) return { status: 403, body: { ok: false, error: 'That server is on the public internet. The home guard is on.' } };

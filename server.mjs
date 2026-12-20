@@ -888,6 +888,33 @@ export async function createApp(opts = {}) {
         res.writeHead(200, { 'content-type': (md ? 'text/markdown' : 'application/json') + '; charset=utf-8', 'content-disposition': 'attachment; filename="simple-ai-bridge-lessons.' + (md ? 'md' : 'json') + '"', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
         return res.end(req.method === 'HEAD' ? undefined : body);
       }
+      if (pathname === '/api/help' && (req.method === 'GET' || req.method === 'HEAD')) {
+        const port = app.port || config.port || 3850;
+        const help = {
+          ok: true,
+          product: 'Simple AI Bridge',
+          mcp: 'http://127.0.0.1:' + port + '/mcp',
+          help: 'http://127.0.0.1:' + port + '/api/help',
+          note: 'Keep Simple AI Bridge running. Chat AI stays off in No AI Mode and AI Agent mode. Game HTTP and MCP stay on.',
+          examples: {
+            status: { method: 'POST', url: 'http://127.0.0.1:' + port + '/mcp', body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'world_state', arguments: {} } } },
+            robloxChat: { method: 'POST', url: 'http://127.0.0.1:' + port + '/api/calm/roblox/chat', body: { text: 'build a tower', player: 'Alex', userId: 1 } },
+            minecraftChat: 'Type in Minecraft chat: build a tower here',
+            playObby: 'Type in chat: play obby   or   !play obby',
+            playRace: '!play race',
+            playHide: '!play hide',
+            playRiddle: '!play riddle',
+            playCarnival: '!play carnival',
+            playTag: '!play tag',
+            save: '!save sky-tower',
+            load: '!load sky-tower',
+            undo: '!undo',
+            stop: '!stop',
+          },
+          readMore: 'AGENT.md',
+        };
+        return json(res, 200, help);
+      }
       if (pathname === '/llms.txt' && (req.method === 'GET' || req.method === 'HEAD')) {
         let txt = ''; try { txt = fs.readFileSync(path.join(ROOT, 'llms.txt'), 'utf8'); } catch { return json(res, 404, { ok: false, error: 'llms.txt is missing from this folder.' }); }
         res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-length': Buffer.byteLength(txt) });

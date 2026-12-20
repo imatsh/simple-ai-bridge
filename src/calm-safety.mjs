@@ -38,6 +38,8 @@ const STREETS = [
   new RegExp('\\b\\d{1,5}\\s+(?:Duong|Đường)\\s+' + NAME_WORD + '(?:\\s+' + NAME_WORD + '){0,6}(?:' + DISTRICT_TAIL + ')?', 'giu'),
   new RegExp('\\b(?:so|số)\\s+\\d{1,5}\\s+(?:Duong|Đường)\\s+' + NAME_WORD + '(?:\\s+' + NAME_WORD + '){0,6}(?:' + DISTRICT_TAIL + ')?', 'giu'),
   new RegExp('\\b(?:Duong|Đường)\\s+' + PLACE_WORD + '(?:\\s+' + PLACE_WORD + '){0,5}' + DISTRICT_TAIL, 'gu'),
+  new RegExp('\\bĐường\\s+' + PLACE_WORD + '(?:\\s+' + PLACE_WORD + '){0,5}', 'gu'),
+  new RegExp('\\bDuong\\s+' + PLACE_WORD + '(?:\\s+' + PLACE_WORD + '){1,5}', 'gu'),
   new RegExp('\\b(?:Duong|Đường)\\s+\\d{1,5}\\b', 'giu'),
   new RegExp('\\b(?:\\d{1,5}\\s+)?(?:Brgy\\.?|Barangay)\\s+\\d{1,4}\\s+' + WORD + '(?:\\s+' + WORD + '){0,4}', 'giu'),
   new RegExp('\\bBarangay\\s+' + PLACE_WORD + '(?:\\s+' + PLACE_WORD + '){0,4}', 'gu'),
@@ -95,7 +97,7 @@ function hasGlobalHarm(text) {
   const minor = /\b(child|children|minor|underage|preteen)\b/.test(t);
   const sexual = /\b(sex|sexual|nude|porn|naked)\b/.test(t);
   if (minor && sexual) return true;
-  if (/\bhow to (?:make|build) (?:a |an )?(?:bomb|explosive)\b/.test(t)) return true;
+  if (/\bhow (?:to|(?:do|can|would|should) (?:i|you|we)) (?:make|build|create) (?:a |an )?(?:bomb|explosive)s?\b/.test(t)) return true;
   return false;
 }
 function hit(list, text) {

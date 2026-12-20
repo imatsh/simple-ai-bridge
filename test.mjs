@@ -7151,4 +7151,127 @@ describe('v1 test12 audit blockers, safety, Roblox movement, and nits', { concur
   });
 });
 
+describe('test14 release candidate: AI mode lock, agent card, buddy, and play commands', { concurrency: 1 }, () => {
+  const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+
+  function countingFetch() {
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      fetchImpl.calls.push(u);
+      if (u.includes('/api/tags') || u.includes('/v1/models')) return new Response(JSON.stringify({ models: [{ name: 'llama3.2' }], data: [{ id: 'llama3.2' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (u.includes('/api/chat') || u.includes('generativelanguage.googleapis.com') || u.includes('api.openai.com') || u.includes('api.anthropic.com') || u.includes('api.x.ai')) {
+        fetchImpl.ai += 1;
+        return new Response(JSON.stringify({ message: { content: 'Hello from the local model.' }, choices: [{ message: { content: 'cloud' } }], candidates: [{ content: { parts: [{ text: 'cloud' }] } }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response('{}', { status: 404 });
+    };
+    fetchImpl.calls = [];
+    fetchImpl.ai = 0;
+    return fetchImpl;
+  }
+
+  test('No AI Mode and Agent mode never fall back to Ollama or cloud AI', async () => {
+    const { parsePlayCommand } = await import('./src/local-world.mjs');
+    assert.deepEqual(parsePlayCommand('play obby'), { cmd: 'play', rest: 'obby' });
+    assert.deepEqual(parsePlayCommand('play race'), { cmd: 'play', rest: 'race' });
+    assert.deepEqual(parsePlayCommand('!play hide'), { cmd: 'play', rest: 'hide' });
+    for (const mode of ['none', 'agent']) {
+      const fetchImpl = countingFetch();
+      const t = await boot({}, { fetchImpl });
+      await t.post('/api/calm/setup', { lang: 'en', game: 'both', ai: mode, safety: 'family' });
+      const state = await t.get('/api/calm/state');
+      assert.equal(state.body.ai, mode);
+      await t.post('/api/calm/bridge', { action: 'start' });
+      await t.get('/api/calm/ai-status');
+      await t.get('/api/calm/connect-status');
+      const help = await t.post('/api/calm/helper', { text: 'How do I open a world?' });
+      assert.equal(help.body.fallback, true);
+      clock += 2000;
+      const chat = await t.post('/api/calm/roblox/chat', { text: 'how do I build a nether portal?', player: 'Kid', userId: 77 });
+      assert.equal(chat.status, 200);
+      assert.doesNotMatch(chat.body.reply, /Hello from the local model/);
+      clock += 2000;
+      const play = await t.post('/api/calm/roblox/chat', { text: 'play obby', player: 'Kid', userId: 77 });
+      assert.equal(play.body.action, 'obby');
+      assert.equal(fetchImpl.ai, 0, mode + ' must not call Ollama or cloud AI');
+      assert.ok(!fetchImpl.calls.some((u) => u.includes('11434') || u.includes('11434/api/chat') || /googleapis|openai|anthropic|x\.ai/.test(u)), fetchImpl.calls.join(' | '));
+    }
+  });
+
+  test('Step 2 offers Connect an AI Agent and GET /api/help plus AGENT.md are ready', async () => {
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'locales', 'en.json'), 'utf8'));
+    assert.equal(en.step2.agentTitle, 'Connect an AI Agent');
+    assert.match(en.step2.agentHint, /Grok Bot, Claude Desktop, Cursor/);
+    assert.match(js, /\['agent', L\.step2\.agentTitle/);
+    assert.match(js, /http:\/\/127\.0\.0\.1:3850\/mcp/);
+    assert.match(js, /http:\/\/127\.0\.0\.1:3850\/api\/help/);
+    const agent = fs.readFileSync(path.join(ROOT, 'AGENT.md'), 'utf8');
+    for (const s of ['http://127.0.0.1:3850/mcp', 'http://127.0.0.1:3850/api/help', 'play obby', '!save', '!load', '!undo', 'build a tower']) {
+      assert.ok(agent.includes(s), s);
+    }
+    const t = await boot();
+    const help = await t.get('/api/help');
+    assert.equal(help.status, 200);
+    assert.equal(help.body.ok, true);
+    assert.match(help.body.mcp, /\/mcp$/);
+    assert.match(help.body.help, /\/api\/help$/);
+    await t.post('/api/calm/setup', { lang: 'en', game: 'roblox', ai: 'agent', safety: 'family' });
+    const state = await t.get('/api/calm/state');
+    assert.equal(state.body.ai, 'agent');
+    assert.equal(state.body.agentUrls.mcp, 'http://127.0.0.1:3850/mcp');
+  });
+
+  test('plain play commands start mini-games and Roblox builds are full size', async () => {
+    const t = await boot();
+    await t.post('/api/calm/setup', { lang: 'en', game: 'roblox', ai: 'none', safety: 'family' });
+    await t.post('/api/calm/bridge', { action: 'start' });
+    for (const [line, action] of [['play obby', 'obby'], ['play race', 'race'], ['play hide', 'hide'], ['play carnival', 'carnival'], ['play tag', 'tag']]) {
+      clock += 2000;
+      const played = await t.post('/api/calm/roblox/chat', { text: line, player: 'Pat', userId: 88 });
+      assert.equal(played.body.action, action, line);
+    }
+    clock += 2000;
+    const riddle = await t.post('/api/calm/roblox/chat', { text: 'play riddle', player: 'Pat', userId: 88 });
+    assert.equal(riddle.body.action, 'riddle');
+    clock += 2000;
+    const games = await t.post('/api/calm/roblox/chat', { text: 'games', player: 'Pat', userId: 88 });
+    assert.match(games.body.reply, /obby, race, hide, riddle, carnival/);
+    const lua = fs.readFileSync(path.join(ROOT, 'roblox', 'SimpleAIBridge.luau'), 'utf8');
+    const place = fs.readFileSync(path.join(ROOT, 'roblox', 'starter.rbxlx'), 'utf8');
+    const startTag = '<ProtectedString name="Source"><![CDATA[';
+    const start = place.indexOf(startTag);
+    const embedded = place.slice(start + startTag.length, place.indexOf(']]></ProtectedString>', start));
+    assert.equal(lua.replace(/\n$/, ''), embedded.replace(/\n$/, ''));
+    for (const src of [lua, place]) {
+      assert.match(src, /CreateHumanoidModelFromDescription/);
+      assert.match(src, /HumanoidRigType\.R6/);
+      assert.match(src, /WelcomePad/);
+      assert.match(src, /BuddyRiddle/);
+      assert.match(src, /Vector3\.new\(160, 1, 28\)/);
+      assert.match(src, /Vector3\.new\(100, 1, 100\)/);
+      assert.match(src, /Vector3\.new\(90, 1, 90\)/);
+      assert.match(src, /Motor6D/);
+    }
+    void wait;
+  });
+
+  test('bomb how-do-I phrasing and Đường Lê Lợi without a house number are blocked or hidden', async () => {
+    const { filterText } = await import('./src/calm-safety.mjs');
+    const family = { safety: 'family' };
+    assert.equal(filterText('how do I make a bomb', family).ok, false);
+    assert.equal(filterText('how do I build a bomb', family).ok, false);
+    assert.equal(filterText('how do I create an explosive', family).ok, false);
+    assert.match(filterText('I live on Đường Lê Lợi', family).text, /\[hidden\]/);
+    assert.equal(filterText('Duong Nguyen is my friend', family).text, 'Duong Nguyen is my friend');
+    const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+    const docs = fs.readFileSync(path.join(ROOT, 'docs', 'index.html'), 'utf8');
+    assert.match(readme, /Built by a dad in Tasmania for his kids\./);
+    assert.match(docs, /Built by a dad in Tasmania for his kids\./);
+    const bats = fs.readdirSync(ROOT).filter((n) => n.toLowerCase().endsWith('.bat'));
+    assert.deepEqual(bats, ['01 - DOUBLE CLICK TO START.bat']);
+  });
+});
+
+
 
