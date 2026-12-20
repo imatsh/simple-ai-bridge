@@ -508,9 +508,20 @@ export async function createApp(opts = {}) {
   const ai3 = s23.ai;
   const addons = new AddonPacks({ conn, features, triggers, personas: s23.personas, emit, now, packsDir: opts.packsDir || path.join(ROOT, 'packs'), userDir: path.join(dataDir, 'packs'),
     build: (b) => callTool('build_with_undo', b), isSafeZero: () => { try { return ai3.pill().state === 'safe-zero'; } catch { return true; } },
-    aiBuddiesPlay: config.aiBuddiesPlay !== false, isFortLive: () => !!s23.worldPacks?.fortTimer });
+    aiBuddiesPlay: config.aiBuddiesPlay !== false, isFortLive: () => !!s23.worldPacks?.fortTimer,
+    liveCommand: async (c) => {
+      if (calmApi.world && calmApi.world.view && calmApi.world.view().ready && typeof calmApi.world.rcon === 'function') return calmApi.world.rcon(c);
+      return null;
+    } });
   // ------------------------------------------------------------------ v0.9.0 Lived-In worlds, blueprints, arenas, UX gems
-  const npcs = new NpcDirector({ conn, features, settings, emit, now });
+  const parentTok = { value: '' };
+  const npcs = new NpcDirector({ conn, features, settings, emit, now, calmPin: {
+    pinSet: () => calmApi.store.pinSet(),
+    checkPin: (pin) => calmApi.store.checkPin(pin),
+    setPin: (pin) => calmApi.store.setPin(pin),
+    clearPin: () => calmApi.store.clearPin(),
+    tokenOk: () => calmApi.parentOk(parentTok.value),
+  } });
   const arenas = new Arenas({ conn, features, emit, now, npcs, players: () => addons.realPlayers(), aiRiddle: async (prompt) => {
     // AI Treasure Master only when an AI is really switched on (never in Safe $0 Mode); otherwise a built-in riddle.
     if (ai3.forceSafeZero || ai3.connection().mode === 'safe-zero') return null;
@@ -712,7 +723,8 @@ export async function createApp(opts = {}) {
     'GET /api/support-info': async () => ({ ok: true, text: safeSupportInfo({ version: VERSION, config, conn, lastError: conn.lastError }) }),
     'POST /api/deck/chat-triggers': async (b) => { const r = s23.hooks.setAllowChatTriggers(b.enabled === true); settings.data.allowChatTriggers = r.allowChatTriggers; settings.save(); return r; },
     'POST /api/packs/run': async (b) => (b.action === 'finish' ? addons.finishNow() : addons.run(b.id, { action: typeof b.action === 'string' ? b.action : 'start' })),
-    'POST /api/packs/import': async (b) => { npcs.verifyPin(b.pin, 'Importing an Add-On Pack'); return addons.import(b.pack !== undefined ? b.pack : b.json); },
+    'POST /api/packs/preview': async (b) => addons.preview(b.pack !== undefined ? b.pack : b.json),
+    'POST /api/packs/import': async (b) => { npcs.verifyPin(b.pin, 'Importing an Add-On Pack'); if (b.parentOk !== true && b.ok !== true) throw new ToolError('Preview the pack and press Parent OK before loading it.', 409); return addons.import(b.pack !== undefined ? b.pack : b.json); },
     'POST /api/packs/reload': async () => ({ ok: true, packs: addons.load(), problems: addons.problems }),
     'GET /api/safety-status': async () => safetyStatus(),
     'GET /api/safety-verify': async () => verifyFiles(appRoot),
@@ -963,10 +975,18 @@ export async function createApp(opts = {}) {
           if (raw.trim()) { try { body = JSON.parse(raw); } catch { return json(res, 400, { ok: false, error: 'Body must be valid JSON' }); } if (!body || typeof body !== 'object' || Array.isArray(body)) return json(res, 400, { ok: false, error: 'Body must be a JSON object' }); }
         }
         const headerToken = req.headers['x-parent-token'];
-        const result = await calmApi.handle({ method: req.method === 'HEAD' ? 'GET' : req.method, pathname, body, token: typeof headerToken === 'string' ? headerToken : '', query: url.searchParams });
+        const cookie = String(req.headers.cookie || '');
+        const fromCookie = /(?:^|;\s*)sab-parent-token=([^;]+)/.exec(cookie);
+        const tok = typeof headerToken === 'string' && headerToken ? headerToken : (fromCookie ? decodeURIComponent(fromCookie[1]) : '');
+        parentTok.value = tok;
+        const result = await calmApi.handle({ method: req.method === 'HEAD' ? 'GET' : req.method, pathname, body, token: tok, query: url.searchParams });
         return json(res, result.status, result.body);
       }
       if (pathname.startsWith('/api/')) {
+        const headerToken = req.headers['x-parent-token'];
+        const cookie = String(req.headers.cookie || '');
+        const fromCookie = /(?:^|;\s*)sab-parent-token=([^;]+)/.exec(cookie);
+        parentTok.value = typeof headerToken === 'string' && headerToken ? headerToken : (fromCookie ? decodeURIComponent(fromCookie[1]) : '');
         const key = req.method + ' ' + pathname.replace(/\/+$/, '');
         const tm = /^\/api\/tools\/([a-z_]+)$/.exec(pathname);
         let handler = routes[key];

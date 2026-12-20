@@ -247,7 +247,7 @@ export function buildStage23({ config, conn, budget, license, features, triggers
     const moments = Math.max(0, b.zeroCreditCalls - session.zero) + Math.max(0, hooks.counts.actions - session.actions - Math.max(0, b.zeroCreditCalls - session.zero));
     const spendUsd = Math.max(0, Math.round((b.spendUsd - session.spend) * 100) / 100), aiCalls = Math.max(0, b.calls - session.calls);
     const used = moments > 0 || aiCalls > 0 || features.history.length !== session.builds;
-    const lo = { priceMonthlyAud: 5, priceLifetimeAud: 80, ...(config.license || {}) };
+    const lo = { priceMonthlyAud: 0, priceLifetimeAud: 0, ...(config.license || {}) };
     let chipInUrl = null; try { const u = new URL(String(lo.chipInUrl || '')); if (u.protocol === 'https:') chipInUrl = u.href; } catch { /* none set */ }
     const minutes = Math.round((now() - session.at) / 60000);
     const message = used

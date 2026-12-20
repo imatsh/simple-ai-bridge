@@ -24,7 +24,7 @@ const SHAPE_WORDS = {
   castle: ['castle', 'fort', 'fortress'],
 };
 const UNDO_LINE = /^!?\s*undo(\s+(that|it|last|build))?[.!?]*$/i;
-const PLAY_COMMANDS = new Set(['menu', 'help', 'games', 'play', 'stop', 'undo', 'build', 'day', 'clear', 'creative', 'survival', 'hint']);
+const PLAY_COMMANDS = new Set(['menu', 'help', 'games', 'play', 'stop', 'undo', 'build', 'day', 'clear', 'creative', 'survival', 'hint', 'save', 'done', 'finish']);
 const UNDO_PARK = { x: 10000, y: 200, z: 10000 };
 const UNDO_SLOT = 32;
 const MAX_SPAN = { w: 9, h: 8, d: 9 };
@@ -394,6 +394,13 @@ export function miniGamePlan(game, origin, { kids = true } = {}) {
     cmds.push('setblock ' + (o.x + 1) + ' ' + (o.y + 3) + ' ' + (o.z + 8) + ' sea_lantern');
     return { box, cmds };
   }
+  if (game === 'tag') {
+    cmds.push(fillCmd(o.x, o.y, o.z, o.x + 12, o.y, o.z + 12, 'oak_planks'));
+    cmds.push(fillCmd(o.x, o.y + 1, o.z, o.x, o.y + 1, o.z + 12, 'white_wool'));
+    cmds.push(fillCmd(o.x + 12, o.y + 1, o.z, o.x + 12, o.y + 1, o.z + 12, 'lime_wool'));
+    cmds.push('setblock ' + (o.x + 6) + ' ' + (o.y + 1) + ' ' + (o.z + 6) + ' gold_block');
+    return { box, cmds };
+  }
   return { box, cmds: [] };
 }
 
@@ -691,14 +698,25 @@ export function createLocalWorld({
     await rcon('clone ' + box.x1 + ' ' + box.y1 + ' ' + box.z1 + ' ' + box.x2 + ' ' + box.y2 + ' ' + box.z2 + ' ' + park.x + ' ' + park.y + ' ' + park.z);
   }
 
+  async function releasePark(park) {
+    if (!park) return;
+    try { await rcon('forceload remove ' + park.x + ' ' + park.z + ' ' + (park.x + 31) + ' ' + (park.z + 31)); } catch { /* the snapshot is already restored or gone */ }
+  }
+
   function rememberUndo(name, snap) {
     state.lastUndo = snap;
     state.undoStack.push(snap);
-    while (state.undoStack.length > UNDO_CAP) state.undoStack.shift();
+    while (state.undoStack.length > UNDO_CAP) {
+      const old = state.undoStack.shift();
+      releasePark(old && old.park);
+    }
     if (PLAYER_NAME.test(String(name || ''))) {
       const stack = state.undoByPlayer.get(name) || [];
       stack.push(snap);
-      while (stack.length > UNDO_CAP) stack.shift();
+      while (stack.length > UNDO_CAP) {
+        const old = stack.shift();
+        releasePark(old && old.park);
+      }
       state.undoByPlayer.set(name, stack);
     }
   }
@@ -711,6 +729,7 @@ export function createLocalWorld({
     if (snap.game === 'carnival') {
       await rcon('kill @e[type=minecart,x=' + box.x1 + ',y=' + box.y1 + ',z=' + box.z1 + ',dx=' + (box.x2 - box.x1) + ',dy=' + (box.y2 - box.y1) + ',dz=' + (box.z2 - box.z1) + ']');
     }
+    await releasePark(park);
     return true;
   }
 
@@ -733,7 +752,7 @@ export function createLocalWorld({
   }
 
   async function spawnMiniGame(name, game, { kids = true } = {}) {
-    if (!MINI_GAMES.includes(game) || game === 'riddle') return { ok: false, error: 'Pick obby, race, hide, riddle, or carnival.' };
+    if (!MINI_GAMES.includes(game) || game === 'riddle') return { ok: false, error: 'Pick obby, race, hide, riddle, tag, or carnival.' };
     const who = PLAYER_NAME.test(String(name || '')) ? name : state.lastPlayer;
     if (!PLAYER_NAME.test(String(who || ''))) return { ok: false, error: 'Join the private world first, then start a mini-game.' };
     await clearActiveGame();
@@ -761,7 +780,7 @@ export function createLocalWorld({
       snap = stack.pop() || null;
       state.undoByPlayer.set(name, stack);
     }
-    if (!snap) snap = state.undoStack.pop() || state.lastUndo;
+    if (!snap && !PLAYER_NAME.test(String(name || ''))) snap = state.undoStack.pop() || state.lastUndo;
     if (!snap) return { ok: false, error: 'There is no build to undo yet.' };
     await restoreSnap(snap);
     if (state.activeGame && state.activeGame === snap) state.activeGame = null;

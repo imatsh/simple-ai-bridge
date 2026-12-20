@@ -177,8 +177,8 @@ const say = (t) => 'say ' + clean(t, 150).replace(/[{}]/g, '');
 const titleJson = (t) => JSON.stringify({ text: clean(t, 80) });
 
 export class AddonPacks {
-  constructor({ conn, features, triggers, personas = null, emit = () => {}, now = () => Date.now(), packsDir, userDir = null, build = null, isSafeZero = () => true, aiBuddiesPlay = true, isFortLive = () => false }) {
-    Object.assign(this, { conn, features, triggers, personas, emit, now, packsDir, userDir, build, isSafeZero, aiBuddiesPlay, isFortLive });
+  constructor({ conn, features, triggers, personas = null, emit = () => {}, now = () => Date.now(), packsDir, userDir = null, build = null, isSafeZero = () => true, aiBuddiesPlay = true, isFortLive = () => false, liveCommand = null }) {
+    Object.assign(this, { conn, features, triggers, personas, emit, now, packsDir, userDir, build, isSafeZero, aiBuddiesPlay, isFortLive, liveCommand });
     this.onStop = null; // v0.9.1: (packId, reason) => cleanup result, e.g. the Capture the Wool loop
     this.summonSpot = null; // v0.9.2: (i) => { x, y, z } or null: where mob number i appears
     this.packs = new Map(); this.problems = []; this.active = null; this.activePersona = null; this.runs = 0; this.commandsSent = 0;
@@ -215,7 +215,16 @@ export class AddonPacks {
       active: this.active ? { id: this.active.pack.id, name: this.active.pack.name, teams: this.active.teams, startedAt: this.active.startedAt, endsAt: this.active.startedAt + this.active.pack.game.durationSec * 1000, pending: this.active.pending.length } : null,
       activePersona: this.activePersona };
   }
-  async cmd(c) { this.commandsSent++; return this.conn.command(c); }
+  async cmd(c) {
+    this.commandsSent++;
+    if (typeof this.liveCommand === 'function') {
+      try {
+        const live = await this.liveCommand(c);
+        if (live !== undefined && live !== null) return live;
+      } catch { /* fall through to the dashboard connection */ }
+    }
+    return this.conn.command(c);
+  }
   /**
    * v0.9.1: everyone who can play: people first, then AI buddy avatars (names ending in "Bot" and friends), so
    * 1 person + 1 AI buddy is enough for a 2-player game. Set aiBuddiesPlay: false to count people only.
@@ -358,6 +367,11 @@ export class AddonPacks {
     return { ok: true, stopped: p.id, name: p.name, reason, pgSwapped: !!run.pgSwapped, ...(game && game.stopped ? { result: game } : {}), cleaned: { teams: Object.keys(run.teams).length, mobs: run.summoned, effects: [...(run.effects || [])], scoreboards } };
   }
 
+  preview(input) {
+    const p = validateAddonPack(typeof input === 'string' ? input : input);
+    const steps = (p.game && Array.isArray(p.game.steps) ? p.game.steps : []).slice(0, 12).map((s) => s.say || s.title || s.actionbar || s.cmd || Object.keys(s).filter((k) => k !== 'at').join(', '));
+    return { ok: true, preview: true, id: p.id, title: p.name, name: p.name, description: p.description, target: p.kind === 'persona' ? 'AI buddy' : 'Minecraft', game: p.kind, actions: steps, blocks: steps };
+  }
   import(input) {
     const p = validateAddonPack(typeof input === 'string' ? input : input);
     if (BUILTIN_PACK_IDS.includes(p.id)) throw new ToolError('"' + p.id + '" is a built-in pack name. Give your pack a different id.', 409);

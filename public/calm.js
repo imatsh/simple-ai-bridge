@@ -15,7 +15,9 @@ function defaults() {
       young: { filter: 80, start: '19:00', end: '07:00', quietOn: false },
       older: { filter: 55, start: '21:00', end: '07:00', quietOn: false },
       guest: { filter: 70, start: '20:00', end: '07:00', quietOn: false },
+      adult: { filter: 0, start: '23:00', end: '07:00', quietOn: false, scary: 0, gore: 0, violence: 0, language: 0 },
     },
+    bots: { buddy: { filter: 80, scary: 80, gore: 90, violence: 80, language: 90 } },
     notice: '', checkNote: '', homeNotice: '', testResult: false, minutes: 45, setupDone: false,
     askingParent: false, bonusPin: '', aiBadge: '', aiModels: [], aiModel: '', cloudProvider: 'gemini', keyDraft: '', keyNote: '', launchNote: '', aiReady: false, gameReady: false, pulling: false, pullPercent: 0,
     homeTab: '', world: null, eulaTick: false, matePin: '', mateHost: '', mateOwner: '', mateNote: '', worldMode: 'creative', clickLockUntil: {}, miniGame: { active: false, id: '', game: '' }, packNote: '',
@@ -27,7 +29,7 @@ try {
   if (saved && typeof saved === 'object') {
     const base = defaults();
     state = { ...base, ...saved, toggles: { ...base.toggles, ...(saved.toggles || {}) }, profiles: { ...base.profiles, ...(saved.profiles || {}) } };
-    for (const id of ['young', 'older', 'guest']) state.profiles[id] = { ...base.profiles[id], ...(saved.profiles && saved.profiles[id] || {}) };
+    for (const id of ['young', 'older', 'guest', 'adult']) state.profiles[id] = { ...base.profiles[id], ...(saved.profiles && saved.profiles[id] || {}) };
   }
 } catch { /* a blocked tab store just starts fresh */ }
 if (!['en', 'es', 'pt-BR'].includes(state.lang)) state.lang = 'en';
@@ -84,6 +86,10 @@ function header() {
   return `<header class="bar">
     <div class="brand"><p class="brand-name">${esc(L.brand.name)}</p><p class="brand-sub">${esc(L.brand.subtitle)}</p></div>
     <button type="button" class="btn quiet parent-btn" data-action="parent">${icon('parent')}<span>${esc(L.status.parent)}</span></button>
+    <div class="pair" role="group" aria-label="Simple or Pro">
+      <a class="btn quiet" href="/">${esc((L.home && L.home.simple) || 'Simple')}</a>
+      <a class="btn" href="/advanced">${esc((L.home && L.home.pro) || 'Pro')}</a>
+    </div>
     <div class="pills">
       <p><span class="k">${esc(L.status.game)}</span> <strong>${esc(gameLabel())}</strong></p>
       <p><span class="k">${esc(L.status.ai)}</span> <strong>${esc(aiLabel())}</strong></p>
@@ -330,6 +336,7 @@ function starterPacksBox() {
     ['hide', L.home.packHide || 'Hide and Seek', 'game'],
     ['riddle', L.home.packRiddle || 'Riddle', 'game'],
     ['carnival', L.home.packCarnival || 'Carnival', 'game'],
+    ['tag', L.home.packTag || 'Tag', 'game'],
   ];
   const card = ([id, title, kind]) => {
     const cue = kind === 'game' ? ('Try: !play ' + id) : ('Try: !build ' + id);
@@ -423,7 +430,19 @@ function profile(id, title) {
     <button type="button" class="btn quiet" data-action="schedule-toggle" data-profile="${id}">${esc(L.parent.schedule)} ${esc(p.scheduleOn ? L.common.on : L.common.off)}</button>
     <label class="field"><span class="lbl">${esc(L.parent.scheduleStart)}</span><input type="time" value="${esc(p.scheduleStart || '08:00')}" data-profile="${id}" data-key="scheduleStart"></label>
     <label class="field"><span class="lbl">${esc(L.parent.scheduleEnd)}</span><input type="time" value="${esc(p.scheduleEnd || '19:00')}" data-profile="${id}" data-key="scheduleEnd"></label>
+    <button type="button" class="btn quiet" data-action="school-toggle" data-profile="${id}">${esc(L.parent.schoolNights || 'School nights')} ${esc(p.schoolNights ? L.common.on : L.common.off)}</button>
   </section>`;
+}
+function botBox() {
+  const p = (state.bots && state.bots.buddy) || {};
+  return `<section class="box"><h2>${esc(L.parent.botBuddy || 'Buddy filters')}</h2>
+    ${['scary', 'gore', 'violence', 'language'].map((key) => `<label class="field"><span class="lbl">${esc(L.parent[key])}</span><input type="range" min="0" max="100" value="${Math.max(0, Math.min(100, Number(p[key]) || 0))}" data-bot="buddy" data-key="${key}"></label>`).join('')}
+  </section>`;
+}
+function activeProfileBox() {
+  const people = [['young', 'profileYoung'], ['older', 'profileOlder'], ['guest', 'profileGuest'], ['adult', 'profileAdult']];
+  const picks = people.map(([id, titleKey]) => `<button type="button" class="btn quiet" data-action="active-profile" data-value="${id}">${esc(L.parent[titleKey] || id)}</button>`).join('');
+  return `<section class="box"><h2>${esc(L.parent.activeProfile || 'Active profile')}</h2><p class="pair">${picks}</p><p class="hint">${esc(state.activeProfile || 'young')}</p></section>`;
 }
 function settingValue(id, key) {
   const p = state.profiles[id] || {};
@@ -433,7 +452,7 @@ function settingValue(id, key) {
 }
 function simpleLinks() {
   const keys = [['filter', 'filterLabel'], ['quietOn', 'quietToggle'], ['start', 'quietStart'], ['end', 'quietEnd'], ['scary', 'scary'], ['gore', 'gore'], ['violence', 'violence'], ['language', 'language'], ['scheduleOn', 'schedule'], ['scheduleStart', 'scheduleStart'], ['scheduleEnd', 'scheduleEnd']];
-  const people = [['young', 'profileYoung'], ['older', 'profileOlder'], ['guest', 'profileGuest']];
+  const people = [['young', 'profileYoung'], ['older', 'profileOlder'], ['guest', 'profileGuest'], ['adult', 'profileAdult']];
   const picked = people.some(([id]) => id === state.simpleProfile) ? state.simpleProfile : 'young';
   const picks = people.map(([id, titleKey]) => `<button type="button" class="btn quiet" data-action="simple-profile" data-value="${id}">${esc(L.parent[titleKey])}</button>`).join('');
     const rows = keys.map(([key, labelKey]) => `<p><span>${esc(L.parent[labelKey])}: ${esc(settingValue(picked, key))}</span> <button type="button" class="link" data-action="simple-edit" data-profile="${picked}" data-key="${key}">${esc(L.parent.clickHere)}</button> <a class="link" href="/advanced?focus=${esc(key)}">${esc(L.parent.openPro)}</a></p>`).join('');
@@ -474,7 +493,7 @@ function renderParent() {
   const summary = state.proMode ? '' : `<p class="note">${esc(L.parent.presetSummary)}</p>`;
   const block = state.toggles.block ? `<label class="field" for="blocklist"><span class="lbl">${esc(L.parent.blockLabel)}</span><textarea id="blocklist">${esc(state.blockText)}</textarea><span class="hint">${esc(L.parent.blockHint2)}</span></label>` : '';
   const hidden = state.proMode ? '' : simpleLinks();
-  const profiles = state.proMode ? profile('young', L.parent.profileYoung) + profile('older', L.parent.profileOlder) + profile('guest', L.parent.profileGuest) : '';
+  const profiles = state.proMode ? profile('young', L.parent.profileYoung) + profile('older', L.parent.profileOlder) + profile('guest', L.parent.profileGuest) + profile('adult', L.parent.profileAdult || 'Adult') + botBox() : '';
   const resultText = typeof state.testResult === 'string' ? state.testResult : (state.testResult ? L.parent.testResult : '');
   const result = resultText ? `<p class="note" role="status">${esc(resultText)}</p>` : '';
   return `${header()}<main>
@@ -487,7 +506,8 @@ function renderParent() {
     </fieldset>
     ${summary}
     <p class="pair"><button type="button" class="btn quiet" data-action="safety-mode" data-value="family">${esc(L.parent.familyMode)}</button><button type="button" class="btn quiet" data-action="safety-mode" data-value="adult">${esc(L.parent.adultMode)}</button></p>
-    ${state.safety === 'adult' ? `<p class="note" role="status">${esc(L.parent.filtersOff)}</p>` : ''}
+    ${activeProfileBox()}
+    ${state.activeProfile === 'adult' || state.safety === 'adult' ? `<p class="note" role="status">${esc(L.parent.filtersOff)}</p>` : ''}
     ${state.proMode ? '' : `<p class="pair"><button type="button" class="btn quiet" data-action="preset-defaults">${esc(L.parent.defaults)}</button><button type="button" class="btn quiet" data-action="preset-all-off">${esc(L.parent.allOff)}</button></p>`}
     ${hidden}
     <section class="box"><h2>${esc(L.parent.testTitle)}</h2><p>${esc(L.parent.testLead)}</p>${btn('primary', 'test-rules', 'check', L.parent.test)}${result}</section>
@@ -634,7 +654,9 @@ function applyServer(data) {
   if (data.toggles) state.toggles = { ...state.toggles, ...data.toggles };
   if (typeof data.blockText === 'string') state.blockText = data.blockText;
   if (data.profiles) {
-    for (const id of ['young', 'older', 'guest']) if (data.profiles[id]) state.profiles[id] = { ...state.profiles[id], ...data.profiles[id] };
+    for (const id of ['young', 'older', 'guest', 'adult']) if (data.profiles[id]) state.profiles[id] = { ...state.profiles[id], ...data.profiles[id] };
+    if (data.bots) state.bots = { ...state.bots, ...data.bots };
+    if (data.activeProfile) state.activeProfile = data.activeProfile;
   }
 }
 function rememberToken(token) {
@@ -725,7 +747,7 @@ async function unlock() {
   render();
 }
 async function pushSafety() {
-  const res = await api('POST', '/api/calm/safety', { safety: state.safety, proMode: state.proMode, toggles: state.toggles, blockText: state.blockText, profiles: state.profiles });
+  const res = await api('POST', '/api/calm/safety', { safety: state.safety, activeProfile: state.activeProfile, proMode: state.proMode, toggles: state.toggles, blockText: state.blockText, profiles: state.profiles, bots: state.bots });
   if (!res.data || res.status >= 400) state.notice = (res.data && res.data.error) || L.common.saveFailed;
   else { state.notice = ''; applyServer(res.data); }
   render();
@@ -823,7 +845,18 @@ app.addEventListener('click', (e) => {
   }
   if (action === 'bonus-confirm') return confirmBonus(value);
   if (action === 'bonus-cancel') { state.askingParent = false; state.bonusPin = ''; state.homeNotice = ''; return render(); }
-  if (action === 'simple-profile') { if (['young', 'older', 'guest'].includes(value)) state.simpleProfile = value; return render(); }
+  if (action === 'simple-profile') { if (['young', 'older', 'guest', 'adult'].includes(value)) state.simpleProfile = value; return render(); }
+  if (action === 'active-profile') return (async () => {
+    const res = await api('POST', '/api/calm/profile', { profile: value });
+    if (res.status >= 400) { state.notice = (res.data && res.data.error) || L.common.saveFailed; return render(); }
+    applyServer(res.data); state.activeProfile = value; state.safety = value === 'adult' ? 'adult' : 'family'; render();
+  })();
+  if (action === 'school-toggle') {
+    const id = el.dataset.profile;
+    if (!state.parentUnlocked || !state.profiles[id]) return;
+    state.profiles[id].schoolNights = state.profiles[id].schoolNights !== true;
+    return state.setupDone ? pushSafety() : render();
+  }
   if (action === 'safety-mode') {
     if (!state.parentUnlocked) { state.step = 'gate'; return render(); }
     if (value === 'adult' || value === 'family') state.safety = value;
@@ -857,14 +890,14 @@ app.addEventListener('click', (e) => {
     if (!state.parentUnlocked) { state.step = state.pinSet ? 'gate' : 'parent'; return render(); }
     const id = el.dataset.profile;
     const key = el.dataset.key;
-    if (!['young', 'older', 'guest'].includes(id) || !['filter', 'quietOn', 'start', 'end', 'scary', 'gore', 'violence', 'language', 'scheduleOn', 'scheduleStart', 'scheduleEnd'].includes(key)) return;
+    if (!['young', 'older', 'guest', 'adult'].includes(id) || !['filter', 'quietOn', 'start', 'end', 'scary', 'gore', 'violence', 'language', 'scheduleOn', 'scheduleStart', 'scheduleEnd'].includes(key)) return;
     state.simpleFocus = { profile: id, key };
     return render();
   }
   if (action === 'simple-back') { state.simpleFocus = null; return render(); }
   if (action === 'preset-defaults' || action === 'preset-all-off') {
     if (!state.parentUnlocked) { state.step = 'gate'; return render(); }
-    if (action === 'preset-all-off') state.safety = 'adult';
+    if (action === 'preset-all-off') { state.safety = 'adult'; state.activeProfile = 'adult'; }
     const level = action === 'preset-all-off' ? 0 : 80;
     for (const id of ['young', 'older', 'guest']) {
       state.profiles[id].filter = level;
@@ -873,7 +906,7 @@ app.addEventListener('click', (e) => {
       state.profiles[id].violence = level;
       state.profiles[id].language = action === 'preset-all-off' ? 0 : 90;
     }
-    if (action === 'preset-all-off') state.safety = 'adult';
+    if (action === 'preset-all-off') { state.safety = 'adult'; state.activeProfile = 'adult'; }
     return state.setupDone ? pushSafety() : render();
   }
   if (action === 'toggle') return flipToggle(value);
@@ -889,7 +922,7 @@ app.addEventListener('click', (e) => {
   if (action === 'preview-skill') return (async () => {
     const res = await api('POST', '/api/calm/skills/preview', { skill: state.skillDraft || null });
     if (!res.data || res.status >= 400) { state.skillNote = (res.data && res.data.error) || L.parent.skillsHint; state.skillReady = ''; return render(); }
-    state.skillReady = res.data.id; state.skillNote = res.data.title + ' · ' + res.data.steps; render();
+    state.skillReady = res.data.id; state.skillNote = [res.data.title, res.data.description, res.data.target, (res.data.actions || []).join(', '), (res.data.blocks || []).join(', ')].filter(Boolean).join(' · '); render();
   })();
   if (action === 'approve-skill') return (async () => {
     const res = await api('POST', '/api/calm/skills/approve', { id: state.skillReady });
@@ -957,6 +990,10 @@ app.addEventListener('change', (e) => {
   if (t.id === 'world-version') { state.worldVersion = t.value; render(); }
   if (t.dataset && t.dataset.profile && state.profiles[t.dataset.profile]) {
     state.profiles[t.dataset.profile][t.dataset.key] = t.type === 'range' ? Number(t.value) : t.value;
+    if (state.setupDone) pushSafety();
+  }
+  if (t.dataset && t.dataset.bot && state.bots && state.bots[t.dataset.bot]) {
+    state.bots[t.dataset.bot][t.dataset.key] = t.type === 'range' ? Number(t.value) : t.value;
     if (state.setupDone) pushSafety();
   }
   if (t.id === 'blocklist') { state.blockText = t.value; if (state.setupDone) pushSafety(); }
@@ -1086,7 +1123,7 @@ async function startPack(id) {
   state.packNote = data.reply || data.error || L.home.connectFirst || 'Start or connect a game first.';
   if (data.miniGame) state.miniGame = data.miniGame;
   else if (id === 'stop' || id === 'undo') state.miniGame = { active: false, id: '', game: '' };
-  else if (data.ok && ['obby', 'race', 'hide', 'riddle', 'carnival'].includes(id)) state.miniGame = { active: true, id, game: homeTab() };
+  else if (data.ok && ['obby', 'race', 'hide', 'riddle', 'carnival', 'tag'].includes(id)) state.miniGame = { active: true, id, game: homeTab() };
   render();
   const note = document.getElementById('pack-note');
   if (note) note.scrollIntoView({ behavior: 'smooth', block: 'nearest' });

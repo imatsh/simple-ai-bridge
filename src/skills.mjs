@@ -73,7 +73,7 @@ export function createSkillGate() {
     preview(input) {
       const skill = validateSkill(input);
       pending.set(skill.id, skill);
-      return { ok: true, id: skill.id, title: skill.title, kind: skill.kind, games: skill.games, steps: skill.steps.length, loaded: false };
+      return { ok: true, id: skill.id, title: skill.title, description: skill.note || skill.title, kind: skill.kind, games: skill.games, target: skill.games.join(' and '), actions: skill.steps.map((s) => s.action), blocks: skill.steps.map((s) => s.block).filter(Boolean), steps: skill.steps.length, preview: skill.steps.slice(0, 8), loaded: false };
     },
     approve(id) {
       const skill = pending.get(id);

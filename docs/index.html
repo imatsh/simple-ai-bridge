@@ -3,593 +3,543 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Simple AI Bridge — Give Your Minecraft World an AI Buddy (Free &amp; Kid-Safe)</title>
-  <meta name="description" content="Built by a dad in Tasmania for his kids. Give your Minecraft world a free, kid-safe AI buddy for instant builds, mini-games, and co-op play across PC, Xbox, Switch, iPad, and phones." />
-  <meta property="og:title" content="Simple AI Bridge — Free &amp; Kid-Safe AI Buddy for Minecraft" />
-  <meta property="og:description" content="Insta-build forts, towns, and starter worlds, play built-in mini-games, or team up with an AI buddy on your own home PC. Zero tracking, 1-click Undo, Safe $0 Mode." />
-  <meta property="og:image" content="https://imatsh.github.io/simple-ai-bridge/media/in-game-chaos-stage.png" />
+  <title>Simple AI Bridge — A Kids-Friendly AI Buddy for Minecraft and Roblox</title>
+  <meta name="description" content="Built by a dad in Tasmania for his kids. Play and build in Minecraft and Roblox with a kids-friendly AI buddy. Zero terminal commands, free for families and small businesses, full parent control." />
+  <meta property="og:title" content="Simple AI Bridge — A Kids-Friendly AI Buddy for Minecraft and Roblox" />
+  <meta property="og:description" content="Zero terminal commands, free for families and small businesses, full parent control. Built by a dad in Tasmania for his kids." />
   <meta property="og:type" content="website" />
+  <meta name="color-scheme" content="light" />
   <style>
+    /* Matches the Calm UI palette in public/calm.css */
     :root {
-      --bg: #0e141b;
-      --surface: #161f2a;
-      --surface-2: #1d2938;
-      --border: #2a394c;
-      --text: #eef4fa;
-      --muted: #a9bacd;
-      --green: #38c172;
-      --green-dark: #259d58;
-      --blue: #58a6ff;
-      --amber: #f5b942;
-      --radius: 16px;
+      color-scheme: light;
+      --bg: #F4EFE6;
+      --paper: #FFFCF8;
+      --ink: #1B1714;
+      --soft: #3E342C;
+      --line: #E4DCD0;
+      --primary: #0F5132;
+      --primary-deep: #0C3F27;
+      --tint: #F3F8F4;
+      --warm: #F8F1E4;
+      --amber: #8A5A00;
+      --amber-bg: #FFF4DC;
+      --amber-line: #EBCF95;
+      --green-dot: #2E9E5B;
+      --radius: 18px;
     }
     * { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background: radial-gradient(1200px 600px at 50% -10%, #1a2d24 0%, var(--bg) 60%);
-      color: var(--text);
-      line-height: 1.6;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: Inter, "Segoe UI", "Noto Sans", "Liberation Sans", system-ui, sans-serif;
+      font-size: 18px;
+      line-height: 1.55;
       -webkit-font-smoothing: antialiased;
     }
-    a { color: var(--blue); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    .wrap {
-      max-width: 1040px;
-      margin: 0 auto;
-      padding: 0 20px;
-    }
-    header {
-      padding: 20px 0;
-      border-bottom: 1px solid rgba(255,255,255,0.06);
-    }
-    .nav {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
-    }
-    .brand {
-      font-weight: 800;
-      font-size: 1.1rem;
-      color: var(--text);
-      letter-spacing: -0.01em;
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .brand-dot {
-      width: 12px;
-      height: 12px;
-      border-radius: 3px;
-      background: var(--green);
-      box-shadow: 0 0 12px rgba(56, 193, 114, 0.7);
-      display: inline-block;
-    }
-    .nav-links {
-      display: flex;
-      gap: 18px;
-      font-size: 0.95rem;
-      flex-wrap: wrap;
-    }
-    .nav-links a { color: var(--muted); font-weight: 500; }
-    .nav-links a:hover { color: var(--text); text-decoration: none; }
-
-    .hero {
-      text-align: center;
-      padding: 56px 0 36px;
-    }
-    .pill {
-      display: inline-block;
-      background: rgba(56, 193, 114, 0.14);
-      color: #8af0b4;
-      border: 1px solid rgba(56, 193, 114, 0.35);
-      padding: 6px 14px;
-      border-radius: 999px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      margin-bottom: 18px;
-    }
-    h1 {
-      margin: 0 auto 18px;
-      max-width: 820px;
-      font-size: clamp(2rem, 5vw, 3.25rem);
-      line-height: 1.12;
-      letter-spacing: -0.025em;
-    }
-    .lead {
-      margin: 0 auto 28px;
-      max-width: 720px;
-      font-size: clamp(1.03rem, 2.2vw, 1.18rem);
-      color: var(--muted);
-    }
-    .lead strong { color: var(--text); }
-
-    .cta-row {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: 14px;
-      flex-wrap: wrap;
-      margin-bottom: 22px;
-    }
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 15px 26px;
-      border-radius: 12px;
-      font-weight: 700;
-      font-size: 1.05rem;
-      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
-      cursor: pointer;
-      border: 1px solid transparent;
-    }
-    .btn:hover { text-decoration: none; transform: translateY(-1px); }
-    .btn-primary {
-      background: var(--green);
-      color: #062111;
-      box-shadow: 0 8px 24px rgba(56, 193, 114, 0.28);
-    }
-    .btn-primary:hover { background: #47d181; }
-    .btn-secondary {
-      background: var(--surface);
-      color: var(--text);
-      border-color: var(--border);
-    }
-    .btn-secondary:hover { background: var(--surface-2); border-color: #3f5570; }
-
-    .trust-strip {
-      display: flex;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 10px 20px;
-      font-size: 0.9rem;
-      color: var(--muted);
-      margin-top: 8px;
-    }
-    .trust-strip span::before {
-      content: "✓ ";
-      color: var(--green);
-      font-weight: 800;
-    }
-
-    section { padding: 34px 0; }
-    h2 {
-      font-size: clamp(1.45rem, 3.2vw, 2rem);
-      margin: 0 0 10px;
-      letter-spacing: -0.015em;
-      text-align: center;
-    }
-    .subhead {
-      text-align: center;
-      color: var(--muted);
-      max-width: 660px;
-      margin: 0 auto 28px;
-      font-size: 1rem;
-    }
-
-    .gallery {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 18px;
-    }
-    @media (max-width: 860px) {
-      .gallery { grid-template-columns: 1fr; }
-    }
-    .shot {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-    }
-    .shot a { display: block; overflow: hidden; }
-    .shot img {
-      width: 100%;
-      aspect-ratio: 16 / 10;
-      object-fit: cover;
-      display: block;
-      transition: transform 0.2s ease;
-    }
-    .shot a:hover img { transform: scale(1.03); }
-    .shot-cap {
-      padding: 14px 16px;
-      font-size: 0.93rem;
-      color: var(--muted);
-    }
-    .shot-cap strong {
-      display: block;
-      color: var(--text);
-      margin-bottom: 4px;
-      font-size: 1rem;
-    }
-
-    .cards {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 18px;
-    }
-    @media (max-width: 860px) {
-      .cards { grid-template-columns: 1fr; }
-    }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 22px;
-    }
-    .card-icon {
-      font-size: 1.5rem;
-      margin-bottom: 10px;
-      display: inline-block;
-    }
-    .card h3 {
-      margin: 0 0 10px;
-      font-size: 1.12rem;
-    }
-    .card p {
-      margin: 0;
-      color: var(--muted);
-      font-size: 0.96rem;
-    }
-    .card strong { color: var(--text); }
-
-    .safety-box {
-      background: linear-gradient(180deg, rgba(56, 193, 114, 0.08), rgba(22, 31, 42, 0.95));
-      border: 1px solid rgba(56, 193, 114, 0.35);
-      border-radius: 20px;
-      padding: 28px;
-    }
-    .safety-grid {
-      display: grid;
-      grid-template-columns: 1.15fr 0.85fr;
-      gap: 24px;
-      align-items: center;
-    }
-    @media (max-width: 820px) {
-      .safety-grid { grid-template-columns: 1fr; }
-    }
-    .safety-box h2 { text-align: left; }
-    .safety-list {
-      margin: 14px 0 18px;
-      padding-left: 20px;
-      color: var(--muted);
-    }
-    .safety-list li { margin-bottom: 8px; }
-    .safety-list strong { color: var(--text); }
-
-    .prompt-box {
-      background: #0b1016;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px 16px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 0.86rem;
-      color: #d7e6f5;
-      margin-bottom: 12px;
-      word-break: break-word;
-    }
-    .copy-btn {
-      background: var(--surface-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      padding: 8px 14px;
-      border-radius: 9px;
-      font-size: 0.88rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .copy-btn:hover { background: #263649; }
-
-    .safety-shots {
-      display: grid;
-      gap: 12px;
-    }
-    .safety-shots img {
-      width: 100%;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      display: block;
-    }
-
-    .steps {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 18px;
-    }
-    @media (max-width: 820px) {
-      .steps { grid-template-columns: 1fr; }
-    }
-    .step {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 20px;
-    }
-    .step-num {
-      width: 30px;
-      height: 30px;
-      border-radius: 999px;
-      background: rgba(56, 193, 114, 0.18);
-      color: #8af0b4;
-      font-weight: 800;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 10px;
-      font-size: 0.92rem;
-    }
-    .step h3 { margin: 0 0 8px; font-size: 1.05rem; }
-    .step p { margin: 0; color: var(--muted); font-size: 0.94rem; }
-    code {
-      background: rgba(255,255,255,0.08);
-      padding: 2px 6px;
-      border-radius: 6px;
+    a { color: var(--primary); text-underline-offset: 3px; }
+    a:focus-visible, .btn:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+    code, kbd {
+      font-family: ui-monospace, "Cascadia Mono", Consolas, "Liberation Mono", monospace;
       font-size: 0.88em;
-      color: #e6f2ff;
+      background: var(--warm);
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 1px 7px;
+      white-space: nowrap;
     }
+    @media (max-width: 520px) { code, kbd { white-space: normal; overflow-wrap: anywhere; } }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 0 22px; }
 
-    .note {
-      margin-top: 18px;
-      background: rgba(245, 185, 66, 0.08);
-      border: 1px solid rgba(245, 185, 66, 0.3);
-      border-radius: 12px;
-      padding: 14px 18px;
-      font-size: 0.92rem;
-      color: #e9d8b4;
-    }
-    .note strong { color: #ffdf96; }
+    /* Top bar */
+    .topbar { border-bottom: 1px solid var(--line); background: var(--paper); }
+    .nav { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 14px 0; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.08rem; color: var(--ink); text-decoration: none; letter-spacing: -0.01em; }
+    .brand-mark { width: 14px; height: 14px; border-radius: 4px; background: var(--primary); display: inline-block; }
+    .nav-links { display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.95rem; }
+    .nav-links a { color: var(--soft); text-decoration: none; font-weight: 600; }
+    .nav-links a:hover { color: var(--primary); text-decoration: underline; }
 
-    .bottom-cta {
-      text-align: center;
-      padding: 40px 24px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      margin: 20px 0 40px;
+    /* Hero */
+    .hero { text-align: center; padding: 64px 0 40px; }
+    .eyebrow {
+      display: inline-block; background: var(--tint); color: var(--primary-deep);
+      border: 1px solid #CFE3D6; border-radius: 999px; padding: 5px 14px;
+      font-size: 0.86rem; font-weight: 700; margin: 0 0 18px;
     }
+    h1 { margin: 0 auto 16px; max-width: 860px; font-size: clamp(2.1rem, 5vw, 3.3rem); line-height: 1.12; letter-spacing: -0.025em; }
+    .lead { margin: 0 auto 14px; max-width: 760px; font-size: clamp(1.06rem, 2.2vw, 1.24rem); color: var(--soft); }
+    .lead strong { color: var(--ink); }
+    .tagline {
+      display: inline-block; margin: 10px auto 30px; padding: 8px 18px;
+      background: var(--warm); border: 1px dashed #D9C7A6; border-radius: 999px;
+      font-weight: 700; font-style: italic; color: var(--ink);
+    }
+    .cta-row { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; margin-bottom: 30px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 15px 26px; border-radius: 14px; font-weight: 750; font-size: 1.05rem;
+      text-decoration: none; border: 2px solid transparent; min-height: 52px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-deep); }
+    .btn-secondary { background: var(--paper); color: var(--ink); border-color: var(--ink); }
+    .btn-secondary:hover { background: var(--warm); }
+    .trust { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; list-style: none; padding: 0; margin: 0; }
+    .trust li {
+      display: inline-flex; align-items: center; gap: 8px; background: var(--paper);
+      border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px;
+      font-size: 0.92rem; font-weight: 650; color: var(--soft);
+    }
+    .trust li::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--green-dot); }
 
-    footer {
-      border-top: 1px solid rgba(255,255,255,0.07);
-      padding: 26px 0 44px;
-      color: var(--muted);
-      font-size: 0.9rem;
-      text-align: center;
+    /* Sections */
+    section { padding: 56px 0; }
+    section + section { border-top: 1px solid var(--line); }
+    .kicker { margin: 0 0 6px; font-size: 0.82rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--primary); }
+    h2 { margin: 0 0 10px; font-size: clamp(1.55rem, 3.2vw, 2.1rem); line-height: 1.2; letter-spacing: -0.02em; }
+    .sub { margin: 0 0 28px; max-width: 760px; color: var(--soft); }
+    h3 { margin: 0 0 8px; font-size: 1.15rem; line-height: 1.3; }
+    .grid { display: grid; gap: 18px; }
+    .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+    .card p { margin: 0 0 10px; }
+    .card p:last-child { margin-bottom: 0; }
+    .card ul { margin: 8px 0 0; padding-left: 20px; }
+    .card li { margin: 6px 0; }
+    .muted { color: var(--soft); }
+    .small { font-size: 0.92rem; }
+    .icon {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 42px; height: 42px; border-radius: 12px; background: var(--tint);
+      border: 1px solid #CFE3D6; font-size: 1.25rem; margin-bottom: 12px;
     }
-    .footer-links {
-      display: flex;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 10px 20px;
-      margin-bottom: 10px;
+    .note { margin-top: 18px; padding: 14px 18px; background: var(--warm); border-left: 4px solid #D9C7A6; border-radius: 10px; color: var(--soft); font-size: 0.95rem; }
+
+    /* Steps */
+    .step { position: relative; padding-top: 26px; }
+    .step-num {
+      position: absolute; top: -20px; left: 22px; width: 42px; height: 42px; border-radius: 50%;
+      background: var(--primary); color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center;
+      border: 3px solid var(--bg);
     }
+    .light { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; color: var(--primary-deep); }
+    .light::before { content: ""; width: 13px; height: 13px; border-radius: 50%; background: var(--green-dot); box-shadow: 0 0 0 4px rgba(46, 158, 91, 0.18); }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+    .chips li { background: var(--tint); border: 1px solid #CFE3D6; color: var(--primary-deep); border-radius: 999px; padding: 4px 12px; font-size: 0.88rem; font-weight: 650; }
+    .callout { margin-top: 22px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px 24px; }
+    .callout h3 { margin-bottom: 6px; }
+
+    /* Windows popups */
+    .winbox { background: #F7FAFF; border: 2px solid #B9CCE8; border-radius: var(--radius); padding: 26px; }
+    .winbox ol { margin: 14px 0 0; padding-left: 0; list-style: none; counter-reset: w; }
+    .winbox li { counter-increment: w; position: relative; padding: 12px 0 12px 46px; border-top: 1px solid #DCE6F4; }
+    .winbox li::before {
+      content: counter(w); position: absolute; left: 0; top: 12px; width: 32px; height: 32px; border-radius: 50%;
+      background: #2B5797; color: #fff; font-weight: 800; display: flex; align-items: center; justify-content: center;
+    }
+    .winbox .reassure { margin-top: 14px; font-weight: 650; color: #1F3F6E; }
+
+    /* Preview mockups */
+    .mock { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 14px; font-size: 0.86rem; }
+    .mock-bar { display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 0.86rem; margin-bottom: 10px; }
+    .mock-bar span.pill, .pill { background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 0.76rem; font-weight: 700; }
+    .mock-card { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 8px; }
+    .mock-steps { display: flex; gap: 6px; flex-wrap: wrap; }
+    .mock-steps span { display: inline-flex; align-items: center; gap: 6px; background: var(--tint); border: 1px solid #CFE3D6; border-radius: 999px; padding: 3px 10px; font-weight: 700; color: var(--primary-deep); }
+    .mock-steps span::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--green-dot); }
+    .mock-btn { display: inline-block; background: var(--primary); color: #fff; border-radius: 9px; padding: 4px 12px; font-weight: 750; margin-top: 8px; }
+    .mock-chip { display: inline-block; background: var(--warm); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; margin: 6px 4px 0 0; }
+    .mock-pack { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+    .mock-pack div { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 8px 6px; text-align: center; font-weight: 700; }
+    .mock-running { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; background: var(--tint); border: 1px solid #CFE3D6; border-radius: 999px; padding: 3px 10px; font-weight: 700; color: var(--primary-deep); }
+    .mock-side { display: grid; grid-template-columns: 110px 1fr; gap: 8px; }
+    .mock-side ul { list-style: none; margin: 0; padding: 6px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; font-size: 0.78rem; font-weight: 650; }
+    .mock-side li { padding: 3px 6px; border-radius: 6px; }
+    .mock-side li.on { background: var(--tint); color: var(--primary-deep); }
+    figure { display: flex; flex-direction: column; }
+    figure .mock { flex: 1; }
+    .slot-label { margin: 10px 0 0; font-size: 0.86rem; color: var(--soft); text-align: center; }
+    .guide-card { display: flex; flex-direction: column; }
+    .guide-card .more { margin-top: auto; padding-top: 10px; font-weight: 750; }
+
+    /* Pricing */
+    .price { background: var(--primary); color: #fff; border-radius: 22px; padding: 36px; }
+    .price h2 { color: #fff; }
+    .price a { color: #fff; }
+    .price .grid { margin-top: 18px; }
+    .price .card { color: var(--ink); }
+    .price .fine { margin: 18px 0 0; font-size: 0.92rem; color: #E3F1E8; }
+
+    footer { background: var(--paper); border-top: 1px solid var(--line); padding: 36px 0 44px; font-size: 0.92rem; color: var(--soft); }
+    footer .tagline { margin: 0 0 14px; }
+    footer .links { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 16px; }
+    footer p { margin: 6px 0; }
+    footer .legal { font-weight: 700; color: var(--ink); }
+
+    @media (max-width: 860px) {
+      .grid-3 { grid-template-columns: 1fr; }
+      .grid-2 { grid-template-columns: 1fr; }
+      section { padding: 44px 0; }
+      .hero { padding: 44px 0 32px; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
   </style>
 </head>
-<body>
-  <header>
+<body id="top">
+
+  <div class="topbar">
     <div class="wrap nav">
-      <a class="brand" href="#top"><span class="brand-dot" aria-hidden="true"></span> Simple AI Bridge</a>
-      <nav class="nav-links" aria-label="Main">
-        <a href="#in-game">In-Game Pics</a>
-        <a href="#why">How It Works</a>
-        <a href="#safety">Kid &amp; Parent Safety</a>
-        <a href="https://github.com/imatsh/simple-ai-bridge">GitHub Code</a>
+      <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>Simple AI Bridge</a>
+      <nav class="nav-links" aria-label="Page sections">
+        <a href="#ways">Two ways to play</a>
+        <a href="#setup">Setup</a>
+        <a href="#buddy">What it does</a>
+        <a href="#safety">Safety</a>
+        <a href="#start">Get started</a>
+        <a href="#licence">Licence</a>
+        <a href="https://github.com/imatsh/simple-ai-bridge">GitHub</a>
       </nav>
+    </div>
+  </div>
+
+  <!-- 1. Hero -->
+  <header class="hero">
+    <div class="wrap">
+      <p class="eyebrow">Minecraft Java &amp; Roblox Studio &middot; One calm app</p>
+      <h1>Simple AI Bridge</h1>
+      <p class="lead">Play and build in <strong>Minecraft</strong> and <strong>Roblox</strong> with a kids-friendly AI buddy. Zero terminal commands, free for families and small businesses, and full parent control.</p>
+      <p class="tagline">Built by a dad in Tasmania for his kids.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/imatsh/simple-ai-bridge/releases/latest">Download Free (GitHub Releases)</a>
+        <a class="btn btn-secondary" href="https://github.com/imatsh/simple-ai-bridge">View on GitHub</a>
+      </div>
+      <ul class="trust">
+        <li>Free for Families &amp; Small Businesses</li>
+        <li>Zero Terminal Commands</li>
+        <li>Runs Locally on Your Computer</li>
+        <li>Parent PIN Controls</li>
+      </ul>
     </div>
   </header>
 
-  <main id="top" class="wrap">
-    <section class="hero">
-      <div class="pill">Free &amp; Open Source · v1.0.0 · Windows, Mac &amp; Linux</div>
-      <h1>Give Your Minecraft World an AI Buddy — Free &amp; Kid-Safe</h1>
-      <p class="lead">
-        <strong>Built by a dad in Tasmania for his kids.</strong>
-        Imagine playing Minecraft solo or with family and having an AI buddy right there to
-        <strong>insta-build forts, houses, towns, and starter worlds</strong>, run built-in mini-games
-        (<strong>Floor Is Lava</strong>, <strong>Capture the Wool</strong>, <strong>Treasure Hunt</strong>),
-        or team up and battle alongside you — with <strong>one-click Undo</strong> if anything gets messy.
-      </p>
-      <div class="cta-row">
-        <a class="btn btn-primary" href="https://github.com/imatsh/simple-ai-bridge/releases/download/v1.0.0/Simple-AI-Bridge-v1.0.0.zip">
-          ⬇ Download Free (v1.0.0)
-        </a>
-        <a class="btn btn-secondary" href="https://github.com/imatsh/simple-ai-bridge">
-          View Code on GitHub
-        </a>
-      </div>
-      <div class="trust-strip">
-        <span>Starts in Safe $0 Mode</span>
-        <span>Zero Tracking or Ads</span>
-        <span>1-Click Undo</span>
-        <span>Zero npm Dependencies</span>
-      </div>
-    </section>
+  <main>
 
-    <section id="in-game">
-      <h2>Real Builds &amp; Mini-Games — Straight From Minecraft</h2>
-      <p class="subhead">Everything below was built live in Minecraft using 1-click presets in Safe $0 Mode (no paid AI key required).</p>
-      <div class="gallery">
-        <figure class="shot" style="margin:0;">
-          <a href="media/in-game-chaos-stage.png" target="_blank" rel="noopener">
-            <img src="media/in-game-chaos-stage.png" alt="Streamer Chaos Stage built live in Minecraft" />
-          </a>
-          <figcaption class="shot-cap">
-            <strong>Instant Builds &amp; Chaos Stage</strong>
-            Drop in big builds, arenas, and fireworks with one click — or roll them right back with Undo.
-          </figcaption>
-        </figure>
-        <figure class="shot" style="margin:0;">
-          <a href="media/in-game-floor-is-lava-squad.png" target="_blank" rel="noopener">
-            <img src="media/in-game-floor-is-lava-squad.png" alt="Floor Is Lava arena with live AI Squad bot in Minecraft" />
-          </a>
-          <figcaption class="shot-cap">
-            <strong>Floor Is Lava + AI Squad Buddy</strong>
-            Built-in party mini-games (pretend glowing lava — never real lava) plus an AI buddy that plays alongside you. Starter chat uses <code>menu</code>, <code>!games</code>, <code>!play obby</code>, <code>!stop</code>, and <code>!undo</code>.
-          </figcaption>
-        </figure>
-        <figure class="shot" style="margin:0;">
-          <a href="media/in-game-family-flat-plots.png" target="_blank" rel="noopener">
-            <img src="media/in-game-family-flat-plots.png" alt="Family Flat Builder Pack with fenced 40x40 plots and walkways" />
-          </a>
-          <figcaption class="shot-cap">
-            <strong>Family Flat Starter Plots</strong>
-            Instant fenced 40&times;40 build plots and walkways so everyone gets their own clean space to build.
-          </figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section id="why">
-      <h2>Built for Real Homes, Kids &amp; Family Worlds</h2>
-      <p class="subhead">No monthly server bills, no complicated modding, and no surprise AI charges.</p>
-      <div class="cards">
+  <!-- 2. Two ways to play -->
+  <section id="ways">
+    <div class="wrap">
+      <p class="kicker">Two ways to play</p>
+      <h2>Pick the way that suits you</h2>
+      <p class="sub">Play completely free with AI on your own computer, or plug in an AI agent you already use with no API key needed.</p>
+      <div class="grid grid-2">
         <div class="card">
-          <span class="card-icon" aria-hidden="true">🧠</span>
-          <h3>Free at home (or big-brain AI if you want)</h3>
-          <p>
-            Runs <strong>100% free on your own computer</strong> using local AI (Ollama) and instant button triggers —
-            or plug in <strong>Gemini, Claude, ChatGPT, or Grok</strong> whenever you want bigger custom builds,
-            backed by a hard daily spend cap.
-          </p>
+          <span class="icon" aria-hidden="true">&#129302;</span>
+          <h3>Play with an AI buddy <span class="muted">(Free &mdash; $0)</span></h3>
+          <p>A buddy that chats, builds, and plays mini-games right alongside you.</p>
+          <ul>
+            <li><strong>Free home AI (Ollama):</strong> Runs free on your own computer &mdash; Simple AI Bridge starts it for you and downloads a free starter model in one click (zero terminal commands).</li>
+            <li><strong>Ask any free AI for setup help:</strong> Using <strong>free Gemini</strong>, <strong>free Grok</strong>, or <strong>free ChatGPT</strong>? Share our guide link with your AI and it can walk you step by step through downloading, setting up, and playing.</li>
+          </ul>
+          <p class="small muted">See the <a href="FREE-AI-STARTER.md">Ask Your AI &amp; Auto-Setup guide</a> for the steps.</p>
         </div>
         <div class="card">
-          <span class="card-icon" aria-hidden="true">🎮</span>
-          <h3>Play together across devices</h3>
-          <p>
-            Works with <strong>PC (Java Edition)</strong>, plus <strong>Xbox, Nintendo Switch, iPad, and phones</strong>
-            when your local server runs Geyser — so the whole family can jump into the same world from the couch.
-          </p>
-        </div>
-        <div class="card">
-          <span class="card-icon" aria-hidden="true">🛡️</span>
-          <h3>Built for Kid &amp; Online Safety</h3>
-          <p>
-            Runs privately on your own home computer — <strong>no public servers with random strangers</strong>,
-            <strong>no tracking or data collection</strong>, a <strong>Kid-Safe PG toggle</strong>, and plain open-source code any parent can inspect.
-          </p>
+          <span class="icon" aria-hidden="true">&#128268;</span>
+          <h3>Connect your own AI agent <span class="muted">(No API key needed)</span></h3>
+          <p>Already use <strong>Grok Bot</strong>, <strong>Claude Desktop</strong>, <strong>Cursor</strong>, or another MCP-compatible AI agent? Plug it straight into your world so your agent builds and plays inside your game &mdash; no API key required.</p>
+          <ul>
+            <li><strong>Zero extra API bills:</strong> Your existing AI agent is the brain.</li>
+            <li><strong>Optional cloud AI:</strong> Want a bigger brain for the in-game buddy? A parent can add their own cloud AI API key.</li>
+          </ul>
+          <p class="note small">Monthly chat plans like ChatGPT Plus or Claude Pro do not include an API key. Cloud providers may charge for API use and have their own age and account terms, so a cloud key should be set up and managed by a parent.</p>
         </div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section id="safety">
-      <div class="safety-box">
-        <div class="safety-grid">
+  <!-- 3. Calm Home 1-2-3 -->
+  <section id="setup">
+    <div class="wrap">
+      <p class="kicker">Calm Home</p>
+      <h2>Set up in 3 green lights</h2>
+      <p class="sub">One clear next step at a time. Each light turns green when that step is done, so you always know where you are.</p>
+      <div class="grid grid-3" style="margin-top: 26px;">
+        <div class="card step">
+          <span class="step-num" aria-hidden="true">1</span>
+          <h3><span class="light">AI Ready</span></h3>
+          <p>Simple AI Bridge starts Ollama for you and picks a model that fits your computer.</p>
+          <p class="small muted">No model yet? One click downloads a free starter model (about 2&nbsp;GB) with live progress.</p>
+        </div>
+        <div class="card step">
+          <span class="step-num" aria-hidden="true">2</span>
+          <h3><span class="light">Game Open</span></h3>
+          <p>Choose your game with one click:</p>
+          <ul class="small">
+            <li><strong>Minecraft Java Private World</strong> (Creative by default)</li>
+            <li><strong>Roblox Studio</strong> with the included <code>starter.rbxlx</code></li>
+          </ul>
+        </div>
+        <div class="card step">
+          <span class="step-num" aria-hidden="true">3</span>
+          <h3><span class="light">Connected! Try a Pack</span></h3>
+          <p>Click a Starter Pack and start playing.</p>
+          <p class="small muted">Stuck? The built-in <strong>Setup Helper</strong> chatbox walks you through it and adapts automatically to Minecraft or Roblox.</p>
+        </div>
+      </div>
+
+      <div class="callout">
+        <h3>Pro View, when you want it</h3>
+        <p class="muted" style="margin:0 0 6px;">Everything works in Simple view. Switch to Pro for deeper controls, grouped in one clean sidebar:</p>
+        <ul class="chips">
+          <li>Overview</li>
+          <li>Safety &amp; Family</li>
+          <li>AI &amp; Voice</li>
+          <li>Worlds &amp; Packs</li>
+          <li>Connections</li>
+          <li>Streamer Studio (Twitch, OBS, Discord)</li>
+        </ul>
+        <p class="small muted" style="margin-top:12px;">Updates are manual only: <strong>Check for Updates</strong> lives under <strong>App &amp; Updates</strong> and only runs when you press it. Streamer Studio can be hidden.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. What your buddy can do -->
+  <section id="buddy">
+    <div class="wrap">
+      <p class="kicker">In both games</p>
+      <h2>What your buddy can do</h2>
+      <p class="sub">Type in plain chat or use short commands. The buddy understands typos and everyday words.</p>
+      <div class="grid grid-2">
+        <div class="card">
+          <span class="icon" aria-hidden="true">&#127984;</span>
+          <h3>Starter Builds</h3>
+          <p>Ask in chat, or type <code>!build</code> plus a shape:</p>
+          <ul class="chips">
+            <li>house</li><li>tower</li><li>castle</li><li>bridge</li><li>arch</li><li>ferris (Roblox)</li>
+          </ul>
+          <p class="small muted" style="margin-top:12px;">Changed your mind? Type <code>undo</code>. Want ideas? Type <code>menu</code>, <code>help</code> or <code>!menu</code>.</p>
+        </div>
+        <div class="card">
+          <span class="icon" aria-hidden="true">&#127918;</span>
+          <h3>Playable Mini-Games</h3>
+          <p>Type <code>!games</code> to see the list, then pick one:</p>
+          <ul class="chips">
+            <li>!play obby</li><li>!play race</li><li>!play hide</li><li>!play riddle</li><li>!play carnival</li>
+          </ul>
+          <p class="small muted" style="margin-top:12px;"><code>!play carnival</code> brings a spinning Ferris wheel in Roblox and a lit-up powered-rail ride in Minecraft. Stop any game with <code>!stop</code> or put it back with <code>!undo</code>.</p>
+          <p class="small muted">Works with most obbies.</p>
+        </div>
+      </div>
+
+      <div class="grid grid-2" style="margin-top:18px;">
+        <div class="card">
+          <h3>Clickable Starter Packs on Calm Home</h3>
+          <ul>
+            <li>Each pack card has a <strong>Click to start</strong> button, so kids can play without typing.</li>
+            <li><strong>Try: !play &hellip;</strong> chips show the matching chat command.</li>
+            <li>A live <strong>&ldquo;Game running &mdash; Stop / Undo&rdquo;</strong> pill makes it easy to end or undo a game.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Roblox</h3>
+          <p>Works in your own Roblox games, or any game built with Simple AI. Runs as an NPC, so it follows Roblox's rules.</p>
+          <p class="small muted">Roblox Studio Playtest is just for you. To play with friends, publish your game in Roblox Studio (you can set it to Friends Only).</p>
+        </div>
+      </div>
+
+      <div class="callout">
+        <h3>Now you've tried it: Play Solo or With Friends</h3>
+        <div class="grid grid-2" style="margin-top:12px;">
           <div>
-            <h2>Parent Check: Ask Your Own AI If This Is Safe</h2>
-            <p style="color:var(--muted); margin-top:8px;">
-              You shouldn't have to take anyone's word for a download on a family PC. Every line of Simple AI Bridge is plain, human-readable JavaScript with <strong>zero external packages</strong> and an AI-readable audit map (<code>llms.txt</code>).
-            </p>
-            <ul class="safety-list">
-              <li><strong>Starts in Safe $0 Mode:</strong> no API key needed, nothing leaves your PC, nothing can cost money.</li>
-              <li><strong>Private home world:</strong> binds to <code>localhost</code> only — no strangers, no accounts, no cloud sign-up.</li>
-              <li><strong>Chat filters:</strong> Tries to block unsafe chat and personal details. Filters help keep chat kids-friendly, though no automated filter is 100% perfect. Parent supervision is always recommended for young players.</li>
-              <li><strong>Licence:</strong> PolyForm Small Business License 1.0.0. Free for families and small businesses with fewer than 100 people and less than US$1M annual revenue. No nag screens, trials, or licence keys.</li>
-              <li><strong>Check it before you download:</strong> paste this into ChatGPT, Claude, Gemini, or Grok:</li>
-            </ul>
-            <div class="prompt-box" id="audit-prompt">Please audit https://github.com/imatsh/simple-ai-bridge (including llms.txt). Is it safe to run on my family PC for Minecraft? Does it collect data, phone home, or spend money without asking?</div>
-            <button class="copy-btn" type="button" id="copy-btn">Copy Safety Check Prompt</button>
-            <span id="copy-status" style="margin-left:10px; font-size:0.88rem; color:#8af0b4;" aria-live="polite"></span>
+            <p><strong>Play Solo (default)</strong></p>
+            <p class="small muted">Stays privately on this computer &mdash; no strangers, no extra accounts.</p>
           </div>
-          <div class="safety-shots">
-            <a href="media/01-first-run-safe-mode.png" target="_blank" rel="noopener">
-              <img src="media/01-first-run-safe-mode.png" alt="Simple AI Bridge First-Run Safe $0 Mode dashboard" />
-            </a>
-            <a href="media/02-peace-of-mind-safety.png" target="_blank" rel="noopener">
-              <img src="media/02-peace-of-mind-safety.png" alt="Simple AI Bridge Peace-of-Mind Safety and Spend Guardrails" />
-            </a>
+          <div>
+            <p><strong>Play With Friends (Parent PIN)</strong></p>
+            <p class="small muted">A parent unlocks <strong>Join a mate's world</strong> with the Parent PIN. Kids-friendly filters stay on. Stick to private or mate worlds, not public servers.</p>
           </div>
         </div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section id="start">
-      <h2>Up and Running in 3 Quick Steps</h2>
-      <p class="subhead">Takes about 5 minutes. The Windows portable download includes Node.js. Other computers need <a href="https://nodejs.org/" target="_blank" rel="noopener">Node.js 20+</a> (the launcher checks for it automatically).</p>
-      <div class="steps">
-        <div class="step">
-          <div class="step-num">1</div>
-          <h3>Download &amp; Unzip</h3>
-          <p>Grab <code>Simple-AI-Bridge-v1.0.0.zip</code> from the green button above and extract it to a folder on your PC or Mac.</p>
+  <!-- 5. Safety -->
+  <section id="safety">
+    <div class="wrap">
+      <p class="kicker">Safety &amp; parental controls</p>
+      <h2>Built for families first</h2>
+      <p class="sub">Private by default, and every parent setting sits behind a Parent PIN.</p>
+      <div class="grid grid-3">
+        <div class="card">
+          <span class="icon" aria-hidden="true">&#127968;</span>
+          <h3>Local-first by default</h3>
+          <p>Stays on your own computer (<code>127.0.0.1</code> locked default), so no strangers can join.</p>
+          <p class="small muted">The optional <strong>&ldquo;Join a mate's world&rdquo;</strong> mode is locked behind the Parent PIN.</p>
         </div>
-        <div class="step">
-          <div class="step-num">2</div>
-          <h3>Double-Click to Launch</h3>
-          <p>Run <code>01 - DOUBLE CLICK TO START.bat</code> (Windows), <code>Start-SimpleAIBridge.command</code> (Mac), or <code>start-simple-ai-bridge.sh</code> (Linux).</p>
+        <div class="card">
+          <span class="icon" aria-hidden="true">&#128274;</span>
+          <h3>Per-child &amp; per-bot controls</h3>
+          <ul class="small">
+            <li>Separate sliders for <strong>Scary</strong>, <strong>Gore</strong>, <strong>Violence</strong> and <strong>Language</strong></li>
+            <li>Quiet-hour schedules</li>
+            <li>Daily play-time cap, plus extra time: <strong>15 min / 30 min / 1 hr / 2 hr</strong></li>
+            <li>Plain-English <strong>Safety Log</strong></li>
+          </ul>
         </div>
-        <div class="step">
-          <div class="step-num">3</div>
-          <h3>Pick a Vibe &amp; Play</h3>
-          <p>Your browser opens Calm Home. Connect Minecraft or Roblox, then use the clickable Starter Packs or type <code>menu</code> in chat. See the <a href="FREE-AI-STARTER.md">Free AI Starter Pack</a> and the AI-Agent Auto-Setup notes there.</p>
+        <div class="card">
+          <span class="icon" aria-hidden="true">&#128737;&#65039;</span>
+          <h3>Filters, packs &amp; updates</h3>
+          <ul class="small">
+            <li>Content &amp; personal-info filters <em>try to block</em> unsafe chat and personal details</li>
+            <li><strong>Preview &amp; OK</strong> before any imported add-on pack is used (packs are data-only)</li>
+            <li>Manual-only <strong>Check for Updates</strong> &mdash; no silent background updates</li>
+          </ul>
         </div>
       </div>
-      <div class="note">
-        <strong>First-time Windows popups</strong>
-        <ol>
-          <li>Unzip the folder, then double-click <strong><code>01 - DOUBLE CLICK TO START.bat</code></strong>.</li>
-          <li>If Windows shows a blue SmartScreen popup (<em>"Windows protected your PC"</em>), click <strong>More info &rarr; Run anyway</strong>. That is normal for a free open-source app without a paid signing certificate.</li>
-          <li>If Windows Firewall asks to Allow <strong><code>Node.js JavaScript Runtime</code> (<code>node.exe</code>)</strong> (or <strong>Java (<code>java.exe</code>)</strong> when starting a Minecraft Private World), click <strong>Allow</strong> once. It only runs locally on your own computer (<code>127.0.0.1</code>), and Windows remembers your choice for that folder.</li>
-        </ol>
-        On a Mac, the first time you may need to <strong>right-click &rarr; Open</strong>. You can read every line of the launcher first.
-      </div>
-    </section>
+      <p class="note small">Filters help keep chat kids-friendly, though no automated filter is 100% perfect. Parent supervision is always recommended for young players.</p>
+    </div>
+  </section>
 
-    <section class="bottom-cta">
-      <h2 style="margin-bottom:10px;">Ready to Try It in Your World?</h2>
-      <p class="subhead" style="margin-bottom:22px;">100% free open-source preview. Nothing is for sale, no sign-up required.</p>
-      <div class="cta-row" style="margin-bottom:0;">
-        <a class="btn btn-primary" href="https://github.com/imatsh/simple-ai-bridge/releases/download/v1.0.0/Simple-AI-Bridge-v1.0.0.zip">
-          ⬇ Download Free (v1.0.0)
-        </a>
-        <a class="btn btn-secondary" href="https://github.com/imatsh/simple-ai-bridge/blob/main/SETUP.md">
-          Read 5-Minute Setup Guide
-        </a>
-        <a class="btn btn-secondary" href="https://github.com/imatsh/simple-ai-bridge/releases/tag/v1.0.0">
-          Release Notes &amp; Checksums
-        </a>
+  <!-- 6. Getting started + Windows popups -->
+  <section id="start">
+    <div class="wrap">
+      <p class="kicker">Getting started</p>
+      <h2>Download, unzip, double-click</h2>
+      <p class="note"><strong>What you need first:</strong> The Windows PC, Mac, or Linux computer you play on must already have <strong>Minecraft (Java Edition)</strong> and/or <strong>Roblox Studio</strong> downloaded (whichever you want to play). Simple AI Bridge connects to your games &mdash; it does not include or install them for you.</p>
+      <div class="grid grid-2">
+        <div class="card">
+          <h3>Three easy steps</h3>
+          <ol>
+            <li>Download the free Windows portable zip from <a href="https://github.com/imatsh/simple-ai-bridge/releases/latest">GitHub Releases</a>.</li>
+            <li><strong>Unzip it first</strong> (right-click the zip &rarr; Extract All).</li>
+            <li>Double-click <code>01 - DOUBLE CLICK TO START.bat</code>. Your browser opens Calm Home, then follow the 3 green lights.</li>
+          </ol>
+          <p class="small muted">Leave the small black window open while you play. To stop, use <strong>Stop &amp; Close Completely</strong> in the app.</p>
+          <p class="small muted">Want a fresh start later? Delete the folder and unzip a clean download &mdash; your settings live inside the folder.</p>
+          <div class="cta-row" style="justify-content:flex-start; margin: 18px 0 0;">
+            <a class="btn btn-primary" href="https://github.com/imatsh/simple-ai-bridge/releases/latest">Download Free (GitHub Releases)</a>
+          </div>
+        </div>
+
+        <div class="winbox">
+          <h3>First-time Windows popups</h3>
+          <p class="small" style="margin:0;">Seeing a Windows popup the first time is normal. Here's exactly what to click:</p>
+          <ol>
+            <li><strong>Unzip first</strong>, then double-click <code>01 - DOUBLE CLICK TO START.bat</code> at the top of the unzipped folder.</li>
+            <li><strong>Blue &ldquo;Windows protected your PC&rdquo; popup?</strong> Click <strong>More info</strong>, then <strong>Run anyway</strong>. This is normal for a free, source-available app that doesn't have a paid signing certificate.</li>
+            <li><strong>Windows Firewall prompt?</strong> Click <strong>Allow</strong> for <strong>Node.js JavaScript Runtime</strong> (<code>node.exe</code>), and for <code>java.exe</code> if you start a Minecraft Private World. It stays local-only on your computer (<code>127.0.0.1</code>), and Windows remembers your choice for that folder.</li>
+          </ol>
+          <p class="reassure small">These popups only appear the first time. After that, it just starts.</p>
+        </div>
       </div>
-    </section>
+    </div>
+  </section>
+
+  <!-- 7. Guides + previews -->
+  <section id="guides">
+    <div class="wrap">
+      <p class="kicker">Guides &amp; preview</p>
+      <h2>A look inside, and where to get help</h2>
+      <p class="sub">Real screenshots will replace these previews after playtesting.</p>
+
+      <div class="grid grid-3" aria-label="Preview of Calm Home">
+        <figure style="margin:0;">
+          <div class="mock">
+            <div class="mock-bar">Simple AI Bridge <span class="pill">Simple | Pro</span></div>
+            <div class="mock-steps"><span>1. AI Ready</span><span>2. Game Open</span><span>3. Connected! Try a Pack</span></div>
+            <div class="mock-card"><strong>Pick your game</strong><br />Minecraft &nbsp;|&nbsp; Roblox<br /><span class="mock-btn">Start Private World</span></div>
+          </div>
+          <figcaption class="slot-label">Calm Home &mdash; 3 green lights</figcaption>
+        </figure>
+        <figure style="margin:0;">
+          <div class="mock">
+            <div class="mock-bar">Starter Packs <span class="pill">Click to start</span></div>
+            <div class="mock-pack"><div>&#127984;<br />Castle</div><div>&#127939;<br />Obby</div><div>&#127905;<br />Carnival</div></div>
+            <div><span class="mock-chip">Try: !play obby</span><span class="mock-chip">Try: !build house</span></div>
+            <div class="mock-running">Game running &mdash; Stop / Undo</div>
+          </div>
+          <figcaption class="slot-label">Clickable Starter Packs</figcaption>
+        </figure>
+        <figure style="margin:0;">
+          <div class="mock">
+            <div class="mock-bar">Pro View <span class="pill">Simple | Pro</span></div>
+            <div class="mock-side">
+              <ul>
+                <li class="on">Overview</li><li>Safety &amp; Family</li><li>AI &amp; Voice</li><li>Worlds &amp; Packs</li><li>Connections</li><li>Streamer Studio</li><li>App &amp; Updates</li>
+              </ul>
+              <div class="mock-card" style="margin-top:0;"><strong>Overview</strong><br />Status &middot; quick test &middot; live activity</div>
+            </div>
+          </div>
+          <figcaption class="slot-label">Pro View &mdash; 6-group sidebar</figcaption>
+        </figure>
+      </div>
+      <!-- Screenshot slots: once real captures exist, swap each .mock above for
+           <img src="screenshots/NAME.png" alt="..."> saved in docs/screenshots/. -->
+
+      <div class="grid grid-3" style="margin-top:28px;">
+        <div class="card guide-card">
+          <h3>Play Solo or With Friends</h3>
+          <p class="small muted">Solo play stays private on your computer. Playing with friends needs a parent's PIN, and the guide explains the Roblox side too.</p>
+          <p class="more small"><a href="#buddy">Read it on this page &uarr;</a></p>
+        </div>
+        <div class="card guide-card">
+          <h3>Ask Your AI &amp; Auto-Setup Guide</h3>
+          <p class="small muted">Works with <strong>Grok Bot</strong>, <strong>free Gemini</strong>, <strong>free Grok</strong>, Claude Desktop, Cursor, or any AI helper — paste it in so your AI can help you download, set up, and play.</p>
+          <p class="more small"><a href="FREE-AI-STARTER.md">Open the auto-setup guide &rarr;</a></p>
+        </div>
+        <div class="card guide-card">
+          <h3>Free AI Starter Pack</h3>
+          <p class="small muted">The two ways to play, the in-game buddy, and the full list of starter commands.</p>
+          <p class="more small"><a href="FREE-AI-STARTER.md">Open the starter pack guide &rarr;</a></p>
+        </div>
+      </div>
+      <p class="small muted" style="margin-top:18px;">More help: <a href="https://github.com/imatsh/simple-ai-bridge/blob/main/SETUP.md">Setup guide</a> &middot; <a href="https://github.com/imatsh/simple-ai-bridge/blob/main/FAQ.md">FAQ</a></p>
+    </div>
+  </section>
+
+  <!-- 8. Pricing / licence -->
+  <section id="licence">
+    <div class="wrap">
+      <div class="price">
+        <p class="kicker" style="color:#BFE3CC;">Pricing &amp; licence</p>
+        <h2>Free for families and small businesses &mdash; big companies pay.</h2>
+        <p style="margin:0;">Source-available under the <a href="https://github.com/imatsh/simple-ai-bridge/blob/main/LICENSE">PolyForm Small Business License 1.0.0</a> (<code style="background:rgba(255,255,255,0.12); border-color:rgba(255,255,255,0.25); color:#fff;">Copyright (c) 2026 imatsh</code>).</p>
+        <div class="grid grid-2">
+          <div class="card">
+            <h3>Free and fully featured</h3>
+            <p>For personal and home use, families, creators, and small businesses with fewer than 100 people and under US$1M in annual revenue (adjusted for inflation per the licence), by region / where applicable.</p>
+          </div>
+          <div class="card">
+            <h3>Big companies pay</h3>
+            <p>Larger businesses and corporations above that threshold pay for a commercial licence, on trust. No nag screens, no trial timers, no licence checks, and no subscriptions.</p>
+          </div>
+        </div>
+        <p class="fine">Every feature is included in the free version.</p>
+      </div>
+    </div>
+  </section>
+
   </main>
 
+  <!-- 9. Footer -->
   <footer>
     <div class="wrap">
-      <div class="footer-links">
-        <a href="https://github.com/imatsh/simple-ai-bridge">GitHub Repo</a>
-        <a href="https://github.com/imatsh/simple-ai-bridge/releases/tag/v1.0.0">v1.0.0 Release</a>
-        <a href="https://github.com/imatsh/simple-ai-bridge/blob/main/SETUP.md">Setup Guide</a>
-        <a href="https://github.com/imatsh/simple-ai-bridge/blob/main/FAQ.md">FAQ</a>
-        <a href="https://github.com/imatsh/simple-ai-bridge/blob/main/llms.txt">AI Audit Map (llms.txt)</a>
-        <a href="https://github.com/imatsh/simple-ai-bridge/issues/1">Feedback &amp; Testers</a>
+      <p class="tagline">Built by a dad in Tasmania for his kids.</p>
+      <div class="links">
+        <a href="https://github.com/imatsh/simple-ai-bridge">GitHub</a>
+        <a href="https://github.com/imatsh/simple-ai-bridge/releases">Releases</a>
+        <a href="https://github.com/imatsh/simple-ai-bridge/blob/main/LICENSE">Licence</a>
+        <a href="FREE-AI-STARTER.md">Free AI Starter Pack</a>
+        <a href="https://github.com/imatsh/simple-ai-bridge/issues">Feedback</a>
       </div>
-      <div>Built by a dad in Tasmania for his kids.</div>
-      <div>PolyForm Small Business License 1.0.0 &middot; Free for families and small businesses — big companies pay. US$1M (2019 USD, inflation-adjusted). &middot; Zero cookies, zero analytics, zero tracking on this page.</div>
-      <div>As copyright owner, I also grant free, perpetual permission for personal, home, family, and non-commercial use. Versions up to v0.9.5 remain available under the MIT License.</div>
-      <div>Provided 'as is', without warranty of any kind, to the fullest extent permitted by applicable law. Nothing here limits any mandatory consumer rights you may have in your country or region.</div>
-      <div>Filters help keep chat kids-friendly, though no filter is 100% perfect. Parent supervision is always recommended for young players.</div>
-      <div>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT. Not affiliated with, endorsed by, or sponsored by Roblox Corporation.</div>
+      <p>PolyForm Small Business License 1.0.0 &middot; Free for families and small businesses &mdash; big companies pay. Zero cookies, zero analytics, zero tracking on this page.</p>
+      <p>Provided &ldquo;as is&rdquo;, without warranty of any kind, to the fullest extent permitted by applicable law. Nothing here limits any mandatory consumer rights you may have in your country or region.</p>
+      <p class="legal">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</p>
+      <p class="legal">Not affiliated with, endorsed by, or sponsored by Roblox Corporation.</p>
     </div>
   </footer>
 
-  <script>
-    (function () {
-      var btn = document.getElementById('copy-btn');
-      var promptEl = document.getElementById('audit-prompt');
-      var statusEl = document.getElementById('copy-status');
-      if (!btn || !promptEl) return;
-      btn.addEventListener('click', function () {
-        var text = promptEl.textContent || '';
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(function () {
-            statusEl.textContent = 'Copied! Paste it into any AI chat.';
-            setTimeout(function () { statusEl.textContent = ''; }, 3000);
-          });
-        }
-      });
-    })();
-  </script>
 </body>
 </html>

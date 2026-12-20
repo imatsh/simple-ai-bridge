@@ -1,4 +1,5 @@
 -- Simple AI Bridge starter for a kids-friendly Roblox place.
+-- Not affiliated with, endorsed by, or sponsored by Roblox Corporation.
 -- What this script does: pings the local bridge, filters chat, shows an AI badge, and builds small shapes near the buddy.
 -- What it never does: it does not save chat for the next visit, and it does not phone home. HTTP stays on this computer.
 local TextService = game:GetService("TextService")
@@ -19,10 +20,13 @@ local lastPathAt = 0
 local undoStacks = {}
 local miniGameModels = {}
 local PROTECTED_NAMES = { Baseplate = true, SpawnLocation = true, WelcomeSign = true, AIBuddy = true }
-local MINI_GAME_NAMES = { BuddyObby = true, BuddyRace = true, BuddyHide = true, BuddyCarnival = true }
+local MINI_GAME_NAMES = { BuddyObby = true, BuddyRace = true, BuddyHide = true, BuddyCarnival = true, BuddyTag = true }
+local activePlayer = nil
 local spawnBuild
 local undoLastBuild
 local clearMiniGames
+local waveBuddy
+local buildTag
 
 local function showAiBadge(parent)
   local gui = Instance.new("BillboardGui")
@@ -365,13 +369,34 @@ local function postJson(path, payload)
   return HttpService:PostAsync(BRIDGE .. path, HttpService:JSONEncode(payload), Enum.HttpContentType.ApplicationJson)
 end
 
+local function pickPlayer(job)
+  if type(job) == "table" then
+    if type(job.userId) == "number" and job.userId > 0 then
+      local found = Players:GetPlayerByUserId(job.userId)
+      if found then
+        return found
+      end
+    end
+    if type(job.player) == "string" and job.player ~= "" then
+      local named = Players:FindFirstChild(job.player)
+      if named then
+        return named
+      end
+    end
+  end
+  if activePlayer and activePlayer.Parent then
+    return activePlayer
+  end
+  return Players:GetPlayers()[1]
+end
+
 local function applyPending(pending)
   if type(pending) ~= "table" then
     return
   end
-  local player = Players:GetPlayers()[1]
   for _, job in ipairs(pending) do
     if type(job) == "table" then
+      local player = pickPlayer(job)
       if type(job.reply) == "string" and job.reply ~= "" then
         notice(job.reply)
       end
@@ -379,7 +404,7 @@ local function applyPending(pending)
         undoLastBuild(player)
       elseif job.action == "stop" or job.action == "riddle" then
         clearMiniGames(player)
-      elseif job.action == "house" or job.action == "tower" or job.action == "castle" or job.action == "bridge" or job.action == "arch" or job.action == "ferris" or job.action == "obby" or job.action == "race" or job.action == "hide" or job.action == "carnival" then
+      elseif job.action == "house" or job.action == "tower" or job.action == "castle" or job.action == "bridge" or job.action == "arch" or job.action == "ferris" or job.action == "obby" or job.action == "race" or job.action == "hide" or job.action == "carnival" or job.action == "tag" then
         if player then
           spawnBuild(player, job.action)
         end
@@ -564,7 +589,7 @@ end
 spawnBuild = function(player, action)
   local origin = buildOrigin(player)
   local model = nil
-  if action == "obby" or action == "race" or action == "hide" or action == "carnival" then
+  if action == "obby" or action == "race" or action == "hide" or action == "carnival" or action == "tag" then
     clearMiniGames(player)
   end
   if action == "house" then
@@ -591,6 +616,8 @@ spawnBuild = function(player, action)
     model = buildHide(workspace, origin)
   elseif action == "carnival" then
     model = buildCarnival(workspace, origin)
+  elseif action == "tag" then
+    model = buildTag(workspace, origin)
   end
   if model then
     pushUndo(player, model)
@@ -610,6 +637,8 @@ local function handleChat(player, text)
   if text == "" or #text > 240 or string.sub(text, 1, 1) == "/" then
     return
   end
+  activePlayer = player
+  waveBuddy()
   local stamp = tostring(player.UserId) .. "\n" .. text
   local now = os.clock()
   if recentChat[stamp] and now - recentChat[stamp] < 1.5 then
@@ -631,10 +660,140 @@ local function handleChat(player, text)
     undoLastBuild(player)
   elseif data.action == "stop" or data.action == "riddle" then
     clearMiniGames(player)
-  elseif data.action == "house" or data.action == "tower" or data.action == "castle" or data.action == "bridge" or data.action == "arch" or data.action == "ferris" or data.action == "obby" or data.action == "race" or data.action == "hide" or data.action == "carnival" then
+  elseif data.action == "house" or data.action == "tower" or data.action == "castle" or data.action == "bridge" or data.action == "arch" or data.action == "ferris" or data.action == "obby" or data.action == "race" or data.action == "hide" or data.action == "carnival" or data.action == "tag" then
     spawnBuild(player, data.action)
   end
 end
+
+buildTag = function(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "BuddyTag"
+  model.Parent = parent
+  brick(model, "Arena", Vector3.new(20, 1, 20), origin + Vector3.new(0, 0.5, 0), Color3.fromRGB(90, 170, 110))
+  brick(model, "StartMark", Vector3.new(4, 1, 4), origin + Vector3.new(-6, 1.1, 0), Color3.fromRGB(240, 240, 240))
+  brick(model, "SafePad", Vector3.new(4, 1, 4), origin + Vector3.new(6, 1.1, 0), Color3.fromRGB(80, 200, 90))
+  return model
+end
+
+local function buddyRoot()
+  local buddy = workspace:FindFirstChild("AIBuddy")
+  if buddy == nil then
+    return nil, nil, nil
+  end
+  local root = buddy:FindFirstChild("HumanoidRootPart") or buddy:FindFirstChild("Torso")
+  local humanoid = buddy:FindFirstChildOfClass("Humanoid")
+  return buddy, root, humanoid
+end
+
+local function dressBuddy()
+  local buddy, root = buddyRoot()
+  if buddy == nil or root == nil then
+    return
+  end
+  for _, part in ipairs(buddy:GetDescendants()) do
+    if part:IsA("BasePart") then
+      part.Anchored = false
+      part.CanCollide = part.Name ~= "HumanoidRootPart"
+    end
+  end
+  if buddy.PrimaryPart == nil then
+    buddy.PrimaryPart = root
+  end
+  for _, name in ipairs({ "Head", "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Torso" }) do
+    local part = buddy:FindFirstChild(name)
+    if part and part:IsA("BasePart") and part ~= root then
+      local weld = part:FindFirstChild("BuddyWeld")
+      if weld == nil then
+        weld = Instance.new("WeldConstraint")
+        weld.Name = "BuddyWeld"
+        weld.Part0 = root
+        weld.Part1 = part
+        weld.Parent = part
+      end
+    end
+  end
+  local head = buddy:FindFirstChild("Head")
+  if head and head:FindFirstChild("LeftEye") == nil then
+    local function faceBit(name, size, offset, color)
+      local bit = Instance.new("Part")
+      bit.Name = name
+      bit.Size = size
+      bit.Color = color
+      bit.Anchored = false
+      bit.CanCollide = false
+      bit.Massless = true
+      bit.CFrame = head.CFrame * CFrame.new(offset)
+      bit.Parent = buddy
+      local weld = Instance.new("WeldConstraint")
+      weld.Name = "BuddyWeld"
+      weld.Part0 = head
+      weld.Part1 = bit
+      weld.Parent = bit
+    end
+    faceBit("LeftEye", Vector3.new(0.3, 0.3, 0.1), Vector3.new(-0.4, 0.1, -0.5), Color3.fromRGB(30, 30, 30))
+    faceBit("RightEye", Vector3.new(0.3, 0.3, 0.1), Vector3.new(0.4, 0.1, -0.5), Color3.fromRGB(30, 30, 30))
+    faceBit("Smile", Vector3.new(0.7, 0.1, 0.1), Vector3.new(0, -0.2, -0.5), Color3.fromRGB(180, 70, 80))
+  end
+  local colors = {
+    Torso = Color3.fromRGB(46, 158, 91),
+    LeftArm = Color3.fromRGB(70, 140, 210),
+    RightArm = Color3.fromRGB(70, 140, 210),
+    LeftLeg = Color3.fromRGB(40, 90, 70),
+    RightLeg = Color3.fromRGB(40, 90, 70),
+    Head = Color3.fromRGB(245, 214, 170),
+  }
+  for name, color in pairs(colors) do
+    local part = buddy:FindFirstChild(name)
+    if part and part:IsA("BasePart") then
+      part.Color = color
+    end
+  end
+end
+
+local wavingUntil = 0
+waveBuddy = function()
+  wavingUntil = os.clock() + 1.2
+end
+
+RunService.Heartbeat:Connect(function()
+  local buddy, root, humanoid = buddyRoot()
+  if buddy == nil or root == nil then
+    return
+  end
+  local player = activePlayer
+  if player == nil or player.Parent == nil then
+    player = Players:GetPlayers()[1]
+  end
+  local character = player and player.Character
+  local target = character and character:FindFirstChild("HumanoidRootPart")
+  if target then
+    local offset = target.Position - root.Position
+    local flat = Vector3.new(offset.X, 0, offset.Z)
+    local dist = flat.Magnitude
+    if dist > 7.2 then
+      local goal = target.Position - flat.Unit * 7
+      if humanoid then
+        humanoid:MoveTo(Vector3.new(goal.X, root.Position.Y, goal.Z))
+      else
+        root.CFrame = root.CFrame:Lerp(CFrame.new(goal.X, root.Position.Y, goal.Z), 0.08)
+      end
+    end
+    local look = Vector3.new(target.Position.X, root.Position.Y, target.Position.Z)
+    if (look - root.Position).Magnitude > 0.2 then
+      root.CFrame = CFrame.new(root.Position, look)
+    end
+  end
+  local bob = math.sin(os.clock() * 3) * 0.08
+  if wavingUntil > os.clock() then
+    bob = bob + 0.12
+  end
+  local head = buddy:FindFirstChild("Head")
+  if head and head:IsA("BasePart") then
+    head.CFrame = head.CFrame + Vector3.new(0, bob * 0.02, 0)
+  end
+end)
+
+dressBuddy()
 
 chatEvent().OnServerEvent:Connect(function(player, text)
   handleChat(player, text)
@@ -705,7 +864,7 @@ end
 chatEvent()
 notice("Waiting for Simple AI Bridge on this computer.")
 
-return {
+local exports = {
   showAiBadge = showAiBadge,
   filterText = filterText,
   sayAsNpc = sayAsNpc,
@@ -722,3 +881,4 @@ return {
   watchSeat = watchSeat,
   hoverPath = hoverPath,
 }
+return exports

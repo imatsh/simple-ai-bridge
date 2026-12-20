@@ -11,16 +11,16 @@ The first time, a **Pick Your Vibe** card appears: choose Tactical Squad Chaos, 
 ```bash
 node server.mjs
 ```
-Open http://localhost:3850/. You're in **Demo / Safe $0 Mode**: the top bar pill says `Safe $0 Mode (No API Key)`, nothing is sent to any AI service and the spend meter stays at **$0.00**. Press **Build Family Flat**, **Trigger Fireworks** or **Run Chaos Poll** in the banner, or any **Try It** button. In **Streamer Live**, **Simulate a 30-Second Viral Stream Moment** plays a whole pretend tip-to-highlight sequence for $0.00, and **What Would Tonight Cost?** estimates a session before you spend anything.
+Open http://localhost:3850/. You're in **Demo / free local mode**: the top bar pill says `free local mode (No API Key)`, nothing is sent to any AI service and the spend meter stays at **$0.00**. Press **Build Family Flat**, **Trigger Fireworks** or **Run Chaos Poll** in the banner, or any **Try It** button. In **Streamer Live**, **Simulate a 30-Second Viral Stream Moment** plays a whole pretend tip-to-highlight sequence for $0.00, and **What Would Tonight Cost?** estimates a session before you spend anything.
 
 ## 1. Run the wizard (2 minutes)
 The first question is **"Where's your Minecraft world? On this PC, or rented online like Apex / Shockbyte / Bisect / PebbleHost?"** Answer `demo` (the default), `pc` or `online`.
 ```bash
 node setup.mjs          # interactive, writes config.json
 node setup.mjs --check  # health check only
-node setup.mjs --yes    # accept every default: demo + Safe $0 Mode
+node setup.mjs --yes    # accept every default: demo + free local mode
 ```
-The last question is about AI and **defaults to Safe $0 Mode**. If the wizard spots a `GEMINI_API_KEY` / `OPENAI_API_KEY` on your PC it asks *"We spotted an existing key on your PC — stay in Safe $0 Mode (default) or opt in to use it?"*. It can also look for a local Ollama (only if you say yes) and takes an optional Gemini key. Answers can be piped in, and `CONNECTOR_CONFIG=/path/config.json` picks another config file.
+The last question is about AI and **defaults to free local mode**. If the wizard spots a `GEMINI_API_KEY` / `OPENAI_API_KEY` on your PC it asks *"We spotted an existing key on your PC — stay in free local mode (default) or opt in to use it?"*. It can also look for a local Ollama (only if you say yes) and takes an optional Gemini key. Answers can be piped in, and `CONNECTOR_CONFIG=/path/config.json` picks another config file.
 
 ## 2. Connect a real Java server (optional)
 In `server.properties`:
@@ -38,7 +38,7 @@ Restart Minecraft. In `config.json` set `"demoMode": false` and the same host, p
 **Undo on a real server** needs `rcon.stagingOrigin`, e.g. `{ "x": 0, "y": -60, "z": 20000 }`: an **empty, loaded** area where snapshots are parked (it gets overwritten). There are 5 snapshot slots side by side along X, each 176 × 176 blocks (11 × 11 = 121 chunks), so keep an area about 880 × 176 blocks clear there. Keep it loaded with one `/forceload add` per slot (each is under Minecraft's 256-chunk limit); the Go-Live Check **Fix** button shows these five commands and runs them for you when you're connected. Example for `{ "x": 30000, "y": -60, "z": 30000 }`: `forceload add 30000 30000 30175 30175`, then the same again with both X numbers moved +176 each time (30176, 30352, 30528, 30704). Starter worlds are big, so the area you spawn them in must be loaded too: stand near it.
 
 ## 3. Add an AI (all optional)
-**Safe $0 Mode is the default and needs nothing.** The bridge never reads `GEMINI_API_KEY` or `OPENAI_API_KEY` from your environment unless you set `"ai": { "allowEnvKeyFallback": true }`. The top-bar pill always shows what is active: `Safe $0 Mode (No API Key)`, `Local Ollama ($0)`, `Gemini Connected (Cap: $1.00)` or `Cap Hit → Safe $0 Mode Active`. If a paid key errors, is rate-limited or hits the cap mid-stream, the bridge answers with built-in witty lines, keeps every Zero-Credit trigger running and recovers by itself after about a minute.
+**free local mode is the default and needs nothing.** The bridge never reads `GEMINI_API_KEY` or `OPENAI_API_KEY` from your environment unless you set `"ai": { "allowEnvKeyFallback": true }`. The top-bar pill always shows what is active: `free local mode (No API Key)`, `Local Ollama ($0)`, `Gemini Connected (Cap: $1.00)` or `Cap Hit → free local mode Active`. If a paid key errors, is rate-limited or hits the cap mid-stream, the bridge answers with built-in witty lines, keeps every Zero-Credit trigger running and recovers by itself after about a minute.
 
 **Gemini, free tier**
 1. Create a key at https://aistudio.google.com/apikey.
@@ -160,7 +160,7 @@ The 12 built-in packs live in the `packs/` folder and appear on the **Free Add-O
 - **Linux:** `bash start-simple-ai-bridge.sh` (or `chmod +x` it once and double-click).
 
 ## 14. Is it safe? How do I remove it?
-Click the **🛡️ Local Only · Nothing Installed** badge. It shows, in plain English, that no admin rights are used, nothing is added to startup or system folders, and how many outside websites were contacted this session (0 in Safe $0 Mode). **Verify Files** checks every file against `SHA256SUMS.txt` in a release download. To turn it off, press **Stop & Close Completely**. To remove it forever, delete the folder. That's all.
+Click the **🛡️ Local Only · Nothing Installed** badge. It shows, in plain English, that no admin rights are used, nothing is added to startup or system folders, and how many outside websites were contacted this session (0 in free local mode). **Verify Files** checks every file against `SHA256SUMS.txt` in a release download. To turn it off, press **Stop & Close Completely**. To remove it forever, delete the folder. That's all.
 
 ## 15. Building a release zip (for sharing)
 `node scripts/build-release.mjs` (or `npm run release`) writes `Simple-AI-Bridge-v1.0.0.zip` and `SHA256SUMS.txt` into `dist-release/`. Since v0.8.2 the test suite `test.mjs` is included in the zip (so `npm test` works for anyone who unzips it); drafts are left out. Your `config.json`, `data/`, `.env`, backups and logs are never included, and it stops if any file looks like it holds a real key. Use `--out <folder>` to put it somewhere else.

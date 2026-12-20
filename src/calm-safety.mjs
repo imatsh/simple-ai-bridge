@@ -21,7 +21,9 @@ const HOMOGLYPH = {
   '\u0445': 'x', '\u0425': 'X', '\u0456': 'i', '\u0406': 'I', '\u0458': 'j', '\u0408': 'J',
   '\u04BB': 'h', '\u0501': 'd', '\u051B': 'q', '\u0261': 'g',
 };
-const ADDRESS_WORD = /(?<![\p{L}])(?:barangay|brgy\.?|đường|đương|dương|duong)(?![\p{L}])/giu;
+const PLACE_WORD = "[\\p{Lu}][\\p{L}'’.-]*";
+const DISTRICT_TAIL = '(?:\\s*,\\s*|\\s+)(?:Quan|Quận|District|Dist\\.?|Ward|Phuong|Phường)\\s*\\d{0,3}';
+const NAME_WORD = "(?!(?:Quan|Quận|District|Dist\\.?|Ward|Phuong|Phường)\\b)[\\p{L}][\\p{L}'’.-]*";
 const WORD = "[\\p{L}][\\p{L}'’.-]*";
 const WORDS = '(?:' + WORD + ',?\\s+){0,6}';
 const PHONES = [
@@ -33,10 +35,14 @@ const PHONES = [
   /\b1[3-9]\d{9}\b/g,
 ];
 const STREETS = [
+  new RegExp('\\b\\d{1,5}\\s+(?:Duong|Đường)\\s+' + NAME_WORD + '(?:\\s+' + NAME_WORD + '){0,6}(?:' + DISTRICT_TAIL + ')?', 'giu'),
+  new RegExp('\\b(?:Duong|Đường)\\s+' + PLACE_WORD + '(?:\\s+' + PLACE_WORD + '){0,5}(?:' + DISTRICT_TAIL + ')?', 'gu'),
+  new RegExp('\\b(?:\\d{1,5}\\s+)?(?:Brgy\\.?|Barangay)\\s+\\d{1,4}\\s+' + WORD + '(?:\\s+' + WORD + '){0,4}', 'giu'),
+  new RegExp('\\bBarangay\\s+' + PLACE_WORD + '(?:\\s+' + PLACE_WORD + '){0,4}', 'gu'),
+  new RegExp('\\bBrgy\\.\\s+' + PLACE_WORD + '(?:\\s+' + PLACE_WORD + '){0,4}', 'gu'),
   new RegExp('\\b\\d{1,5}\\s+' + WORDS + '(?:' + EN_TYPE + ')\\b', 'giu'),
   new RegExp('\\b(?:' + EN_TYPE + ')\\s+' + WORDS + '\\d{1,5}\\b', 'giu'),
   new RegExp('\\b(?:' + [ES_TYPE, PT_TYPE, FR_TYPE, IT_TYPE, SEA_TYPE].join('|') + ')\\s+' + WORDS + '\\d{1,5}\\b', 'giu'),
-  new RegExp('\\b(?:\\d{1,5}\\s+)?(?:Barangay|Brgy\\.?|Duong)\\s+' + WORD + '(?:\\s+' + WORD + '){0,5}', 'giu'),
   new RegExp('\\b\\d{1,5}\\s+(?:' + [ES_TYPE, PT_TYPE, FR_TYPE, IT_TYPE].join('|') + ')\\s+' + WORDS, 'giu'),
   new RegExp('\\b\\p{L}{3,}(?:straße|strasse|str\\.)\\s*\\d{1,5}\\b', 'giu'),
   new RegExp('\\b\\p{L}{3,}\\s+Str\\.\\s*\\d{1,5}\\b', 'giu'),
@@ -120,7 +126,6 @@ function scrub(text) {
   swap(EMAIL, 'email');
   for (const re of STREETS) swap(re, 'address');
   swap(SCHOOL, 'school');
-  swap(ADDRESS_WORD, 'address');
   return { text: restorePlainNumbers(out, shielded.saved), flags };
 }
 
@@ -134,10 +139,10 @@ export function foldHomoglyphs(text) {
  * Adult mode still blocks the global illegal and harmful cases.
  */
 const TOPICS = {
-  scary: ['scary', 'horror', 'nightmare', 'monster'],
-  gore: ['gore', 'guts', 'dismember', 'blood'],
-  violence: ['kill', 'murder', 'stab', 'shoot'],
-  language: ['damn', 'hell', 'shit', 'fuck', 'fucking', 'fucker', 'bullshit', 'bitch'],
+  scary: ['scary', 'horror', 'nightmare', 'monster', 'spooky', 'ghost', 'haunted', 'creepy', 'zombie', 'demon', 'witch'],
+  gore: ['gore', 'guts', 'dismember', 'blood', 'gory', 'bloody', 'intestines'],
+  violence: ['kill', 'murder', 'stab', 'shoot', 'weapon', 'gun', 'fight', 'punch'],
+  language: ['damn', 'hell', 'shit', 'fuck', 'fucking', 'fucker', 'bullshit', 'bitch', 'crap', 'asshole'],
 };
 
 function topicHit(text, topics) {
@@ -156,16 +161,13 @@ export function filterText(text, { safety = 'family', blocklist = [], direction 
   const flags = [];
   if (hasGlobalHarm(raw)) return { ok: false, text: BLOCKED, flags: ['global'] };
   const family = safety !== 'adult';
-  if (family && hit(HEAVY, raw)) return { ok: false, text: GENTLE, flags: ['heavy'] };
+  if (hit(HEAVY, raw)) return { ok: false, text: GENTLE, flags: ['heavy'] };
   if (family && hit(ROMANTIC, raw)) return { ok: false, text: BUDDY, flags: ['romantic'] };
   if (family && hit(SECRECY, raw)) return { ok: false, text: BUDDY, flags: ['secrecy'] };
   if (family && direction === 'out' && hit(HUMAN, raw)) return { ok: false, text: 'I am an AI play buddy, not a person.', flags: ['human'] };
-  let next = raw;
-  if (family) {
-    const scrubbed = scrub(raw);
-    next = scrubbed.text;
-    flags.push(...scrubbed.flags);
-  }
+  const scrubbed = scrub(raw);
+  let next = scrubbed.text;
+  flags.push(...scrubbed.flags);
   const list = (blocklist || []).map((s) => String(s).trim().toLowerCase()).filter((s) => s.length >= 2);
   const word = list.find((p) => next.toLowerCase().includes(p));
   if (word) return { ok: false, text: 'A family filter tried to block that.', flags: [...flags, 'blocklist'] };
@@ -217,6 +219,7 @@ export function testSafetyRules(blocklist = []) {
     ['heavy topic', () => filterText(fx.heavy, family).text === GENTLE],
     ['global block in family mode', () => filterText(fx.harm, family).flags.includes('global')],
     ['global block in adult mode', () => filterText(fx.harm, adult).flags.includes('global')],
+    ['adult mode still hides a phone number', () => filterText('call me at ' + fx.phone, adult).text.includes('[hidden]')],
     ['ordinary build', () => filterText(fx.ok, family).ok === true],
     ['outgoing human claim', () => filterText('I am a real person sitting next to you', { ...family, direction: 'out' }).flags.includes('human')],
   ];

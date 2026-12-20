@@ -248,7 +248,7 @@ A safety tune-up after an independent stress test of v0.8.1. Automated tests wen
 ### Fixed
 - **No pretend fallback:** if your real Minecraft server can't be reached, the bridge says **Not connected** and tries again every 10 seconds, instead of quietly switching to the practice world.
 - **Undo:** each of the 5 undo snapshots gets its own parking slot, and the Go-Live Check **Fix** button runs the `/forceload` commands for you. A `/fill` that Minecraft refuses is reported instead of "done". Players standing where a starter world goes are moved just outside first. Undoing Fort Battle also removes its teams, scoreboard and landmarks.
-- **Money stays put:** a **$0 cap means no paid AI calls at all** (only a free local Ollama can still answer), and a $0 cap in `config.json` always wins over a cap saved earlier. The studio voice counts towards the spend cap and stays off in Safe $0 Mode. **Use This Cap** asks you to confirm first, resetting the spend meter through the API needs `confirm: true`, and the Chaos Poll asks first on a real server.
+- **Money stays put:** a **$0 cap means no paid AI calls at all** (only a free local Ollama can still answer), and a $0 cap in `config.json` always wins over a cap saved earlier. The studio voice counts towards the spend cap and stays off in free local mode. **Use This Cap** asks you to confirm first, resetting the spend meter through the API needs `confirm: true`, and the Chaos Poll asks first on a real server.
 - Long RCON replies arrive in full, and apostrophes stay in names.
 - Sign and chest reading understands Minecraft 1.21.5+.
 - Riddle answers match whole words.
@@ -276,12 +276,12 @@ A safety tune-up after an independent stress test of v0.8.1. Automated tests wen
   - **🎥 Streamer Pro** has the full stream toolkit. Starter worlds: Streamer Chaos Stage and Mega Collab Hub.
   - Safety features work the same in both lanes, and Secrets Hidden now works in every tab.
 - **12 Free Add-On Packs** on a new shelf:
-  - **7 co-op mini-games:** Team Build-Off, Floor Is Lava (pretend lava), Capture the Wool, Kid-Safe Treasure Hunt Race, Zombie Wave Defense, Parkour Sprint and Lucky Drop Chaos. They sort real players into teams and tidy up afterwards.
+  - **7 co-op mini-games:** Team Build-Off, Floor Is Lava (pretend lava), Capture the Wool, kids-friendly Treasure Hunt Race, Zombie Wave Defense, Parkour Sprint and Lucky Drop Chaos. They sort real players into teams and tidy up afterwards.
   - **5 AI Buddy personalities:** Tactical Squad Commander, Grumpy Dwarf Builder, Game-Show Host, Overly Dramatic Narrator and Friendly Kids Builder.
   - Packs can be imported and exported as plain `.json` files with creator credit. They are checked against a strict list of safe actions, server-admin commands are always refused, and built-in packs can't be deleted.
 - **📱 Phone / Tablet Remote (Home Wi-Fi)** at `/remote`: big touch buttons for Panic Pause, Undo, mini-games, Zero-Credit triggers and starter worlds. It is off until you switch it on. When on, only home Wi-Fi devices can reach it, and only with the random 6-digit PIN shown on your computer (5 wrong tries locks that device out for 10 minutes).
 - **🛡️ Peace-of-Mind Pack:**
-  - a **🛡️ Local Only · Nothing Installed** badge and an **Is This Safe?** card with a live count of outside websites contacted (0 in Safe $0 Mode);
+  - a **🛡️ Local Only · Nothing Installed** badge and an **Is This Safe?** card with a live count of outside websites contacted (0 in free local mode);
   - **Verify Files**, which checks the app files against `SHA256SUMS.txt`;
   - a **Stop & Close Completely** button;
   - **Copy Safe Debug Report**, with keys, tokens, passwords, IP addresses and your user name removed;

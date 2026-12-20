@@ -14,7 +14,7 @@ export const APP_SAVE_NAMES = [
   'world-memory.json', 'lessons.json', 'ai-settings.json', 'landmarks.json', 'packs.json',
   'judge.json', 'collab.json', 'whitelist.json', 'discord.json',
   'highlights.csv', 'highlights.edl', 'highlights-chapters.txt',
-  'thumbnails', 'camera-paths', 'packs',
+  'thumbnails', 'camera-paths', 'packs', 'pin-reset.txt',
 ];
 
 export function appDataDir(root) { return path.resolve(root, 'data'); }

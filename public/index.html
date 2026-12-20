@@ -200,6 +200,33 @@
   </div>
   <p class="muted" id="worldModeRes"></p>
 </div>
+<div class="panel" id="familySafetyPanel">
+  <h2>Quiet hours, filters, and family profiles</h2>
+  <p class="muted">Each child profile keeps its own Scary, Gore, Violence, and Language sliders. Quiet hours and school-night play times stay off until a parent turns them on. Adult mode is a separate PIN-locked profile.</p>
+  <div class="row" style="gap:6px;flex-wrap:wrap">
+    <button class="sm" type="button" data-profile-pick="young">Younger players</button>
+    <button class="sm" type="button" data-profile-pick="older">Older players</button>
+    <button class="sm" type="button" data-profile-pick="guest">Guests</button>
+    <button class="sm" type="button" data-profile-pick="adult">Adult</button>
+  </div>
+  <label class="gate">Scary <input type="range" min="0" max="100" id="proScary"></label>
+  <label class="gate">Gore <input type="range" min="0" max="100" id="proGore"></label>
+  <label class="gate">Violence <input type="range" min="0" max="100" id="proViolence"></label>
+  <label class="gate">Language <input type="range" min="0" max="100" id="proLanguage"></label>
+  <label class="gate">Buddy Scary <input type="range" min="0" max="100" id="botScary"></label>
+  <label class="gate">Buddy Gore <input type="range" min="0" max="100" id="botGore"></label>
+  <label class="gate">Buddy Violence <input type="range" min="0" max="100" id="botViolence"></label>
+  <label class="gate">Buddy Language <input type="range" min="0" max="100" id="botLanguage"></label>
+  <label class="gate"><input type="checkbox" id="proQuietOn"> Quiet hours</label>
+  <label class="gate">Quiet start <input type="time" id="proQuietStart"></label>
+  <label class="gate">Quiet end <input type="time" id="proQuietEnd"></label>
+  <label class="gate"><input type="checkbox" id="proScheduleOn"> Play schedule</label>
+  <label class="gate"><input type="checkbox" id="proSchoolNights"> School nights</label>
+  <label class="gate">Schedule start <input type="time" id="proScheduleStart"></label>
+  <label class="gate">Schedule end <input type="time" id="proScheduleEnd"></label>
+  <button class="sm" type="button" id="proSafetySave">Save filters</button>
+  <p class="muted" id="proSafetyRes"></p>
+</div>
 <div class="panel" id="familyPinPanel">
   <h2>Parent PIN and play time</h2>
   <p class="muted">The PIN is saved on this computer. Daily play time can be 15 min, 30 min, 45 min, 1 hr, 2 hr, no limit, or a custom number of minutes.</p>
@@ -520,6 +547,13 @@
       <div class="row" style="margin-top:8px"><input id="twitchCh" placeholder="Twitch channel to read" style="flex:1"><button class="sm" id="twitchBtn">Read chat</button><button class="sm ghost" id="twitchOff">Disconnect Twitch</button></div>
     </div>
 
+    <div class="panel" id="offlineVoicePanel">
+      <h2>Offline Voice and Patient Mode</h2>
+      <p class="muted">Voice stays off until a parent turns it on. Patient mode waits a little longer so the buddy does not hear itself.</p>
+      <label class="gate"><input type="checkbox" id="offlineVoiceToggle"> Offline Voice</label>
+      <label class="gate"><input type="checkbox" id="patientModeToggle"> Patient Mode</label>
+      <p class="muted" id="offlineVoiceRes"></p>
+    </div>
     <div class="panel" id="voicePanel" data-lane-only="streamer">
       <h2>Voices &amp; challenge packs</h2>
       <div class="row"><select id="personaSel" style="flex:1"></select><label class="muted"><input type="checkbox" id="speakToggle" style="width:auto"> Read lines aloud</label></div>
@@ -703,7 +737,7 @@ $('#meterReset').onclick = () => { if (!confirm('Reset today\'s REAL spend meter
 $('#pg').onclick = () => { const on = !$('#pg').classList.contains('on'); withPin((pin) => api('/api/pg', { enabled: on, ...(pin ? { pin } : {}) })).catch((e) => alert(e.message)); };
 $('#undoBtn').onclick = async () => { try { const r = await api('/api/undo', {}); $('#undoInfo').textContent = '✔ Undid ' + r.undone; } catch (e) { $('#undoInfo').textContent = e.message; } };
 $('#keyBtn').onclick = () => api('/api/license/starting-out', {}).catch(alert);
-$('#licActivate').onclick = async () => { const k = $('#licKeyIn').value.trim(); if (!k) return note('#licKey', 'Paste your key first.', true); try { await api('/api/license/activate', { key: k }); $('#licKeyIn').value = ''; note('#licKey', '✔ Key activated. Thank you!'); } catch (e) { note('#licKey', '✖ ' + e.message, true); } };
+$('#licActivate').onclick = async () => { const k = $('#licKeyIn').value.trim(); if (!k) return note('#licKey', 'No licence key is needed. Simple AI Bridge is free for families and small businesses.', true); try { await api('/api/license/activate', { key: k }); $('#licKeyIn').value = ''; note('#licKey', '✔ Saved.'); } catch (e) { note('#licKey', '✖ ' + e.message, true); } };
 
 function render(s) {
   S = s;
@@ -728,8 +762,8 @@ function render(s) {
   const h = s.hype; $('#hypeLabel').textContent = h.label; $('#hypeTxt').textContent = h.current + ' / ' + h.target + ' ' + h.unit + ' · goals hit: ' + h.completedGoals; $('#hypeFill').style.width = h.pct + '%';
   $('#challengeTxt').textContent = s.challenge ? '⏱ Challenge: ' + s.challenge.label : (s.agenda.active ? '🕵️ A secret agenda is active...' : s.agenda.revealed ? '🕵️ Revealed: ' + s.agenda.goal : '');
   const l = s.license;
-  $('#licEdition').textContent = { 'pro-trial': 'Streamer Pro trial (' + l.trialDaysLeft + ' days left)', 'pro-trial-ended': 'Streamer Pro trial ended', 'pro-starting-out': 'Starting Out key', pro: 'Streamer Pro' }[l.edition] || l.edition;
-  $('#licPill').textContent = { 'pro-trial': 'Trial', 'pro-trial-ended': 'Trial ended', 'pro-starting-out': 'Starting Out', pro: 'Pro' }[l.edition] || ''; $('#licPill').className = 'pill ' + (l.edition === 'pro-trial-ended' ? 'warn' : 'ok');
+  $('#licEdition').textContent = l.edition === 'free' ? 'Free for families and small businesses' : (l.edition || 'free');
+  $('#licPill').textContent = ''; $('#licPill').className = 'pill ok';
   $('#licText').textContent = 'Free for homes and small businesses. Every feature is included. No trial timer and no licence check.';
   $('#licBanner').hidden = !l.banner || window.licDismissed === true; $('#licBannerText').textContent = l.banner || '';
   $('#keyBtn').hidden = l.hasKey; $('#licEnter').hidden = l.edition === 'pro'; $('#licKey').textContent = l.key ? 'Your key: ' + l.key + ' (full key saved in data/license.json)' : '';
@@ -1227,7 +1261,7 @@ async function loadPacks() {
   }
   if (r.problems.length) note('#packRes', '⚠️ Skipped ' + r.problems.length + ' pack file(s): ' + r.problems.map((x) => x.file + ' (' + x.error + ')').join('; '), true);
 }
-$('#packFile').onchange = safe('#packRes', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 32768) throw new Error('That file is bigger than 32 KB, so it is not a pack.'); const jsonText = await f.text(); const r = await withPin((pin) => api('/api/packs/import', { json: jsonText, ...(pin ? { pin } : {}) })); note('#packRes', '✔ Imported "' + r.name + '" by ' + r.creator.name + '. It was checked first: packs can only use safe, built-in actions.'); loadPacks(); });
+$('#packFile').onchange = safe('#packRes', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 32768) throw new Error('That file is bigger than 32 KB, so it is not a pack.'); const jsonText = await f.text(); const preview = await api('/api/packs/preview', { json: jsonText }); const summary = 'Preview: ' + (preview.title || preview.name) + ' — ' + (preview.description || '') + ' Target: ' + (preview.target || preview.game) + '. Actions: ' + ((preview.actions || []).join(', ') || 'none'); if (!confirm(summary + '\n\nParent OK: load this pack?')) throw new Error('Pack was not loaded.'); const r = await withPin((pin) => api('/api/packs/import', { json: jsonText, parentOk: true, ...(pin ? { pin } : {}) })); note('#packRes', '✔ Imported "' + r.name + '" by ' + r.creator.name + '. It was checked first: packs can only use safe, built-in actions.'); loadPacks(); });
 $('#packSkip').onclick = safe('#packRes', async () => { const r = await api('/api/packs/run', { action: 'finish' }); note('#packRes', r.stopped ? '✔ Finished and tidied up.' : 'No mini-game is running.'); loadPacks(); });
 window.activityHooks = window.activityHooks || []; window.activityHooks.push((a) => { if (a.type === 'addon') loadPacks().catch(() => {}); });
 
@@ -1377,8 +1411,8 @@ loadConnectAi().catch(() => {});
 (function () {
   const groups = {
     overview: ['safetyPanel', 'meterPanel', 'simPanel', 'connPanel'],
-    safety: ['familyPinPanel'],
-    ai: ['aiPanel', 'connectAiPanel', 'voicePanel'],
+    safety: ['familySafetyPanel', 'familyPinPanel'],
+    ai: ['aiPanel', 'connectAiPanel', 'voicePanel', 'offlineVoicePanel'],
     worlds: ['worldModePanel', 'lessonsPanel', 'notesPanel', 'npcPanel'],
     connections: ['remotePanel', 'discordPanel'],
     streamer: ['viralPanel', 'hypePanel', 'licPanel', 'goLivePanel', 'obsPanel', 'sdPanel', 'aiPromptPanel', 'deckPanel', 'sabPanel', 'collabPanel']
@@ -1460,19 +1494,45 @@ loadConnectAi().catch(() => {});
     setTimeout(() => { toast.hidden = true; }, 1200);
   }
   const focus = new URLSearchParams(location.search).get('focus');
+  const focusMap = {
+    filter: ['safety', 'familySafetyPanel'], quietOn: ['safety', 'familySafetyPanel'], start: ['safety', 'familySafetyPanel'], end: ['safety', 'familySafetyPanel'],
+    scary: ['safety', 'familySafetyPanel'], gore: ['safety', 'familySafetyPanel'], violence: ['safety', 'familySafetyPanel'], language: ['safety', 'familySafetyPanel'],
+    scheduleOn: ['safety', 'familySafetyPanel'], scheduleStart: ['safety', 'familySafetyPanel'], scheduleEnd: ['safety', 'familySafetyPanel'],
+    family: ['safety', 'familySafetyPanel'], adult: ['safety', 'familySafetyPanel'],
+    'play-time': ['safety', 'familyPinPanel'], playTime: ['safety', 'familyPinPanel'], pin: ['safety', 'familyPinPanel'],
+    lowSpec: ['app', 'appUpdatesPanel'], updates: ['app', 'appUpdatesPanel'],
+    publicGuard: ['safety', 'familySafetyPanel'], streamer: ['streamer', 'viralPanel'],
+    worldMode: ['worlds', 'worldModePanel'], world: ['worlds', 'worldModePanel'],
+    ai: ['ai', 'aiPanel'], model: ['ai', 'aiPanel'], key: ['ai', 'aiPanel'], voice: ['ai', 'offlineVoicePanel']
+  };
   if (focus) {
-    show('safety');
-    const card = document.getElementById('familyPinPanel');
-    if (card) { card.hidden = false; card.classList.add('pro-flash'); card.classList.add('pro-open-card'); }
+    const hit = focusMap[focus] || ['safety', 'familySafetyPanel'];
+    if (hit[0] === 'app') { show('overview'); const app = document.getElementById('appUpdatesPanel'); if (app) app.hidden = false; }
+    else show(hit[0]);
+    const card = document.getElementById(hit[1]);
+    if (card) { card.hidden = false; card.classList.add('pro-flash'); card.classList.add('pro-open-card'); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   } else show('overview');
   fetch('/api/calm/connect-status').then((r) => r.json()).then((s) => {
     const ready = document.getElementById('proReady');
     if (ready && s && s.gameReady) ready.hidden = false;
   }).catch(() => {});
-  async function parentPost(path, body) {
+  function parentToken() {
     let token = '';
     try { token = sessionStorage.getItem('sab-parent-token') || ''; } catch {}
-    const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-parent-token': token }, body: JSON.stringify(body || {}) });
+    if (!token) {
+      const hit = /(?:^|;\s*)sab-parent-token=([^;]+)/.exec(document.cookie || '');
+      if (hit) token = decodeURIComponent(hit[1]);
+    }
+    return token;
+  }
+  async function parentPost(path, body) {
+    const token = parentToken();
+    const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-parent-token': token }, credentials: 'same-origin', body: JSON.stringify(body || {}) });
+    return res.json().catch(() => ({}));
+  }
+  async function parentGet(path) {
+    const token = parentToken();
+    const res = await fetch(path, { headers: { 'x-parent-token': token }, credentials: 'same-origin' });
     return res.json().catch(() => ({}));
   }
   for (const btn of document.querySelectorAll('[data-play]')) btn.addEventListener('click', async () => {
@@ -1503,6 +1563,66 @@ loadConnectAi().catch(() => {});
     const out = await parentPost('/api/calm/updates', {});
     const note = document.getElementById('calmUpdateRes');
     if (note) note.textContent = out.upToDate ? (out.message || ("You're up to date. You are on " + (out.current || '') + '.')) : (out.summary || (out.steps || []).join(' ') || out.error || 'Checked.');
+  });
+  const low = document.getElementById('lowSpecToggle');
+  if (low) {
+    parentGet('/api/calm/state').then((s) => { low.checked = !!(s && s.lowSpec); }).catch(() => {});
+    low.addEventListener('change', async () => {
+      const out = await parentPost('/api/calm/flags', { lowSpec: !!low.checked });
+      if (out && out.ok !== false) flashSaved();
+    });
+  }
+  const voice = document.getElementById('offlineVoiceToggle');
+  const patient = document.getElementById('patientModeToggle');
+  async function loadVoice() {
+    const s = await parentGet('/api/calm/voice');
+    const state = await parentGet('/api/calm/state');
+    if (voice) voice.checked = !!(state && state.voiceOn);
+    if (patient) patient.checked = !(state && state.patient === false);
+    const note = document.getElementById('offlineVoiceRes');
+    if (note && s && s.voice) note.textContent = s.voice.enabled ? 'Offline voice is on.' : 'Offline voice is off.';
+  }
+  loadVoice().catch(() => {});
+  async function saveVoice() {
+    const out = await parentPost('/api/calm/flags', { voiceOn: !!(voice && voice.checked), patient: !(patient && patient.checked === false) });
+    const note = document.getElementById('offlineVoiceRes');
+    if (note) note.textContent = out && out.ok !== false ? 'Saved ✓' : ((out && out.error) || 'Could not save');
+    if (out && out.ok !== false) flashSaved();
+  }
+  if (voice) voice.addEventListener('change', saveVoice);
+  if (patient) patient.addEventListener('change', saveVoice);
+  let pickedProfile = 'young';
+  for (const btn of document.querySelectorAll('[data-profile-pick]')) btn.addEventListener('click', async () => {
+    pickedProfile = btn.dataset.profilePick;
+    await parentPost('/api/calm/profile', { profile: pickedProfile });
+    flashSaved();
+  });
+  const saveSafety = document.getElementById('proSafetySave');
+  if (saveSafety) saveSafety.addEventListener('click', async () => {
+    const profiles = {};
+    profiles[pickedProfile] = {
+      scary: Number((document.getElementById('proScary') || {}).value),
+      gore: Number((document.getElementById('proGore') || {}).value),
+      violence: Number((document.getElementById('proViolence') || {}).value),
+      language: Number((document.getElementById('proLanguage') || {}).value),
+      quietOn: !!(document.getElementById('proQuietOn') || {}).checked,
+      start: (document.getElementById('proQuietStart') || {}).value,
+      end: (document.getElementById('proQuietEnd') || {}).value,
+      scheduleOn: !!(document.getElementById('proScheduleOn') || {}).checked,
+      schoolNights: !!(document.getElementById('proSchoolNights') || {}).checked,
+      scheduleStart: (document.getElementById('proScheduleStart') || {}).value,
+      scheduleEnd: (document.getElementById('proScheduleEnd') || {}).value
+    };
+    const bots = { buddy: {
+      scary: Number((document.getElementById('botScary') || {}).value),
+      gore: Number((document.getElementById('botGore') || {}).value),
+      violence: Number((document.getElementById('botViolence') || {}).value),
+      language: Number((document.getElementById('botLanguage') || {}).value)
+    } };
+    const out = await parentPost('/api/calm/safety', { profiles, bots, activeProfile: pickedProfile });
+    const note = document.getElementById('proSafetyRes');
+    if (note) note.textContent = out && out.ok !== false ? 'Saved ✓' : ((out && out.error) || 'Could not save');
+    if (out && out.ok !== false) flashSaved();
   });
 })();
 </script>

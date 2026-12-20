@@ -3,7 +3,7 @@
 // What it never does: no network calls, no telemetry, no npm packages.
 import { RIDDLES } from './pro-modes.mjs';
 
-export const MINI_GAMES = ['obby', 'race', 'hide', 'riddle', 'carnival'];
+export const MINI_GAMES = ['obby', 'race', 'hide', 'riddle', 'carnival', 'tag'];
 export const STARTER_BUILDS = ['house', 'tower', 'castle', 'bridge', 'arch'];
 export const ROBLOX_STARTER_BUILDS = [...STARTER_BUILDS, 'ferris'];
 export const WHOLE_MENU = /^!?\s*(menu|help|games)[.!?]*$/i;
@@ -25,6 +25,8 @@ const GAME_ALIAS = {
   riddles: 'riddle',
   carnival: 'carnival',
   rides: 'carnival',
+  tag: 'tag',
+  tig: 'tag',
 };
 
 export function articleFor(word) {
@@ -64,7 +66,7 @@ export function isHintRequest(text) {
 
 export function isGameTalk(text) {
   const q = String(text || '').toLowerCase();
-  if (/\b(mini-?games?|obby|riddle|carnival|hide and seek)\b/.test(q)) return true;
+  if (/\b(mini-?games?|obby|riddle|carnival|hide and seek|tag)\b/.test(q)) return true;
   if (/\b(play a game|play games|do you have (any )?games|what games)\b/.test(q)) return true;
   if (/\bgames?\b/.test(q) && /\b(play|have|any|them)\b/.test(q)) return true;
   return false;
@@ -72,8 +74,8 @@ export function isGameTalk(text) {
 
 export function gamesListLines() {
   return [
-    'Mini-games: obby, race, hide, riddle, carnival.',
-    'Try !play obby. Type !stop to stop a game, or !undo to put the last build back.',
+    'Mini-games: obby, race, hide, riddle, carnival, tag.',
+    'Try !play obby. Type !done at the finish, !stop to stop a game, or !undo to put the last build back.',
   ];
 }
 
@@ -85,7 +87,7 @@ export function minecraftMenuLines() {
   return [
     'Commands: !menu  !help  !games  !stop  !undo',
     '!build tower  !build house  !build arch  !build bridge  !build castle',
-    '!play obby  !play race  !play hide  !play riddle  !play carnival',
+    '!play obby  !play race  !play hide  !play riddle  !play carnival  !play tag',
     '!creative  !survival  !day  !clear',
     'Or say "build a tower here". Type !undo to put the last build back. Type !games to see mini-games.',
   ];
@@ -93,16 +95,17 @@ export function minecraftMenuLines() {
 
 export function robloxMenuLines() {
   return [
-    'Commands: !menu  !help  !games  !build house  !build tower  !build castle  !build bridge  !build arch  !build ferris  !play obby  !play race  !play hide  !play riddle  !play carnival  !stop  !undo',
+    'Commands: !menu  !help  !games  !build house  !build tower  !build castle  !build bridge  !build arch  !build ferris  !play obby  !play race  !play hide  !play riddle  !play carnival  !play tag  !save  !stop  !undo',
     'Or say "build a tower here". Type !undo to put the last build back. Type !games to see mini-games.',
   ];
 }
 
 export function playReply(game) {
-  if (game === 'obby') return 'I spawned a safe obstacle course in front of you, with jumps, platforms, and a finish pad. That is how most obbies work. Type !stop to clear it, or !undo.';
-  if (game === 'race') return 'I spawned a sprint course in front of you, with a start marker and a finish marker. Type !stop to clear it, or !undo.';
-  if (game === 'hide') return 'I spawned hiding spots and a mini arena. Hide-and-seek countdown: 10, 9, 8... Ready or not! Type !stop to clear it, or !undo.';
+  if (game === 'obby') return 'I spawned a safe obstacle course in front of you, with jumps, platforms, checkpoints, and a finish pad. That is how most obbies work. Countdown: 3, 2, 1, go! Type !done at the finish. Type !stop to clear it, or !undo.';
+  if (game === 'race') return 'I spawned a sprint course in front of you, with a start marker and a finish marker. Countdown: 3, 2, 1, go! Type !done at the finish. Type !stop to clear it, or !undo.';
+  if (game === 'hide') return 'I spawned hiding spots and a mini arena. Hide-and-seek countdown: 10, 9, 8... Ready or not! Type !done when you are found or safe. Type !stop to clear it, or !undo.';
   if (game === 'carnival') return 'I spawned the carnival ride in front of you. Type !stop to clear it, or !undo.';
+  if (game === 'tag') return 'Tag is ready. Countdown: 3, 2, 1, go! One player is It. Type !done when someone is tagged. Type !stop to clear it, or !undo.';
   if (game === 'riddle') return '';
   return gamesListReply();
 }
@@ -184,7 +187,7 @@ export function starterPacks({ roblox = false } = {}) {
   const games = MINI_GAMES.map((id) => ({
     id,
     kind: 'game',
-    title: id === 'hide' ? 'Hide and Seek' : id[0].toUpperCase() + id.slice(1),
+    title: id === 'hide' ? 'Hide and Seek' : id === 'tag' ? 'Tag' : id[0].toUpperCase() + id.slice(1),
     button: 'Play now',
     cue: 'Try: !play ' + id,
   }));

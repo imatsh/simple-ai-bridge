@@ -4,10 +4,10 @@
 The bridge is free. AI costs depend on the model you plug in. Chat goes to a free model, and lots of fun actions are **Zero-Credit Instant Triggers** that never call an AI. Chat and donation triggers, world packs, sabotage, the offline judge and browser voices are free too. Set `spendCapUsd` for a daily limit. At 80%, Eco-Mode shortens replies; at 100% the AI rests while triggers keep working. The meter shows rough estimates; the AI's real reported usage replaces each estimate once a call finishes.
 
 ## Can I use it for free?
-Yes. The default is **Safe $0 Mode**: no key, nothing sent to any AI service, nothing that can cost money. The demo world, triggers, starter worlds, chat triggers, sabotage and the offline judge all work, and the AI buddy answers with built-in witty lines. Add Gemini's free tier (limits change, so check https://ai.google.dev) or opt in to Ollama on your own PC whenever you like.
+Yes. The default is **free local mode**: no key, nothing sent to any AI service, nothing that can cost money. The demo world, triggers, starter worlds, chat triggers, sabotage and the offline judge all work, and the AI buddy answers with built-in witty lines. Add Gemini's free tier (limits change, so check https://ai.google.dev) or opt in to Ollama on your own PC whenever you like.
 
-## What is Safe $0 Mode?
-It is what you get with no key, and also what the bridge falls back to if a paid key hits its cap, errors or is rate-limited mid-stream. The game never crashes, every Zero-Credit trigger keeps working, and the top-bar pill says so (`Safe $0 Mode (No API Key)` or `Cap Hit → Safe $0 Mode Active`). It recovers by itself after a short cooldown.
+## What is free local mode?
+It is what you get with no key, and also what the bridge falls back to if a paid key hits its cap, errors or is rate-limited mid-stream. The game never crashes, every Zero-Credit trigger keeps working, and the top-bar pill says so (`free local mode (No API Key)` or `Cap Hit → free local mode Active`). It recovers by itself after a short cooldown.
 
 ## I already have GEMINI_API_KEY on my PC. Will it be used?
 No, not unless you opt in. Environment keys are ignored unless `"ai": { "allowEnvKeyFallback": true }` is set in `config.json` (the wizard asks you).
@@ -95,7 +95,7 @@ Commands go through RCON, so any Java server that accepts vanilla commands works
 **Home & Mates (Free)** if you're playing at home with family or friends: all the streaming bits are hidden and the words are friendlier. **Streamer Pro** if you go live. You can switch any time in the top bar, and every safety feature (Secrets Hidden, Anti-Lag, PG-Safe, Spend Cap / Safe $0, Undo, Check My Server, the Safety Card) works in both.
 
 ## What are the Free Add-On Packs?
-Twelve free extras on the Free Add-On Packs shelf: seven co-op mini-games for your home or LAN server (Team Build-Off, Floor Is Lava, Capture the Wool, Kid-Safe Treasure Hunt Race, Zombie Wave Defense, Parkour Sprint, Lucky Drop Chaos) and five AI buddy personalities (Tactical Squad Commander, Grumpy Dwarf Builder, Game-Show Host, Overly Dramatic Narrator, Friendly Kids Builder). They need no streaming account and no AI key.
+Twelve free extras on the Free Add-On Packs shelf: seven co-op mini-games for your home or LAN server (Team Build-Off, Floor Is Lava, Capture the Wool, kids-friendly Treasure Hunt Race, Zombie Wave Defense, Parkour Sprint, Lucky Drop Chaos) and five AI buddy personalities (Tactical Squad Commander, Grumpy Dwarf Builder, Game-Show Host, Overly Dramatic Narrator, Friendly Kids Builder). They need no streaming account and no AI key.
 
 ## Can a shared pack do anything nasty?
 No. A pack is a plain data file, never code. Every pack is checked against a strict list of safe actions (messages, timers, gentle effects, safe items and mobs, small undoable builds). Server-admin commands like `op`, `deop`, `stop`, `ban`, `kick`, `whitelist` and `execute` are always refused, and a pack that breaks the rules is skipped with a plain-English reason.
@@ -104,7 +104,7 @@ No. A pack is a plain data file, never code. Every pack is checked against a str
 Yes: switch on the **Phone / Tablet Remote** on your computer, restart once, then open the address it shows on your phone (same Wi-Fi) and type the 6-digit PIN. It works in Safari, Chrome and Samsung Internet on iPhone, iPad, Android and Chromebook. Nobody on the internet can reach it, and it never sees your keys or passwords.
 
 ## My partner is nervous about computers. Is this safe?
-Click the **🛡️ Local Only · Nothing Installed** badge for the plain-English version: no admin rights, nothing installed into startup or system folders, and a live count of every outside website contacted (0 in Safe $0 Mode). **Verify Files** checks nothing has been changed, and **Ask Your Own AI If This Is Safe** copies a ready-made question you can paste into any AI along with the project.
+Click the **🛡️ Local Only · Nothing Installed** badge for the plain-English version: no admin rights, nothing installed into startup or system folders, and a live count of every outside website contacted (0 in free local mode). **Verify Files** checks nothing has been changed, and **Ask Your Own AI If This Is Safe** copies a ready-made question you can paste into any AI along with the project.
 
 ## How do I turn it off or remove it?
 Press **Stop & Close Completely**: it turns off and the launcher window closes by itself, with nothing left running in the background. To remove it forever, delete the folder. Nothing else was added to your computer.

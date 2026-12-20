@@ -89,7 +89,8 @@ export const probeResult = (out) => (/test passed/i.test(String(out)) ? true : /
 const off = (i, n, r = 3) => { const a = (i / Math.max(1, n)) * Math.PI * 2; return [Math.round(Math.cos(a) * r), Math.round(Math.sin(a) * r)]; };
 
 export class NpcDirector {
-  constructor({ conn, features, settings, emit = () => {}, now = () => Date.now() }) {
+  constructor({ conn, features, settings, emit = () => {}, now = () => Date.now(), calmPin = null }) {
+    this.calmPin = calmPin;
     Object.assign(this, { conn, features, settings, emit, now });
     this.count = 0; this.chaos = 0; this.pending = 0; this.pinFails = 0; this.pinLockedUntil = 0; this.living = { enabled: settings?.data?.livingWorld === true, everyMs: 180000, fired: 0, last: null };
     this.timer = null; if (this.living.enabled) this.#startLiving();
@@ -182,12 +183,24 @@ export class NpcDirector {
     return { ...r, message: r.ok ? r.spawned + ' townsfolk moved in' + (r.capped ? ' (capped so nothing lags)' : '') + '.' : r.error };
   }
   bringToLife(a = {}) { return this.townCrew({ count: 8, ...a }); }
-  get hasPin() { return !!this.settings?.data?.parentPinHash; }
+  get hasPin() { return !!(this.calmPin && this.calmPin.pinSet && this.calmPin.pinSet()) || !!this.settings?.data?.parentPinHash; }
   /**
    * H3 (Round 5): the ONE Parent PIN check for every guarded action (Chaos NPCs, battle mobs, PG-Safe OFF, budget
    * reset, raising the spend cap). No PIN set = allowed. Wrong PIN = 403. 5 wrong tries = locked for 60 s (429).
    */
   verifyPin(pin, what = 'That') {
+    if (this.calmPin && this.calmPin.pinSet && this.calmPin.pinSet()) {
+      if (this.calmPin.tokenOk && this.calmPin.tokenOk()) return true;
+      const t = this.now();
+      if (t < this.pinLockedUntil) throw new ToolError('Too many wrong Parent PIN tries. Please wait ' + Math.ceil((this.pinLockedUntil - t) / 1000) + ' seconds and try again.', 429);
+      if (pin !== undefined && pin !== null && pin !== '' && this.calmPin.checkPin && this.calmPin.checkPin(String(pin))) {
+        this.pinFails = 0;
+        return true;
+      }
+      if (pin === undefined || pin === null || pin === '') throw new ToolError(what + ' needs the Parent PIN.', 403);
+      if (++this.pinFails >= PIN_MAX_TRIES) { this.pinFails = 0; this.pinLockedUntil = t + PIN_LOCK_MS; throw new ToolError('Too many wrong Parent PIN tries. Please wait ' + Math.ceil(PIN_LOCK_MS / 1000) + ' seconds and try again.', 429); }
+      throw new ToolError('Wrong Parent PIN for ' + what.toLowerCase() + '.', 403);
+    }
     if (!this.hasPin) return true;
     const t = this.now();
     if (t < this.pinLockedUntil) throw new ToolError('Too many wrong Parent PIN tries. Please wait ' + Math.ceil((this.pinLockedUntil - t) / 1000) + ' seconds and try again.', 429);
@@ -206,9 +219,10 @@ export class NpcDirector {
   setPin({ pin, oldPin } = {}) {
     if (this.hasPin) this.verifyPin(oldPin, 'Changing the Parent PIN');
     const p = String(pin ?? '');
-    if (p === '') { delete this.settings.data.parentPinHash; this.settings.save(); return { ok: true, parentPin: false }; }
+    if (p === '') { delete this.settings.data.parentPinHash; this.settings.save(); if (this.calmPin && this.calmPin.clearPin) this.calmPin.clearPin(); return { ok: true, parentPin: false }; }
     if (!/^\d{4,8}$/.test(p)) throw new ToolError('A Parent PIN is 4 to 8 digits.');
     this.settings.data.parentPinHash = hashPin(p); this.settings.save();
+    if (/^\d{4}$/.test(p) && this.calmPin && this.calmPin.setPin) this.calmPin.setPin(p);
     return { ok: true, parentPin: true };
   }
   /** Chaos & Rival squads: PG-Safe must be OFF, and the Parent PIN must match when one is set. */

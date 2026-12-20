@@ -1,6 +1,6 @@
 # Simple AI Bridge
 
-> Connect any AI (or none) to a Minecraft Java server, with Bedrock players joining through Geyser. Pure Node.js ES modules, zero npm dependencies, no telemetry. The web UI only listens on 127.0.0.1 by default. It starts in Safe $0 Mode: no key, nothing sent to any AI service.
+> Connect any AI (or none) to a Minecraft Java server, with Bedrock players joining through Geyser. Pure Node.js ES modules, zero npm dependencies, no telemetry. The web UI only listens on 127.0.0.1 by default. It starts in free local mode: no key, nothing sent to any AI service.
 
 Version 1.0.0. Runtime: Node.js 20+ (22+ for the WebSocket features: Twitch chat, OBS, Discord bot). No install step, no build step.
 
@@ -97,7 +97,7 @@ Runtime files are created on demand (not in the download): data/, highlights-cha
 - [src/budget.mjs](src/budget.mjs): spend cap, Eco-Mode and the daily limit.
 - [src/license.mjs](src/license.mjs): edition, trial and key-shape checks, all local (never phones home).
 - [src/features.mjs](src/features.mjs): players, guests, undo snapshots, pets, pranks, PG filter (Kids-Safe block allowlist), weather.
-- [src/ai-client.mjs](src/ai-client.mjs): Gemini, OpenAI-compatible and Ollama clients plus Safe $0 Mode. Environment keys are ignored unless you opt in.
+- [src/ai-client.mjs](src/ai-client.mjs): Gemini, OpenAI-compatible and Ollama clients plus free local mode. Environment keys are ignored unless you opt in.
 - [src/spend-sim.mjs](src/spend-sim.mjs): "What Would Tonight Cost?" dry-run simulator (no calls).
 - [src/stream-hooks.mjs](src/stream-hooks.mjs): stream events, cooldowns, the PAUSE / cancel control deck, and anonymous read-only Twitch chat.
 - [src/world-memory.mjs](src/world-memory.mjs): event feed, landmarks, reading signs and chests.
@@ -143,7 +143,7 @@ Runtime files are created on demand (not in the download): data/, highlights-cha
 - Webhooks: the secret is read from the X-Webhook-Secret (or X-Bridge-Secret) header or ?secret=, compared in constant time.
 - MCP: requests with a bad id, non-object params or non-object arguments get JSON-RPC -32602; argument problems come back as isError tool results. At most 32 live /api/events streams (503 beyond that).
 - MCP tools added: remember_note, list_notes, forget_note, world_brief (53 tools in total).
-- Defaults changed: stream.allowChatTriggers false (viewer chat commands are opt-in; the members-only Discord bot is its own opt-in), boredom off, a $0 cap blocks every paid model call (only the local Ollama counts as free), studio TTS is charged at tts.usdPer1kChars and blocked in Safe $0 Mode, collab.maxGiftsPerMinute (default 20) turns extra gifts into fireworks.
+- Defaults changed: stream.allowChatTriggers false (viewer chat commands are opt-in; the members-only Discord bot is its own opt-in), boredom off, a $0 cap blocks every paid model call (only the local Ollama counts as free), studio TTS is charged at tts.usdPer1kChars and blocked in free local mode, collab.maxGiftsPerMinute (default 20) turns extra gifts into fireworks.
 - A real server that can't be reached is reported as "disconnected" (retried every 10 s); there is no silent switch to the demo world.
 
 ## Local endpoints added in v0.8
@@ -182,7 +182,7 @@ Nothing below happens unless you turn that feature on. There is no telemetry, no
    - Anthropic: https://api.anthropic.com
    - Key pages linked from setup: https://aistudio.google.com/apikey, https://platform.openai.com/api-keys, https://console.anthropic.com/settings/keys, https://console.x.ai/
    - a local Ollama (default http://localhost:11434), which may only be on this computer or your home network
-2. Optional persona voices: POST {baseUrl}/audio/speech to the OpenAI-compatible speech endpoint you configure. It counts towards the spend cap and is blocked in Safe $0 Mode.
+2. Optional persona voices: POST {baseUrl}/audio/speech to the OpenAI-compatible speech endpoint you configure. It counts towards the spend cap and is blocked in free local mode.
 3. Discord, only if configured:
    - your webhook URL (strictly https://discord.com or https://discordapp.com /api/webhooks/...)
    - https://discord.com/api/v10 for bot replies
@@ -194,7 +194,7 @@ Nothing below happens unless you turn that feature on. There is no telemetry, no
 8. OBS: the OBS WebSocket address you configure (default ws://127.0.0.1:4455).
 9. Minecraft private world setup, only after the EULA is accepted: https://piston-meta.mojang.com and https://piston-data.mojang.com. The page may link to https://adoptium.net for Java 21. Only ws:// on this computer (127.0.0.1, ::1, localhost) is accepted; it reconnects every 10 s if OBS closes.
 
-Every fetch and WebSocket above, and the RCON connection, goes through the OutboundLog in src/peace-of-mind.mjs, so the Safety Card shows each outside host contacted this session (0 in Safe $0 Mode). The Phone / Tablet Remote is inbound only (devices on your home network connect to you), and Free Add-On Packs never contact anything.
+Every fetch and WebSocket above, and the RCON connection, goes through the OutboundLog in src/peace-of-mind.mjs, so the Safety Card shows each outside host contacted this session (0 in free local mode). The Phone / Tablet Remote is inbound only (devices on your home network connect to you), and Free Add-On Packs never contact anything.
 
 The test suite replaces network access with mocks. A guard fails the run if any test tries to reach a non-local address.
 
@@ -214,7 +214,7 @@ The test suite replaces network access with mocks. A guard fails the run if any 
 - The Global Lag Shield caps mobs and explosions across all streamer chats and swaps the extra for fireworks (src/collab-smp.mjs, LagShield).
 - Check My Server is REST-only (the AI has no tool for it) and always writes server.properties.bak.<time> first.
 - Stream Deck links answer only requests from 127.0.0.1 / ::1 and need the token. Rotating it cancels every old link (src/streamdeck.mjs).
-- Vibes switch on Safe $0 Mode by setting a flag, not by deleting keys (src/ai-client.mjs, forceSafeZero).
+- Vibes switch on free local mode by setting a flag, not by deleting keys (src/ai-client.mjs, forceSafeZero).
 - Add-On Packs are data, never code: unknown fields are rejected and every command is built from allowlists (src/addon-packs.mjs, validateAddonPack, checkRawCommand).
 - Requests from any address other than this computer are refused before routing, whatever host or HOST the server binds to. The only exceptions are RFC 1918 private addresses reaching /remote and /api/remote/* when the remote is on, and /relay when sabotage.allowLocalRelay is true; the Host header must then be a plain IP (server.mjs, the guard at the top of the request handler).
 - Remote phones never see or fire the skin_reset trigger; trigger names and viewer names go through the PG text filter.
@@ -226,7 +226,7 @@ The test suite replaces network access with mocks. A guard fails the run if any 
     npm test          # same as: node test.mjs (all tests, no network, no real AI keys)
     node setup.mjs --check
 
-The suite covers Safe $0 Mode, budget caps, RCON chunking and undo, Discord (mocked), SSRF guards, Mega Collab targeting, the Lag Shield, whitelist injection attempts, fuzzing, the zero-personal-info scanner over the docs, public/ and src/, and a guard that fails if any test tries to reach the internet.
+The suite covers free local mode, budget caps, RCON chunking and undo, Discord (mocked), SSRF guards, Mega Collab targeting, the Lag Shield, whitelist injection attempts, fuzzing, the zero-personal-info scanner over the docs, public/ and src/, and a guard that fails if any test tries to reach the internet.
 
 ## Calm v1 shell
 

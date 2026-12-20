@@ -5,23 +5,34 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { hashPin, pinMatches, validPin, parseBlocklist, inQuietHours } from './calm-safety.mjs';
 
-export const PROFILES = ['young', 'older', 'guest'];
+export const PROFILES = ['young', 'older', 'guest', 'adult'];
+export const KID_PROFILES = ['young', 'older', 'guest'];
+export const BOTS = ['buddy'];
 /** Parent picks one of these. Each press adds that many minutes, with no 15-minute total cap. */
 export const BONUS_CHOICES = [15, 30, 60, 120];
+export const SCHOOL_NIGHTS = [0, 1, 2, 3, 4];
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+
+function daysOf(value, fallback = ALL_DAYS) {
+  if (!Array.isArray(value)) return fallback.slice();
+  const days = [...new Set(value.map((n) => Math.round(Number(n))).filter((n) => n >= 0 && n <= 6))];
+  return days.length ? days.sort((a, b) => a - b) : fallback.slice();
+}
 
 export function defaultCalm() {
   return {
     setupDone: false, lang: 'en', game: '', ai: '', safety: 'family',
-    pin: null, proMode: false,
+    pin: null, proMode: false, activeProfile: 'young', activeBot: 'buddy',
     toggles: { pii: true, buddy: true, block: false },
     blockText: '',
     profiles: {
-      young: { filter: 80, start: '19:00', end: '07:00', quietOn: false, scary: 80, gore: 90, violence: 80, language: 90, scheduleOn: false, scheduleStart: '08:00', scheduleEnd: '19:00' },
-      older: { filter: 55, start: '21:00', end: '07:00', quietOn: false, scary: 55, gore: 70, violence: 55, language: 70, scheduleOn: false, scheduleStart: '08:00', scheduleEnd: '21:00' },
-      guest: { filter: 70, start: '20:00', end: '07:00', quietOn: false, scary: 70, gore: 80, violence: 70, language: 80, scheduleOn: false, scheduleStart: '09:00', scheduleEnd: '20:00' },
+      young: { filter: 80, start: '19:00', end: '07:00', quietOn: false, scary: 80, gore: 90, violence: 80, language: 90, scheduleOn: false, scheduleStart: '08:00', scheduleEnd: '19:00', scheduleDays: ALL_DAYS.slice(), schoolNights: false },
+      older: { filter: 55, start: '21:00', end: '07:00', quietOn: false, scary: 55, gore: 70, violence: 55, language: 70, scheduleOn: false, scheduleStart: '08:00', scheduleEnd: '21:00', scheduleDays: ALL_DAYS.slice(), schoolNights: false },
+      guest: { filter: 70, start: '20:00', end: '07:00', quietOn: false, scary: 70, gore: 80, violence: 70, language: 80, scheduleOn: false, scheduleStart: '09:00', scheduleEnd: '20:00', scheduleDays: ALL_DAYS.slice(), schoolNights: false },
+      adult: { filter: 0, start: '23:00', end: '07:00', quietOn: false, scary: 0, gore: 0, violence: 0, language: 0, scheduleOn: false, scheduleStart: '00:00', scheduleEnd: '23:59', scheduleDays: ALL_DAYS.slice(), schoolNights: false },
     },
-    bots: { buddy: { filter: 80, scary: 80, gore: 90, violence: 80, language: 90, scheduleOn: false, scheduleStart: '08:00', scheduleEnd: '19:00' } },
+    bots: { buddy: { filter: 80, scary: 80, gore: 90, violence: 80, language: 90, scheduleOn: false, scheduleStart: '08:00', scheduleEnd: '19:00', scheduleDays: ALL_DAYS.slice(), schoolNights: false } },
     sessionMinutes: 45, bonusMinutes: 0, quietPauseUntil: 0, playedMs: 0, dayKey: '', bridgeStartedAt: null, running: false,
     autoWipe: false, log: [], lowSpec: false, publicGuard: true, streamer: false, voiceOn: false, patient: true,
     worldMode: 'creative',
@@ -34,7 +45,7 @@ export function mergeProfiles(saved) {
   const out = {};
   for (const id of PROFILES) {
     const extra = saved && saved[id] && typeof saved[id] === 'object' && !Array.isArray(saved[id]) ? saved[id] : {};
-    out[id] = { ...base[id], ...extra, quietOn: extra.quietOn === true };
+    out[id] = { ...base[id], ...extra, quietOn: extra.quietOn === true, scheduleDays: daysOf(extra.scheduleDays, base[id].scheduleDays), schoolNights: extra.schoolNights === true };
   }
   return out;
 }
@@ -46,14 +57,44 @@ function storedBonus(value) {
 }
 
 export class CalmStore {
-  constructor(file, now = () => Date.now()) {
-    this.file = file; this.now = now; this.data = defaultCalm();
+  constructor(file, now = () => Date.now(), mono = () => Number(process.hrtime.bigint() / 1000000n)) {
+    this.file = file; this.now = now; this.mono = mono; this.data = defaultCalm();
+    this._lastWall = null; this._lastMono = null; this._trusted = null;
     if (file && fs.existsSync(file)) {
       try {
         const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) this.data = { ...defaultCalm(), ...parsed, toggles: { ...defaultCalm().toggles, ...(parsed.toggles || {}) }, profiles: mergeProfiles(parsed.profiles), bots: { ...defaultCalm().bots, ...(parsed.bots || {}) }, bonusMinutes: storedBonus(parsed.bonusMinutes), quietPauseUntil: Number(parsed.quietPauseUntil) || 0 };
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) this.data = { ...defaultCalm(), ...parsed, toggles: { ...defaultCalm().toggles, ...(parsed.toggles || {}) }, profiles: mergeProfiles(parsed.profiles), bots: { ...defaultCalm().bots, buddy: { ...defaultCalm().bots.buddy, ...((parsed.bots && parsed.bots.buddy) || {}) } }, bonusMinutes: storedBonus(parsed.bonusMinutes), quietPauseUntil: Number(parsed.quietPauseUntil) || 0, activeProfile: PROFILES.includes(parsed.activeProfile) ? parsed.activeProfile : 'young', activeBot: BOTS.includes(parsed.activeBot) ? parsed.activeBot : 'buddy' };
       } catch { /* a broken file starts fresh; the old bytes stay on disk */ }
     }
+    this.syncSafety();
+  }
+  /** Wall clock, unless it jumped backwards. Then elapsed monotonic time keeps quiet hours and play caps honest. */
+  trustedNow() {
+    const wall = this.now();
+    const mono = this.mono();
+    if (this._lastWall == null) {
+      this._lastWall = wall; this._lastMono = mono; this._trusted = wall;
+      return wall;
+    }
+    const elapsed = Math.max(0, mono - this._lastMono);
+    if (wall + 1500 < this._lastWall) {
+      this._trusted += elapsed;
+      this._lastMono = mono;
+      return this._trusted;
+    }
+    this._lastWall = wall; this._lastMono = mono; this._trusted = wall;
+    return wall;
+  }
+  activeProfile() { return PROFILES.includes(this.data.activeProfile) ? this.data.activeProfile : 'young'; }
+  activeBot() { return BOTS.includes(this.data.activeBot) ? this.data.activeBot : 'buddy'; }
+  adultActive() { return this.activeProfile() === 'adult'; }
+  syncSafety() { this.data.safety = this.adultActive() ? 'adult' : 'family'; }
+  setActiveProfile(id) {
+    if (!PROFILES.includes(id)) return false;
+    this.data.activeProfile = id;
+    this.syncSafety();
+    this.save();
+    return true;
   }
   save() {
     if (!this.file) return;
@@ -74,34 +115,54 @@ export class CalmStore {
       ok: true, setupDone: !!d.setupDone, lang: d.lang, game: d.game, ai: d.ai, safety: d.safety,
       pinSet: this.pinSet(), proMode: !!d.proMode, toggles: { ...d.toggles }, blockText: d.blockText,
       profiles: d.profiles, bots: d.bots, running: !!d.running, minutesLeft: this.minutesLeft(),
-      quiet: this.quietNow(), autoWipe: !!d.autoWipe, sessionMinutes: d.sessionMinutes, bonusMinutes: storedBonus(d.bonusMinutes),
+      activeProfile: this.activeProfile(), activeBot: this.activeBot(),
+      quiet: this.quietNow(this.activeProfile()), autoWipe: !!d.autoWipe, sessionMinutes: d.sessionMinutes, bonusMinutes: storedBonus(d.bonusMinutes),
       lowSpec: !!d.lowSpec, publicGuard: d.publicGuard !== false, streamer: !!d.streamer, voiceOn: !!d.voiceOn, patient: d.patient !== false,
       worldMode: d.worldMode === 'survival' ? 'survival' : 'creative',
     };
   }
-  profile(profile = 'young') { return this.data.profiles[profile] || this.data.profiles.young; }
-  quietPaused() { return Number(this.data.quietPauseUntil) > this.now(); }
+  profile(profile) {
+    const id = PROFILES.includes(profile) ? profile : this.activeProfile();
+    return this.data.profiles[id] || this.data.profiles.young;
+  }
+  quietPaused() { return Number(this.data.quietPauseUntil) > this.trustedNow(); }
+  dayAllowed(profile) {
+    const p = this.profile(profile);
+    const day = new Date(this.trustedNow()).getDay();
+    if (p.schoolNights === true) return SCHOOL_NIGHTS.includes(day);
+    return daysOf(p.scheduleDays).includes(day);
+  }
   /** True when this profile's quiet hours are on and the clock is inside them, ignoring a parent pause. */
-  quietWouldBlock(profile = 'young') {
-    const p = this.profile(profile);
+  quietWouldBlock(profile) {
+    const id = profile || this.activeProfile();
+    const p = this.profile(id);
     if (!p || p.quietOn !== true) return false;
-    return inQuietHours(this.now(), p.start, p.end);
+    if (!this.dayAllowed(id) && p.schoolNights === true) return false;
+    return inQuietHours(this.trustedNow(), p.start, p.end);
   }
-  quietNow(profile = 'young') {
+  quietNow(profile) {
+    if (this.adultActive() && (!profile || profile === 'adult')) return false;
     if (this.quietPaused()) return false;
-    return this.quietWouldBlock(profile);
+    return this.quietWouldBlock(profile || this.activeProfile());
   }
-  scheduleBlocks(profile = 'young') {
-    const p = this.profile(profile);
+  scheduleBlocks(profile) {
+    const id = profile || this.activeProfile();
+    if (this.adultActive() && id === 'adult') return false;
+    const p = this.profile(id);
     if (!p || p.scheduleOn !== true) return false;
-    return !inQuietHours(this.now(), p.scheduleStart, p.scheduleEnd);
+    if (!this.dayAllowed(id)) return true;
+    return !inQuietHours(this.trustedNow(), p.scheduleStart, p.scheduleEnd);
   }
-  topicsFor(profile = 'young') {
-    const p = this.profile(profile) || {};
-    return { scary: p.scary, gore: p.gore, violence: p.violence, language: p.language };
+  topicsFor(profile, bot) {
+    const id = profile || this.activeProfile();
+    const p = this.profile(id) || {};
+    if (id === 'adult') return { scary: Number(p.scary) || 0, gore: Number(p.gore) || 0, violence: Number(p.violence) || 0, language: Number(p.language) || 0 };
+    const b = (bot && this.data.bots[bot]) || this.data.bots[this.activeBot()] || {};
+    const pick = (key, fallback) => Math.max(Number.isFinite(Number(p[key])) ? Number(p[key]) : fallback, Number.isFinite(Number(b[key])) ? Number(b[key]) : 0);
+    return { scary: pick('scary', 80), gore: pick('gore', 90), violence: pick('violence', 80), language: pick('language', 90) };
   }
   dayStamp() {
-    const d = new Date(this.now());
+    const d = new Date(this.trustedNow());
     return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
   }
   rollDay() {
@@ -118,7 +179,7 @@ export class CalmStore {
   elapsedMs() {
     this.rollDay();
     let ms = Number(this.data.playedMs) || 0;
-    if (this.data.running && this.data.bridgeStartedAt) ms += Math.max(0, this.now() - this.data.bridgeStartedAt);
+    if (this.data.running && this.data.bridgeStartedAt) ms += Math.max(0, this.trustedNow() - this.data.bridgeStartedAt);
     return ms;
   }
   noLimit() { return Number(this.data.sessionMinutes) === 0; }
@@ -146,7 +207,7 @@ export class CalmStore {
     let quietPaused = false;
     if (this.quietWouldBlock() && this.minutesLeft() > 0) {
       const current = Number(this.data.quietPauseUntil) || 0;
-      if (!(current > this.now())) this.data.quietPauseUntil = this.now() + this.minutesLeft() * 60000;
+      if (!(current > this.trustedNow())) this.data.quietPauseUntil = this.trustedNow() + this.minutesLeft() * 60000;
       quietPaused = this.quietPaused();
     }
     this.save();
@@ -157,16 +218,16 @@ export class CalmStore {
     this.data.playedMs = 0;
     this.data.bonusMinutes = 0;
     this.data.quietPauseUntil = 0;
-    this.data.bridgeStartedAt = this.data.running ? this.now() : null;
+    this.data.bridgeStartedAt = this.data.running ? this.trustedNow() : null;
     this.save();
     return this.minutesLeft();
   }
   setRunning(on) {
     this.rollDay();
     if (on) {
-      if (!this.data.running) { this.data.running = true; this.data.bridgeStartedAt = this.now(); }
+      if (!this.data.running) { this.data.running = true; this.data.bridgeStartedAt = this.trustedNow(); }
     } else if (this.data.running) {
-      if (this.data.bridgeStartedAt) this.data.playedMs = (Number(this.data.playedMs) || 0) + Math.max(0, this.now() - this.data.bridgeStartedAt);
+      if (this.data.bridgeStartedAt) this.data.playedMs = (Number(this.data.playedMs) || 0) + Math.max(0, this.trustedNow() - this.data.bridgeStartedAt);
       this.data.running = false;
       this.data.bridgeStartedAt = null;
       if (this.data.autoWipe) this.data.log = [];
@@ -174,7 +235,7 @@ export class CalmStore {
     this.save();
   }
   addLog(entry) {
-    const row = { at: this.now(), rule: String(entry.rule || 'note').slice(0, 40), summary: String(entry.summary || '').slice(0, 180) };
+    const row = { at: this.trustedNow(), rule: String(entry.rule || 'note').slice(0, 40), summary: String(entry.summary || '').slice(0, 180) };
     this.data.log.push(row);
     if (this.data.log.length > 50) this.data.log.splice(0, this.data.log.length - 50);
     this.save();
@@ -203,8 +264,10 @@ export function cleanProfile(input, prev) {
   if (typeof input.start === 'string' && TIME.test(input.start)) out.start = input.start;
   if (typeof input.end === 'string' && TIME.test(input.end)) out.end = input.end;
   if (typeof input.quietOn === 'boolean') out.quietOn = input.quietOn;
+  if (typeof input.schoolNights === 'boolean') out.schoolNights = input.schoolNights;
+  if (Array.isArray(input.scheduleDays)) out.scheduleDays = daysOf(input.scheduleDays, out.scheduleDays || ALL_DAYS);
   return out;
 }
 export function blocklistOf(data) {
-  return data.toggles.block || data.safety !== 'adult' ? parseBlocklist(data.blockText) : [];
+  return data.toggles.block || data.activeProfile !== 'adult' ? parseBlocklist(data.blockText) : parseBlocklist(data.blockText);
 }

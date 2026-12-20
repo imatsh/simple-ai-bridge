@@ -1,6 +1,10 @@
 # Free AI starter pack
 
-Two ways to play. Neither one needs a surprise bill.
+## What you need first
+The computer you play on must already have **Minecraft (Java Edition)** and/or **Roblox Studio** downloaded. Simple AI Bridge connects to your games. It does not include them.
+
+
+Two ways to play.
 
 ## 1. Bring your own AI agent
 
@@ -8,6 +12,7 @@ The bridge speaks the same local tools an agent already understands.
 
 - **Claude Desktop or Cursor:** point the agent at this folder and the local bridge on `http://127.0.0.1:3850/`.
 - **Grok Bot:** use the same local address. The bridge does not phone home to ask permission.
+- **Free Gemini or free Grok:** a parent can share this guide with that AI and ask it to walk through download, setup, and play.
 - **Free local AI:** install Ollama, LM Studio, or Jan on this PC. In the calm setup, choose Free Local AI. No API key is required.
 
 Start with `node server.mjs`, or double-click `01 - DOUBLE CLICK TO START.bat` (it opens the page when the bridge is ready). The page is `http://127.0.0.1:3850/` unless you set another port. The first screen is the three-step setup. After that, Calm Home is one big Start Bridge button. Quiet hours stay off until a parent turns them on.
@@ -16,7 +21,7 @@ Start with `node server.mjs`, or double-click `01 - DOUBLE CLICK TO START.bat` (
 
 This is the fun mode. The buddy walks, turns, waves, and can fly. Mini-games (Obby, racing, Hide and Seek, riddles, and Carnival rides) work with `$0` shortcuts:
 
-`menu` `help` `games` `!menu` `!help` `!games` `!build house` `!play obby` `!play race` `!play hide` `!play riddle` `!play carnival` `!stop` `!undo`
+`menu` `help` `games` `!menu` `!help` `!games` `!build house` `!play obby` `!play race` `!play hide` `!play riddle` `!play carnival` `!play tag` `!save` `!stop` `!undo`
 
 Roblox starter builds are `house`, `tower`, `castle`, `bridge`, `arch`, and `ferris`. `!play carnival` shows the lit-up Minecraft ride and the spinning Roblox Ferris wheel. Vanilla Minecraft stays on a square grid. The smooth spin is the Roblox ride. Calm Home Starter Packs are clickable: each card has **Click to start** and a chat cue.
 

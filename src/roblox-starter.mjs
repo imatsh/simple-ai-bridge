@@ -3,7 +3,7 @@
 // What it never does: no network calls, no telemetry, no npm packages.
 export const ROBLOX_PROTECTED = ['Baseplate', 'SpawnLocation', 'AIBuddy', 'WelcomeSign'];
 export const ROBLOX_BUILD_ACTIONS = ['house', 'tower', 'castle', 'bridge', 'arch', 'ferris'];
-export const ROBLOX_GAME_ACTIONS = ['obby', 'race', 'hide', 'carnival'];
+export const ROBLOX_GAME_ACTIONS = ['obby', 'race', 'hide', 'carnival', 'tag'];
 export const ROBLOX_CHAT_ACTIONS = [...ROBLOX_BUILD_ACTIONS, ...ROBLOX_GAME_ACTIONS, 'undo', 'stop', 'riddle'];
 
 export function isProtectedRobloxName(name) {
@@ -23,6 +23,8 @@ export function createRobloxQueue() {
         action: String(job.action || ''),
         reply: String(job.reply || ''),
         game: String(job.game || ''),
+        player: String(job.player || ''),
+        userId: Number(job.userId) || 0,
       });
       while (pending.length > 8) pending.shift();
     },

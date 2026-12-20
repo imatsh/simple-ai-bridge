@@ -20,17 +20,15 @@ export class License {
     // No trial starts. Every feature stays available.
   }
   get s() { return this.store.data; }
-  get opts() { return { trialDays: 30, priceMonthlyAud: 5, priceLifetimeAud: 80, ...this.config.license }; }
+  get opts() { return { trialDays: 0, priceMonthlyAud: 0, priceLifetimeAud: 0, ...this.config.license }; }
   #typeOf(k) { const m = KEY_RE.exec(String(k).trim().toUpperCase()); return m ? (m[1] === 'STARTING-OUT' ? 'starting-out' : m[1] === 'LIFETIME' ? 'lifetime' : 'pro') : null; }
 
   startTrial() { if (!this.s.trialStartedAt) { this.s.trialStartedAt = this.now(); this.store.save(); } return this.status(); }
   _setTrialStart(daysAgo) { this.s.trialStartedAt = this.now() - daysAgo * DAY; this.store.save(); } // test/demo helper
 
-  /** A free "Starting Out" key for new streamers: instant, no email, card or approval needed. */
+  /** Kept so old buttons do not crash. The app is free; no key is created. */
   generateStartingOutKey() {
-    this.s.key = 'STARTING-OUT-' + rnd(4) + '-' + rnd(4) + '-' + rnd(4);
-    this.s.keyType = 'starting-out'; this.s.activatedAt = this.now(); this.store.save();
-    return { ok: true, key: this.s.key, message: 'Free Starting Out key created and saved on this computer. Pay it forward when you can.', status: this.status() };
+    return { ok: true, key: '', message: 'Simple AI Bridge is free for families and small businesses. No key is needed.', status: this.status() };
   }
 
   /** Save a Streamer Pro key typed into the app. The shape is checked here on this computer. */
