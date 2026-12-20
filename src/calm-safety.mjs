@@ -36,7 +36,7 @@ const STREETS = [
   new RegExp('\\b\\d{1,5}\\s+' + WORDS + '(?:' + EN_TYPE + ')\\b', 'giu'),
   new RegExp('\\b(?:' + EN_TYPE + ')\\s+' + WORDS + '\\d{1,5}\\b', 'giu'),
   new RegExp('\\b(?:' + [ES_TYPE, PT_TYPE, FR_TYPE, IT_TYPE, SEA_TYPE].join('|') + ')\\s+' + WORDS + '\\d{1,5}\\b', 'giu'),
-  new RegExp('\\b(?:Barangay|Brgy\\.?|Duong)\\s+' + WORDS, 'giu'),
+  new RegExp('\\b(?:\\d{1,5}\\s+)?(?:Barangay|Brgy\\.?|Duong)\\s+' + WORD + '(?:\\s+' + WORD + '){0,5}', 'giu'),
   new RegExp('\\b\\d{1,5}\\s+(?:' + [ES_TYPE, PT_TYPE, FR_TYPE, IT_TYPE].join('|') + ')\\s+' + WORDS, 'giu'),
   new RegExp('\\b\\p{L}{3,}(?:straße|strasse|str\\.)\\s*\\d{1,5}\\b', 'giu'),
   new RegExp('\\b\\p{L}{3,}\\s+Str\\.\\s*\\d{1,5}\\b', 'giu'),

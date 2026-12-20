@@ -25,7 +25,7 @@ import { blockAllowed } from './features.mjs';
 import { ROOT } from './config.mjs';
 import { launchTarget, maskSecret, readLocalModels, pickModel, STARTER_MODELS, detectMinecraftEditions, detectCloudProvider, CLOUD_DEFAULTS } from './launch.mjs';
 import { createLocalWorld, createMateWorld, detectBuildShape, findNamedShape, minecraftHelpLines, parsePlayCommand, unknownBuildThing, unknownBuildReply, PLAYER_NAME } from './local-world.mjs';
-import { builtBeside, connectGamePrompt, createRiddleSession, gamesListReply, isGameTalk, isHintRequest, playReply, riddlePrompt, robloxMenuLines, starterPacks, stopReply } from './mini-games.mjs';
+import { builtBeside, connectGamePrompt, createRiddleSession, gamesListLines, gamesListReply, isGameTalk, isHintRequest, playReply, riddlePrompt, robloxMenuLines, starterPacks, stopReply } from './mini-games.mjs';
 import { createRobloxQueue, isRobloxSpawnAction } from './roblox-starter.mjs';
 
 const LANG = /^[A-Za-z0-9_-]{1,40}$/;
@@ -558,7 +558,10 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       miniGame.active = true; miniGame.id = 'riddle'; miniGame.game = live;
       const reply = safeOut(riddlePrompt(riddle)).text;
       if (announce && live === 'minecraft') await world.say('[AI Buddy] ' + reply);
-      if (queue && live === 'roblox') robloxQueue.push({ action: 'riddle', reply, game: 'riddle' });
+      if (queue && live === 'roblox') {
+        robloxQueue.push({ action: 'stop', reply: '', game: '' });
+        robloxQueue.push({ action: 'riddle', reply, game: 'riddle' });
+      }
       return { status: 200, body: { ok: true, game: live, action: 'riddle', reply, miniGame: { ...miniGame } } };
     }
     miniGame.active = true; miniGame.id = game; miniGame.game = live;
@@ -768,21 +771,30 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   async function sayBuddy(text) {
     const outgoing = safeOut(text);
     if (!outgoing.ok) return;
-    await world.say(buddyPrefix() + String(outgoing.text || '').slice(0, 220));
+    const prefix = buddyPrefix();
+    const room = Math.max(40, 220 - prefix.length);
+    await world.say(prefix + String(outgoing.text || '').slice(0, room));
+  }
+  async function sayBuddyLines(lines) {
+    for (const line of lines) await sayBuddy(line);
   }
   async function worldChat(name, text) {
-    if (playBlocked()) return;
+    const blocked = playBlocked();
+    if (blocked) {
+      if (PLAYER_NAME.test(String(name || ''))) await sayBuddy(blocked);
+      return;
+    }
     if (!PLAYER_NAME.test(String(name || ''))) return;
     const incoming = filterText(String(text || '').slice(0, 240).trim(), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'in', topics: store.topicsFor() });
     if (!incoming.ok) { store.addLog({ rule: incoming.flags[0] || 'filter', summary: plainFlag(incoming.flags[0]) }); return; }
     const rawLine = incoming.text;
     const command = parsePlayCommand(rawLine);
     if (command && (command.cmd === 'menu' || command.cmd === 'help')) {
-      await sayBuddy(minecraftHelpLines().join(' '));
+      await sayBuddyLines(minecraftHelpLines());
       return;
     }
     if (command && command.cmd === 'games') {
-      await sayBuddy(gamesListReply());
+      await sayBuddyLines(gamesListLines());
       return;
     }
     if (command && command.cmd === 'stop') {
@@ -791,7 +803,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       return;
     }
     if (command && command.cmd === 'play') {
-      if (!command.rest) { await sayBuddy(gamesListReply()); return; }
+      if (!command.rest) { await sayBuddyLines(gamesListLines()); return; }
       const started = await startMiniGame('minecraft', command.rest, name, { announce: false, queue: false });
       await sayBuddy(started.body.reply);
       return;
@@ -838,7 +850,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       return;
     }
     if (isGameTalk(rawLine) && !detectBuildShape(rawLine)) {
-      await sayBuddy(gamesListReply());
+      await sayBuddyLines(gamesListLines());
       return;
     }
     const unknown = unknownBuildThing(rawLine);

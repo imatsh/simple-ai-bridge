@@ -712,7 +712,7 @@ export async function createApp(opts = {}) {
     'GET /api/support-info': async () => ({ ok: true, text: safeSupportInfo({ version: VERSION, config, conn, lastError: conn.lastError }) }),
     'POST /api/deck/chat-triggers': async (b) => { const r = s23.hooks.setAllowChatTriggers(b.enabled === true); settings.data.allowChatTriggers = r.allowChatTriggers; settings.save(); return r; },
     'POST /api/packs/run': async (b) => (b.action === 'finish' ? addons.finishNow() : addons.run(b.id, { action: typeof b.action === 'string' ? b.action : 'start' })),
-    'POST /api/packs/import': async (b) => addons.import(b.pack !== undefined ? b.pack : b.json),
+    'POST /api/packs/import': async (b) => { npcs.verifyPin(b.pin, 'Importing an Add-On Pack'); return addons.import(b.pack !== undefined ? b.pack : b.json); },
     'POST /api/packs/reload': async () => ({ ok: true, packs: addons.load(), problems: addons.problems }),
     'GET /api/safety-status': async () => safetyStatus(),
     'GET /api/safety-verify': async () => verifyFiles(appRoot),
@@ -849,7 +849,18 @@ export async function createApp(opts = {}) {
       const packExport = /^\/api\/packs\/export\/([A-Za-z0-9_-]{1,60})$/.exec(pathname);
       if (packExport && (req.method === 'GET' || req.method === 'HEAD')) { const x = addons.export(packExport[1]); res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'content-disposition': 'attachment; filename="' + x.filename + '"', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); return res.end(req.method === 'HEAD' ? undefined : x.json); }
       const packDel = /^\/api\/packs\/([A-Za-z0-9_-]{1,60})$/.exec(pathname);
-      if (packDel && req.method === 'DELETE') return json(res, 200, addons.remove(packDel[1]));
+      if (packDel && req.method === 'DELETE') {
+        let pin = url.searchParams.get('pin') || '';
+        const raw = await readBody(req, 4096);
+        if (raw.trim()) {
+          let parsed;
+          try { parsed = JSON.parse(raw); } catch { throw new ToolError('Body must be valid JSON'); }
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new ToolError('Body must be a JSON object');
+          if (typeof parsed.pin === 'string' || typeof parsed.pin === 'number') pin = String(parsed.pin);
+        }
+        npcs.verifyPin(pin, 'Removing an Add-On Pack');
+        return json(res, 200, addons.remove(packDel[1]));
+      }
       // v0.9.2: zero lock-in lesson backups (JSON to re-import, Markdown for any free local AI). Built on this computer.
       if (pathname === '/api/lessons/export' && (req.method === 'GET' || req.method === 'HEAD')) {
         const md = url.searchParams.get('format') === 'md';

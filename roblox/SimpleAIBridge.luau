@@ -377,7 +377,7 @@ local function applyPending(pending)
       end
       if job.action == "undo" and player then
         undoLastBuild(player)
-      elseif job.action == "stop" then
+      elseif job.action == "stop" or job.action == "riddle" then
         clearMiniGames(player)
       elseif job.action == "house" or job.action == "tower" or job.action == "castle" or job.action == "bridge" or job.action == "arch" or job.action == "ferris" or job.action == "obby" or job.action == "race" or job.action == "hide" or job.action == "carnival" then
         if player then
@@ -452,15 +452,34 @@ local function pushUndo(player, model)
   end
 end
 
+local function dropUndoModel(player, model)
+  if player == nil or model == nil then
+    return
+  end
+  local stack = undoStacks[player.UserId]
+  if stack == nil then
+    return
+  end
+  local kept = {}
+  for _, item in ipairs(stack) do
+    if item ~= model then
+      table.insert(kept, item)
+    end
+  end
+  undoStacks[player.UserId] = kept
+end
+
 undoLastBuild = function(player)
   local stack = player and undoStacks[player.UserId]
   if stack == nil or #stack == 0 then
     return false
   end
-  local model = table.remove(stack)
-  if model and model.Parent and not PROTECTED_NAMES[model.Name] then
-    model:Destroy()
-    return true
+  while #stack > 0 do
+    local model = table.remove(stack)
+    if model and model.Parent and not PROTECTED_NAMES[model.Name] then
+      model:Destroy()
+      return true
+    end
   end
   return false
 end
@@ -520,9 +539,20 @@ clearMiniGames = function(player)
   if player then
     local old = miniGameModels[player.UserId]
     if old and old.Parent and not PROTECTED_NAMES[old.Name] then
+      dropUndoModel(player, old)
       old:Destroy()
     end
     miniGameModels[player.UserId] = nil
+    local stack = undoStacks[player.UserId]
+    if stack then
+      local kept = {}
+      for _, item in ipairs(stack) do
+        if item and item.Parent and not MINI_GAME_NAMES[item.Name] then
+          table.insert(kept, item)
+        end
+      end
+      undoStacks[player.UserId] = kept
+    end
   end
   for _, child in ipairs(workspace:GetChildren()) do
     if MINI_GAME_NAMES[child.Name] and not PROTECTED_NAMES[child.Name] then
@@ -599,7 +629,7 @@ local function handleChat(player, text)
   sayAsNpc(nil, player, data.reply)
   if data.action == "undo" then
     undoLastBuild(player)
-  elseif data.action == "stop" then
+  elseif data.action == "stop" or data.action == "riddle" then
     clearMiniGames(player)
   elseif data.action == "house" or data.action == "tower" or data.action == "castle" or data.action == "bridge" or data.action == "arch" or data.action == "ferris" or data.action == "obby" or data.action == "race" or data.action == "hide" or data.action == "carnival" then
     spawnBuild(player, data.action)

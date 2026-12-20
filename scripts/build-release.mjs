@@ -59,7 +59,7 @@ export function leakCheck(name, text) {
   return out;
 }
 /** v0.8.3: the ONLY top-level files and folders that may go into the release zip (an explicit allowlist). */
-export const RELEASE_ROOT_FILES = ['.gitattributes', '.gitignore', 'CHANGELOG.md', 'FAQ.md', 'HELP.md', 'LICENSE', 'README.md', 'SECURITY.md', 'SETUP.md', 'Start-SimpleAIBridge.bat', 'Start-SimpleAIBridge.command', 'start.bat',
+export const RELEASE_ROOT_FILES = ['.gitattributes', '.gitignore', 'CHANGELOG.md', 'FAQ.md', 'HELP.md', 'LICENSE', 'README.md', 'SECURITY.md', 'SETUP.md', '01 - DOUBLE CLICK TO START.bat', 'Start-SimpleAIBridge.command',
   'config.example.json', 'llms.txt', 'mcp-stdio.mjs', 'package.json', 'server.mjs', 'setup.mjs', 'start-simple-ai-bridge.sh', 'test.mjs', 'wait-for-bridge.mjs', 'THIRD-PARTY-NOTICES.txt'];
 export const RELEASE_DIRS = ['companion', 'docs', 'locales', 'packs', 'public', 'relay', 'roblox', 'scripts', 'skills', 'src'];
 /** v0.8.4 (M3/N16): exact file-level allowlist so nested stray files inside src/ or public/ can NEVER ship. */

@@ -70,13 +70,23 @@ export function isGameTalk(text) {
   return false;
 }
 
+export function gamesListLines() {
+  return [
+    'Mini-games: obby, race, hide, riddle, carnival.',
+    'Try !play obby. Type !stop to stop a game, or !undo to put the last build back.',
+  ];
+}
+
 export function gamesListReply() {
-  return 'Mini-games: obby, race, hide, riddle, carnival. Try !play obby. Type !stop to stop a game, or !undo to put the last build back.';
+  return gamesListLines().join(' ');
 }
 
 export function minecraftMenuLines() {
   return [
-    'Commands: !menu  !help  !games  !build tower  !build house  !build arch  !build bridge  !build castle  !play obby  !play race  !play hide  !play riddle  !play carnival  !stop  !undo  !creative  !survival  !day  !clear',
+    'Commands: !menu  !help  !games  !stop  !undo',
+    '!build tower  !build house  !build arch  !build bridge  !build castle',
+    '!play obby  !play race  !play hide  !play riddle  !play carnival',
+    '!creative  !survival  !day  !clear',
     'Or say "build a tower here". Type !undo to put the last build back. Type !games to see mini-games.',
   ];
 }

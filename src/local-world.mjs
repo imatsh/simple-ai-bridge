@@ -26,6 +26,7 @@ const SHAPE_WORDS = {
 const UNDO_LINE = /^!?\s*undo(\s+(that|it|last|build))?[.!?]*$/i;
 const PLAY_COMMANDS = new Set(['menu', 'help', 'games', 'play', 'stop', 'undo', 'build', 'day', 'clear', 'creative', 'survival', 'hint']);
 const UNDO_PARK = { x: 10000, y: 200, z: 10000 };
+const UNDO_SLOT = 32;
 const MAX_SPAN = { w: 9, h: 8, d: 9 };
 const GAME_SPAN = { w: 24, h: 12, d: 16 };
 const UNDO_CAP = 5;
@@ -460,7 +461,7 @@ export function createLocalWorld({
   runningVersion = '',
 } = {}) {
   const worldDir = path.join(root, 'worlds', 'private');
-  const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false, runningClientVersion: runningVersion, lastUndo: null, undoStack: [], undoByPlayer: new Map(), activeGame: null, lastPlayer: '', feedbackOff: false };
+  const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false, runningClientVersion: runningVersion, lastUndo: null, undoStack: [], undoByPlayer: new Map(), activeGame: null, lastPlayer: '', feedbackOff: false, undoSlot: 0 };
   const chatCool = new Map();
   const gameDir = minecraftDir({ platform, env, home });
   const modeNow = () => (typeof gameMode === 'function' ? gameMode() : gameMode) === 'survival' ? 'survival' : 'creative';
@@ -673,15 +674,21 @@ export function createLocalWorld({
     const box = shapeBox(shape, origin);
     const fills = shapeFills(shape, origin, { kids });
     if (!fills.length) return { ok: false, error: 'That build uses a block that is not allowed.' };
-    await snapshotBox(box);
+    const park = nextPark();
+    await snapshotBox(box, park);
     for (const cmd of fills) await rcon(cmd);
-    rememberUndo(name, { box, park: { ...UNDO_PARK }, game: '' });
+    rememberUndo(name, { box, park, game: '' });
     return { ok: true, shape, origin, box };
   }
 
-  async function snapshotBox(box) {
-    await rcon('forceload add ' + UNDO_PARK.x + ' ' + UNDO_PARK.z + ' ' + (UNDO_PARK.x + 31) + ' ' + (UNDO_PARK.z + 31));
-    await rcon('clone ' + box.x1 + ' ' + box.y1 + ' ' + box.z1 + ' ' + box.x2 + ' ' + box.y2 + ' ' + box.z2 + ' ' + UNDO_PARK.x + ' ' + UNDO_PARK.y + ' ' + UNDO_PARK.z);
+  function nextPark() {
+    const slot = state.undoSlot++;
+    return { x: UNDO_PARK.x + slot * UNDO_SLOT, y: UNDO_PARK.y, z: UNDO_PARK.z };
+  }
+
+  async function snapshotBox(box, park) {
+    await rcon('forceload add ' + park.x + ' ' + park.z + ' ' + (park.x + 31) + ' ' + (park.z + 31));
+    await rcon('clone ' + box.x1 + ' ' + box.y1 + ' ' + box.z1 + ' ' + box.x2 + ' ' + box.y2 + ' ' + box.z2 + ' ' + park.x + ' ' + park.y + ' ' + park.z);
   }
 
   function rememberUndo(name, snap) {
@@ -707,9 +714,20 @@ export function createLocalWorld({
     return true;
   }
 
+  function dropSnap(snap) {
+    if (!snap) return;
+    state.undoStack = state.undoStack.filter((item) => item !== snap);
+    for (const [name, stack] of state.undoByPlayer) {
+      state.undoByPlayer.set(name, stack.filter((item) => item !== snap));
+    }
+    if (state.lastUndo === snap) state.lastUndo = state.undoStack[state.undoStack.length - 1] || null;
+  }
+
   async function clearActiveGame() {
     if (!state.activeGame) return false;
-    await restoreSnap(state.activeGame);
+    const snap = state.activeGame;
+    await restoreSnap(snap);
+    dropSnap(snap);
     state.activeGame = null;
     return true;
   }
@@ -727,9 +745,10 @@ export function createLocalWorld({
     if ((box.x2 - box.x1 + 1) > GAME_SPAN.w || (box.y2 - box.y1 + 1) > GAME_SPAN.h || (box.z2 - box.z1 + 1) > GAME_SPAN.d) {
       return { ok: false, error: 'That mini-game is too big to spawn safely.' };
     }
-    await snapshotBox(box);
+    const park = nextPark();
+    await snapshotBox(box, park);
     for (const cmd of plan.cmds) await rcon(cmd);
-    const snap = { box, park: { ...UNDO_PARK }, game };
+    const snap = { box, park, game };
     rememberUndo(who, snap);
     state.activeGame = snap;
     return { ok: true, game, origin, box };
@@ -745,7 +764,8 @@ export function createLocalWorld({
     if (!snap) snap = state.undoStack.pop() || state.lastUndo;
     if (!snap) return { ok: false, error: 'There is no build to undo yet.' };
     await restoreSnap(snap);
-    if (state.activeGame && state.activeGame.box === snap.box) state.activeGame = null;
+    if (state.activeGame && state.activeGame === snap) state.activeGame = null;
+    dropSnap(snap);
     state.lastUndo = state.undoStack[state.undoStack.length - 1] || null;
     return { ok: true };
   }

@@ -880,7 +880,7 @@ app.addEventListener('click', (e) => {
   if (action === 'updates') return (async () => {
     const res = await api('POST', '/api/calm/updates', {});
     const data = res.data || {};
-    state.updateNote = data.offline ? data.message : (data.steps || []).join(' ');
+    state.updateNote = data.offline ? data.message : (data.upToDate ? (data.message || "You're up to date. You are on " + (data.current || '') + '.') : (data.steps || []).join(' '));
     if (!state.updateNote) state.updateNote = data.message || L.parent.updatesHint;
     render();
   })();

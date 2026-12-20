@@ -1222,12 +1222,12 @@ async function loadPacks() {
     exp.onclick = safe('#packRes', async () => { const res = await fetch('/api/packs/export/' + encodeURIComponent(p.id)); const txt = await res.text(); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = p.id + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); note('#packRes', '✔ Saved ' + p.id + '.json (creator credit kept).'); });
     row.append(play, exp);
     if (!isGame && on) { const ban = document.createElement('button'); ban.className = 'sm ghost'; ban.textContent = '💬 Say something'; ban.onclick = safe('#packRes', async () => { const res = await api('/api/packs/run', { id: p.id, action: 'banter' }); note('#packRes', '💬 ' + res.line); }); row.append(ban); }
-    if (!p.builtin) { const del = document.createElement('button'); del.className = 'sm ghost'; del.textContent = '🗑 Remove'; del.onclick = safe('#packRes', async () => { const res = await fetch('/api/packs/' + encodeURIComponent(p.id), { method: 'DELETE' }); const j = await res.json(); if (!j.ok) throw new Error(j.error); note('#packRes', '✔ Removed.'); loadPacks(); }); row.append(del); }
+    if (!p.builtin) { const del = document.createElement('button'); del.className = 'sm ghost'; del.textContent = '🗑 Remove'; del.onclick = safe('#packRes', async () => { const j = await withPin(async (pin) => { const res = await fetch('/api/packs/' + encodeURIComponent(p.id), { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pin ? { pin } : {}) }); const body = await res.json(); if (!body.ok) throw new Error(body.error || 'Could not remove that pack.'); return body; }); if (!j.ok) throw new Error(j.error); note('#packRes', '✔ Removed.'); loadPacks(); }); row.append(del); }
     el.append(row); box.append(el);
   }
   if (r.problems.length) note('#packRes', '⚠️ Skipped ' + r.problems.length + ' pack file(s): ' + r.problems.map((x) => x.file + ' (' + x.error + ')').join('; '), true);
 }
-$('#packFile').onchange = safe('#packRes', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 32768) throw new Error('That file is bigger than 32 KB, so it is not a pack.'); const r = await api('/api/packs/import', { json: await f.text() }); note('#packRes', '✔ Imported "' + r.name + '" by ' + r.creator.name + '. It was checked first: packs can only use safe, built-in actions.'); loadPacks(); });
+$('#packFile').onchange = safe('#packRes', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 32768) throw new Error('That file is bigger than 32 KB, so it is not a pack.'); const jsonText = await f.text(); const r = await withPin((pin) => api('/api/packs/import', { json: jsonText, ...(pin ? { pin } : {}) })); note('#packRes', '✔ Imported "' + r.name + '" by ' + r.creator.name + '. It was checked first: packs can only use safe, built-in actions.'); loadPacks(); });
 $('#packSkip').onclick = safe('#packRes', async () => { const r = await api('/api/packs/run', { action: 'finish' }); note('#packRes', r.stopped ? '✔ Finished and tidied up.' : 'No mini-game is running.'); loadPacks(); });
 window.activityHooks = window.activityHooks || []; window.activityHooks.push((a) => { if (a.type === 'addon') loadPacks().catch(() => {}); });
 
@@ -1502,7 +1502,7 @@ loadConnectAi().catch(() => {});
   if (upd) upd.addEventListener('click', async () => {
     const out = await parentPost('/api/calm/updates', {});
     const note = document.getElementById('calmUpdateRes');
-    if (note) note.textContent = out.summary || out.error || 'Checked.';
+    if (note) note.textContent = out.upToDate ? (out.message || ("You're up to date. You are on " + (out.current || '') + '.')) : (out.summary || (out.steps || []).join(' ') || out.error || 'Checked.');
   });
 })();
 </script>

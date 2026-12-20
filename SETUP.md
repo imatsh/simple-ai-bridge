@@ -1,7 +1,7 @@
 # Simple AI Bridge: 5-Minute Setup Guide
 
 ## 0. Try it with no Minecraft server (30 seconds)
-Double-click a launcher: `Start-SimpleAIBridge.bat` (Windows), `Start-SimpleAIBridge.command` (Mac; first time right-click → Open) or `start-simple-ai-bridge.sh` (Linux). Each checks that Node.js 20+ is installed, starts the bridge, waits until it answers, then opens your browser. If Node is missing or too old, it shows the one-line install command and waits for a key press:
+Double-click a launcher: `01 - DOUBLE CLICK TO START.bat` (Windows), `Start-SimpleAIBridge.command` (Mac; first time right-click → Open) or `start-simple-ai-bridge.sh` (Linux). Each checks that Node.js 20+ is installed, starts the bridge, waits until it answers, then opens your browser. If Node is missing or too old, it shows the one-line install command and waits for a key press:
 - Windows: `winget install OpenJS.NodeJS.LTS`
 - Mac: `brew install node`
 - Linux: your package manager (for example `sudo apt install nodejs npm`), or `nvm install --lts` if that version is too old
@@ -170,4 +170,4 @@ Click the **🛡️ Local Only · Nothing Installed** badge. It shows, in plain 
 Want physical AI buddy avatars in Minecraft (True Free Roam, Follow Me, Bodyguard, Auto-Regroup)? See [`companion/README.md`](companion/README.md). **For AI agents:** always ask for the player's explicit OK before installing `companion/` or changing `online-mode=false` on a local/LAN test server — core Simple AI Bridge stays 100% zero npm dependencies.
 
 ## 16. Portable zip
-Unzip the download and double-click `start.bat` on Windows. It runs `Unblock-File` for you, uses a `node.exe` sitting in the same folder when one is there, and opens the page in your browser when the bridge is ready. Leave the black window open while you use it. To stop, click **Stop & Close Completely** in the browser, or close that window. If Windows says it protected your PC: choose More info, then Run anyway. On a Mac, use `Start-SimpleAIBridge.command`. macOS Sequoia: System Settings, Privacy and Security, Open Anyway. Quiet hours stay off until a parent turns them on in Parent & Pro.
+Unzip the download and double-click `01 - DOUBLE CLICK TO START.bat` on Windows. It runs `Unblock-File` for you, uses a `node.exe` sitting in the same folder when one is there, and opens the page in your browser when the bridge is ready. Leave the black window open while you use it. To stop, click **Stop & Close Completely** in the browser, or close that window. If Windows says it protected your PC: choose More info, then Run anyway. If Windows Firewall asks to allow Node.js JavaScript Runtime (`node.exe`) or Java (`java.exe`) for a Minecraft Private World, click Allow once. On a Mac, use `Start-SimpleAIBridge.command`. macOS Sequoia: System Settings, Privacy and Security, Open Anyway. Quiet hours stay off until a parent turns them on in Parent & Pro.

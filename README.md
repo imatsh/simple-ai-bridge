@@ -69,7 +69,13 @@ Bills only happen if you later choose a paid key of your own. Safe $0 Mode never
 | :---: | :---: |
 | ![First-Run Setup Screen](docs/media/01-first-run-safe-mode.png) | ![Peace-of-Mind Safety and Spend Controls](docs/media/02-peace-of-mind-safety.png) |
 
-> **Normal OS warning on first double-click:** Because this is a free, unsigned open-source script, **Windows SmartScreen** may say *"Windows protected your PC"* (click **More info → Run anyway**) and **macOS** may ask you to **right-click `Start-SimpleAIBridge.command` → Open** the first time. You can inspect every line of the launcher first, or click **🤖 Ask Your Own AI If This Is Safe** inside the dashboard.
+> **First-time Windows popups**
+>
+> 1. Unzip the folder, then double-click **`01 - DOUBLE CLICK TO START.bat`**.
+> 2. If Windows shows a blue SmartScreen popup (*"Windows protected your PC"*), click **More info → Run anyway**. That is normal for a free open-source app without a paid signing certificate.
+> 3. If Windows Firewall asks to Allow **`Node.js JavaScript Runtime` (`node.exe`)** (or **Java (`java.exe`)** when starting a Minecraft Private World), click **Allow** once. It only runs locally on your own computer (`127.0.0.1`), and Windows remembers your choice for that folder.
+>
+> On a Mac, the first time you may need to **right-click `Start-SimpleAIBridge.command` → Open**. You can inspect every line of the launcher first, or click **🤖 Ask Your Own AI If This Is Safe** inside the dashboard.
 
 <details>
 <summary><strong>Technical summary (for developers &amp; streamers)</strong></summary>
@@ -81,7 +87,7 @@ Turn **any AI** (Claude Desktop or Cursor via MCP, or Claude, ChatGPT, Gemini, G
 ## Your first 60 seconds
 
 1. **Double-click a launcher** (it checks for Node.js 20+; if it's missing it shows the one-line install command, and https://nodejs.org/ as a fallback):
-   - Windows: `Start-SimpleAIBridge.bat`
+   - Windows: `01 - DOUBLE CLICK TO START.bat`
    - Mac: `Start-SimpleAIBridge.command` (first time: right-click → Open)
    - Linux: `start-simple-ai-bridge.sh`
    - or, from a terminal: `node server.mjs`
@@ -348,7 +354,7 @@ Anything that talks MCP over HTTP POST (protocol 2025-06-18, 2025-03-26, 2024-11
 node setup.mjs          # friendly wizard: PC or rented server, RCON, cap, Safe $0 / Ollama, Discord; writes config.json
 node setup.mjs --check  # health check only
 node server.mjs         # or double-click a launcher
-npm test                # 390 automated tests (no network, no real AI)
+npm test                # 417 automated tests (no network, no real AI)
 node scripts/build-release.mjs   # optional: a clean release zip + SHA256SUMS.txt in dist-release/
 ```
 More in **SETUP.md** (real server, AI keys, OBS, relay), **FAQ.md** and **HELP.md**.
@@ -364,13 +370,13 @@ More in **SETUP.md** (real server, AI keys, OBS, relay), **FAQ.md** and **HELP.m
 
 ## What's Live vs Coming Soon
 
-- **Live in the code now (390/390 automated tests passing):** everything described above, including Safe $0 Mode, the status pill, the demo banner, `$0` Local Learning, the viral moment, the chaos poll, the spend simulator, the launchers, and the setup wizard. Live-playtested on Paper 1.21.6 and free local Ollama.
+- **Live in the code now (417/417 automated tests passing):** everything described above, including Safe $0 Mode, the status pill, the demo banner, `$0` Local Learning, the viral moment, the chaos poll, the spend simulator, the launchers, and the setup wizard. Live-playtested on Paper 1.21.6 and free local Ollama.
 - **Coming Soon:**
   - One-click desktop installers (`.exe` / `.dmg`); today it runs from the launchers or `node server.mjs`.
   - A public hosted relay URL for Cross-Stream Sabotage (the Worker code and `wrangler.toml` are ready to self-host).
   - Online checkout for optional Pro keys (**nothing is for sale yet** — this is a 100% free open-source preview while we gather player feedback).
   - A live Geyser console (Xbox/Switch/iPad) end-to-end pass and live paid-key tests against Gemini / OpenAI.
-  - macOS launcher testing on a real Mac (`Start-SimpleAIBridge.bat` is live-tested on Windows with Node 20).
+  - macOS launcher testing on a real Mac (`01 - DOUBLE CLICK TO START.bat` is the Windows starter).
 
 ## Quick FAQ
 - **Does it work with my free Gemini key?** Yes: put it in `config.json` (or opt in to a key already on your PC). Zero-Credit triggers mean whole sessions can run for $0.
@@ -405,7 +411,7 @@ Pure Node.js (ES modules), **zero npm dependencies**, **no telemetry**, and no u
 | Safety Card, outside-website counter, Verify Files and the Safe Debug Report redaction | `src/peace-of-mind.mjs` |
 | The release builder (what goes in the zip and what never does) | `scripts/build-release.mjs` |
 | How `config.json` is updated (only named keys, atomic write) | `src/config-file.mjs` |
-| Launchers and the "wait until it's ready" helper (talks only to 127.0.0.1) | `Start-SimpleAIBridge.bat`, `Start-SimpleAIBridge.command`, `start-simple-ai-bridge.sh`, `wait-for-bridge.mjs` |
+| Launchers and the "wait until it's ready" helper (talks only to 127.0.0.1) | `01 - DOUBLE CLICK TO START.bat`, `Start-SimpleAIBridge.command`, `start-simple-ai-bridge.sh`, `wait-for-bridge.mjs` |
 | The web page, the three OBS overlays and "Secrets Hidden" masking | `public/index.html`, `public/overlay.html`, `public/overlay-subtitles.html`, `public/overlay-scoreboard.html` |
 | Every outbound connection the app can make, in one list | `llms.txt` |
 | Tests, including the no-outside-network guard and the personal-info / secret scanner | `test.mjs` (`npm test`) |
@@ -413,7 +419,7 @@ Pure Node.js (ES modules), **zero npm dependencies**, **no telemetry**, and no u
 Private stuff stays on your PC: `config.json` (your keys, RCON password, Discord webhook / token) and the `data/` folder are both in `.gitignore`, along with `.env`, `*.bak` backups and logs.
 
 ## Files
-`server.mjs` (HTTP + SSE + MCP + REST) · `mcp-stdio.mjs` (Connect My AI for stdio apps) · `setup.mjs` · `test.mjs` · `config.example.json` · `.gitattributes` · launchers: `Start-SimpleAIBridge.bat`, `Start-SimpleAIBridge.command`, `start-simple-ai-bridge.sh` · `wait-for-bridge.mjs`
+`server.mjs` (HTTP + SSE + MCP + REST) · `mcp-stdio.mjs` (Connect My AI for stdio apps) · `setup.mjs` · `test.mjs` · `config.example.json` · `.gitattributes` · launchers: `01 - DOUBLE CLICK TO START.bat`, `Start-SimpleAIBridge.command`, `start-simple-ai-bridge.sh` · `wait-for-bridge.mjs`
 
 `packs/`: 12 Free Add-On Packs (`coop-*.json`, `persona-*.json`) · `scripts/`: `build-release.mjs`
 

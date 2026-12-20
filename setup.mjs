@@ -187,7 +187,7 @@ async function runWizard() {
   catch (e) { console.error('\nCould not save ' + existing + ': ' + e.message); process.exit(1); }
   console.log('\nSaved ' + existing);
   await healthCheck();
-  console.log('Next: double-click Start-SimpleAIBridge (or run  node server.mjs ) then open http://localhost:' + cfg.port + '/\n');
+  console.log('Next: double-click 01 - DOUBLE CLICK TO START.bat on Windows (or run  node server.mjs ) then open http://localhost:' + cfg.port + '/\n');
 }
 
 const isMain = process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;

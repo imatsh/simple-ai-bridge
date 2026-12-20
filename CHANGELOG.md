@@ -9,7 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [1.0.0] - 2026-12-18
 
 ### Fixed
-- **Windows portable launcher (`start.bat`)**: double-clicking it opens the page when the bridge is ready, uses a `node.exe` beside the launcher when one is there, and tells you to leave the black window open. To stop, click **Stop & Close Completely** or close the window.
+- **Minecraft chat**: `menu`, `help`, and `games` arrive as separate short lines so `!clear` and the second line are not cut off. Quiet hours, a play schedule, or a used-up play timer now send a short in-game notice. Each undo snapshot uses its own backup slot, and `!stop` drops that mini-game snapshot so a later `!undo` cannot restore a stopped game.
+- **Roblox chat**: starting a riddle clears the previous mini-game. `!undo` skips already-cleared models, and `!stop` removes that mini-game from the undo list. Baseplate, SpawnLocation, and AIBuddy stay protected.
+- **Add-On Packs**: importing or removing a pack asks for the Parent PIN when one is set.
+- **Safety**: `Duong` / `Đường` and `Barangay` addresses hide the full street or barangay name.
+- **Check for Updates**: if this copy is already the latest (or newer), the page says **You're up to date** and does not offer an older download.
+- **Windows starter**: one file, `01 - DOUBLE CLICK TO START.bat`, starts a portable zip or a source checkout.
 - **Quiet hours**: off until a parent turns them on and sets the times, separately for each child profile, behind the parent PIN. The home page names the start time that was set.
 - **Ask a parent for more time**: the home button says that first. A parent types the PIN, then picks 15 minutes, 30 minutes, 1 hour, or 2 hours. Each choice adds that exact amount. The words stay short. That time lets the bridge be used, including while quiet hours are on.
 - **Simple view**: each hidden child setting has a **Click here to change** link. It stays behind the parent PIN, opens only that one setting, and returns to Simple view after it is saved. Simple mode itself stays on.

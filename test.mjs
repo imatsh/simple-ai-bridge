@@ -1166,9 +1166,9 @@ describe('Launchers, HTML sanity, setup wizard, server hardening', () => {
     }
     const sh = fs.readFileSync(path.join(ROOT, 'start-simple-ai-bridge.sh'), 'utf8');
     for (const s of ['https://nodejs.org/', 'node server.mjs', 'localhost', '-ge 20']) assert.ok(sh.includes(s), 'sh missing ' + s);
-    const bat = fs.readFileSync(path.join(ROOT, 'Start-SimpleAIBridge.bat'), 'utf8');
+    const bat = fs.readFileSync(path.join(ROOT, '01 - DOUBLE CLICK TO START.bat'), 'utf8');
     assert.ok(bat.includes('\r\n') && !/[^\r]\n/.test(bat), '.bat uses CRLF line endings');
-    for (const s of ['https://nodejs.org/', 'node server.mjs', 'localhost', '>= 20', 'winget install OpenJS.NodeJS.LTS']) assert.ok(bat.includes(s), 'bat missing ' + s);
+    for (const s of ['https://nodejs.org/', 'server.mjs', '>= 20', 'winget install OpenJS.NodeJS.LTS']) assert.ok(bat.includes(s), 'bat missing ' + s);
     assert.match(fs.readFileSync(path.join(ROOT, 'Start-SimpleAIBridge.command'), 'utf8'), /start-simple-ai-bridge\.sh/);
   });
   test('the .sh launcher says what to do when Node is missing, without crashing', { skip: process.platform === 'win32' }, () => {
@@ -1238,7 +1238,7 @@ describe('Docs stay honest', () => {
   });
   test('docs describe Safe $0 Mode, the opt-in env key rule, launchers, viral moment and the spend simulator; no stale claims', () => {
     const all = ['README.md', 'SETUP.md', 'FAQ.md', 'HELP.md'].map(doc).join('\n');
-    for (const s of ['Safe $0 Mode', 'allowEnvKeyFallback', 'Start-SimpleAIBridge.bat', 'Start-SimpleAIBridge.command', 'start-simple-ai-bridge.sh', 'Viral Stream Moment', 'What Would Tonight Cost?', 'Ollama', 'Coming Soon']) assert.ok(all.includes(s), 'docs miss ' + s);
+    for (const s of ['Safe $0 Mode', 'allowEnvKeyFallback', '01 - DOUBLE CLICK TO START.bat', 'Start-SimpleAIBridge.command', 'start-simple-ai-bridge.sh', 'Viral Stream Moment', 'What Would Tonight Cost?', 'Ollama', 'Coming Soon']) assert.ok(all.includes(s), 'docs miss ' + s);
     assert.ok(!/or set .GEMINI_API_KEY.\)/.test(all) && !/12 Zero-Credit/.test(all) && !/\b96\b/.test(all), 'stale claims remain');
     const m = doc('README.md').match(/(\d+) automated tests/); assert.ok(m, 'README states the test count'); assert.equal(doc('HELP.md').match(/runs all (\d+) tests/)?.[1], m[1], 'README and HELP agree');
   });
@@ -1247,7 +1247,7 @@ describe('Docs stay honest', () => {
 // ------------------------------------------------------------------------------------------ v0.5 Real-World Ready
 describe('v0.5: zero personal info in the app and docs', () => {
   const files = () => {
-    const out = ['README.md', 'SETUP.md', 'FAQ.md', 'HELP.md', 'llms.txt', '.gitignore', 'server.mjs', 'setup.mjs', 'wait-for-bridge.mjs', 'start-simple-ai-bridge.sh', 'Start-SimpleAIBridge.command', 'Start-SimpleAIBridge.bat', 'config.example.json', 'package.json'];
+    const out = ['README.md', 'SETUP.md', 'FAQ.md', 'HELP.md', 'llms.txt', '.gitignore', 'server.mjs', 'setup.mjs', 'wait-for-bridge.mjs', 'start-simple-ai-bridge.sh', 'Start-SimpleAIBridge.command', '01 - DOUBLE CLICK TO START.bat', 'config.example.json', 'package.json'];
     for (const d of ['public', 'src', 'packs', 'scripts']) for (const f of fs.readdirSync(path.join(ROOT, d))) if (fs.statSync(path.join(ROOT, d, f)).isFile()) out.push(d + '/' + f);
     return out;
   };
@@ -1941,26 +1941,24 @@ describe('v0.7: bulletproof launchers', () => {
     const w = fs.readFileSync(path.join(ROOT, 'wait-for-bridge.mjs'), 'utf8'); assert.ok(w.includes("'http://127.0.0.1:' + port + '/api/status'")); assert.ok(!/https:\/\//.test(w), 'helper never goes online');
   });
   test('.bat structure: CRLF, every goto has a label, winget hint, pause on errors, waits for /api/status', () => {
-    const bat = fs.readFileSync(path.join(ROOT, 'Start-SimpleAIBridge.bat'), 'utf8');
+    const bat = fs.readFileSync(path.join(ROOT, '01 - DOUBLE CLICK TO START.bat'), 'utf8');
     assert.ok(bat.includes('\r\n') && !/[^\r]\n/.test(bat));
     const labels = new Set([...bat.matchAll(/^:(\w+)/gm)].map((m) => m[1].toLowerCase())); for (const m of bat.matchAll(/goto (:?)(\w+)/gi)) { if (m[2].toLowerCase() !== 'eof') assert.ok(labels.has(m[2].toLowerCase()), 'label ' + m[2]); }
-    for (const s of ['winget install OpenJS.NodeJS.LTS', 'wait-for-bridge.mjs --open', 'node server.mjs', '>= 20', 'goto oldnode', 'goto nonode']) assert.ok(bat.includes(s), s);
-    const portable = fs.readFileSync(path.join(ROOT, 'start.bat'), 'utf8');
-    assert.ok(portable.includes('\r\n') && !/[^\r]\n/.test(portable), 'start.bat uses CRLF');
-    assert.match(portable, /if exist "%~dp0node\.exe" set "NODE=%~dp0node\.exe"/);
-    assert.match(portable, /start "" \/b "%NODE%" "%~dp0wait-for-bridge\.mjs" --open/);
-    assert.match(portable, /"%NODE%" "%~dp0server\.mjs"/);
-    assert.match(portable, /set SAB_CALM=1/);
-    assert.match(portable, /Leave this black window open while you use Simple AI Bridge/);
-    assert.match(portable, /Your browser opens by itself when the page is ready/);
-    assert.match(portable, /Stop & Close Completely/);
-    assert.match(portable, /More info, then Run anyway/);
-    assert.match(portable, /Unblock-File/);
-    assert.ok(!/Press Ctrl\+C/.test(portable), 'Ctrl+C is not how you start');
-    assert.ok(!/PORT=3850/.test(portable), 'the launcher does not force a port');
-    assert.ok(!/--open 3850|wait-for-bridge\.mjs 3850/.test(portable));
+    for (const s of ['winget install OpenJS.NodeJS.LTS', 'wait-for-bridge.mjs" --open', 'server.mjs', '>= 20', 'goto oldnode', 'goto nonode', 'Unblock-File', 'SAB_CALM=1']) assert.ok(bat.includes(s), s);
+    assert.match(bat, /if exist "%~dp0node\.exe" set "NODE=%~dp0node\.exe"/);
+    assert.match(bat, /start "" \/b "%NODE%" "%~dp0wait-for-bridge\.mjs" --open/);
+    assert.match(bat, /Leave this black window open while you use Simple AI Bridge/);
+    assert.match(bat, /Your browser opens by itself when the page is ready/);
+    assert.match(bat, /Stop \^& Close Completely/);
+    assert.match(bat, /More info, then Run anyway/);
+    assert.ok(!/Press Ctrl\+C/.test(bat), 'Ctrl+C is not how you start');
+    assert.ok(!/PORT=3850/.test(bat), 'the launcher does not force a port');
+    assert.ok(!/--open 3850|wait-for-bridge\.mjs 3850/.test(bat));
     assert.ok(bat.split('\r\n').filter((l) => l.trim() === 'pause').length >= 2, 'pauses on failure and on missing Node');
     assert.equal((bat.match(/\(/g) || []).length, (bat.match(/\)/g) || []).length, 'balanced brackets');
+    assert.equal(fs.readdirSync(ROOT).filter((n) => n.toLowerCase().endsWith('.bat')).length, 1, 'only one Windows starter in the root folder');
+    assert.ok(!fs.existsSync(path.join(ROOT, 'start.bat')));
+    assert.ok(!fs.existsSync(path.join(ROOT, 'Start-SimpleAIBridge.bat')));
   });
   test('the .sh says exactly what to install when Node is too old, then stops', { skip: process.platform === 'win32' }, () => {
     const dir = mkTmp(); fs.writeFileSync(path.join(dir, 'node'), '#!/bin/sh\nif [ "$1" = "-p" ]; then echo 18.19.0; fi\nexit 0\n', { mode: 0o755 });
@@ -1985,7 +1983,7 @@ describe('v0.7: AI setup prompt, version, docs and staying offline', () => {
   test('v0.7 files and endpoints stay covered in docs and llms.txt (version is 0.8.3 now)', async () => {
     const t = await boot(); assert.equal((await t.get('/api/status')).body.version, '1.0.0'); assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, '1.0.0');
     const l = fs.readFileSync(path.join(ROOT, 'llms.txt'), 'utf8');
-    for (const s of ['Version 1.0.0', '(wait-for-bridge.mjs)', '(Start-SimpleAIBridge.bat)', '(Start-SimpleAIBridge.command)', '(start-simple-ai-bridge.sh)', '/api/streamdeck', '/api/preflight', '/api/presets', '/api/dryrun', '/api/onboarding', '/api/overlay/test', '/overlay/subtitles', '/overlay/scoreboard', 'streamDeckToken', 'onboardingComplete', '/api/ai-prompt', '/api/connection/save', '/api/safe-zero', '/api/secrets']) assert.ok(l.includes(s), 'llms.txt: ' + s);
+    for (const s of ['Version 1.0.0', '(wait-for-bridge.mjs)', '01 - DOUBLE CLICK TO START.bat', '(Start-SimpleAIBridge.command)', '(start-simple-ai-bridge.sh)', '/api/streamdeck', '/api/preflight', '/api/presets', '/api/dryrun', '/api/onboarding', '/api/overlay/test', '/overlay/subtitles', '/overlay/scoreboard', 'streamDeckToken', 'onboardingComplete', '/api/ai-prompt', '/api/connection/save', '/api/safe-zero', '/api/secrets']) assert.ok(l.includes(s), 'llms.txt: ' + s);
     for (const k of Object.keys(t.app.config)) if (['onboardingComplete', 'streamDeckToken'].includes(k)) assert.ok(fs.readFileSync(path.join(ROOT, 'config.example.json'), 'utf8').includes('"' + k + '"'));
     const rd = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'), hp = fs.readFileSync(path.join(ROOT, 'HELP.md'), 'utf8'), su = fs.readFileSync(path.join(ROOT, 'SETUP.md'), 'utf8'), fq = fs.readFileSync(path.join(ROOT, 'FAQ.md'), 'utf8');
     for (const s of ['Pick Your Vibe', 'Dry-Run Preview', 'Go-Live Check', '10-Second OBS Setup', 'Stream Deck', 'Copy AI Setup Prompt']) { assert.ok(rd.includes(s), 'README ' + s); assert.ok(hp.includes(s), 'HELP ' + s); }
@@ -2514,7 +2512,9 @@ describe('v0.8: one-command release builder', () => {
     const buf = fs.readFileSync(r.zip); const entries = readZip(buf); assert.equal(entries.length, r.files);
     const names = entries.map((e) => e.name);
     for (const n of names) { assert.ok(n.startsWith('Simple-AI-Bridge-v1.0.0/'), n); const rel = n.slice('Simple-AI-Bridge-v1.0.0/'.length); assert.ok(rel === 'SHA256SUMS.txt' || !isExcluded(rel), 'excluded file in zip: ' + rel); assert.ok(!/\.\.|^\//.test(rel)); }
-    for (const must of ['server.mjs', 'package.json', 'README.md', 'llms.txt', 'config.example.json', 'public/index.html', 'public/remote.html', 'scripts/build-release.mjs', 'test.mjs', 'packs/coop-floor-is-lava.json', 'src/addon-packs.mjs', 'Start-SimpleAIBridge.bat', 'start-simple-ai-bridge.sh', 'SHA256SUMS.txt']) assert.ok(names.includes('Simple-AI-Bridge-v1.0.0/' + must), must);
+    for (const must of ['server.mjs', 'package.json', 'README.md', 'llms.txt', 'config.example.json', 'public/index.html', 'public/remote.html', 'scripts/build-release.mjs', 'test.mjs', 'packs/coop-floor-is-lava.json', 'src/addon-packs.mjs', '01 - DOUBLE CLICK TO START.bat', 'start-simple-ai-bridge.sh', 'SHA256SUMS.txt']) assert.ok(names.includes('Simple-AI-Bridge-v1.0.0/' + must), must);
+    assert.ok(!names.includes('Simple-AI-Bridge-v1.0.0/start.bat'));
+    assert.ok(!names.includes('Simple-AI-Bridge-v1.0.0/Start-SimpleAIBridge.bat'));
     for (const never of ['config.json', 'data/', '.env', 'node_modules/', '.git/', 'dist-release/']) assert.ok(!names.some((n) => n.slice(24).startsWith(never)), never);
     const sh = entries.find((e) => e.name.endsWith('start-simple-ai-bridge.sh')); assert.equal(sh.mode & 0o111, 0o111);
     const sums = entries.find((e) => e.name.endsWith('/SHA256SUMS.txt')).data.toString('utf8').trim().split('\n');
@@ -2576,8 +2576,8 @@ describe('v0.8: version, docs, audit headers and calm launchers', () => {
     }
   });
   test('calm launchers: plain title, no hidden windows or .vbs/.exe tricks, three friendly lines', () => {
-    const bat = rd('Start-SimpleAIBridge.bat'), sh = rd('start-simple-ai-bridge.sh');
-    assert.match(bat, /title Simple AI Bridge — Safe \^& Local/); assert.match(bat, /set SAB_CALM=1/); assert.match(bat, /^cls\r?$/m); assert.match(bat, /chcp 65001/);
+    const bat = rd('01 - DOUBLE CLICK TO START.bat'), sh = rd('start-simple-ai-bridge.sh');
+    assert.match(bat, /title Simple AI Bridge/); assert.match(bat, /set SAB_CALM=1/); assert.match(bat, /chcp 65001/);
     assert.match(sh, /SAB_CALM=1/); assert.match(sh, /\[ -t 1 \]/);
     for (const t of [bat, sh, rd('Start-SimpleAIBridge.command')]) assert.ok(!/wscript|cscript|\.vbs\b|start \/min|-WindowStyle Hidden|powershell -w/i.test(t.replace(/^(::|REM|#).*$/gim, '')));
     const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (['node_modules', '.git', 'data'].includes(e.name) ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : [e.name]));
@@ -3565,8 +3565,8 @@ describe('v0.9.0: Paper 1.21.6 RCON, signs, blueprints, NPCs, gate, arenas', () 
 
   test('launchers add --experimental-websocket only on Node 20', () => {
     const sh = fs.readFileSync(path.join(ROOT, 'start-simple-ai-bridge.sh'), 'utf8');
-    const bat = fs.readFileSync(path.join(ROOT, 'Start-SimpleAIBridge.bat'), 'utf8');
-    for (const [n, s] of [['sh', sh], ['bat', bat]]) { assert.match(s, /--experimental-websocket/, n); assert.match(s, /\b20\b/, n); assert.match(s, /node server\.mjs/, n); }
+    const bat = fs.readFileSync(path.join(ROOT, '01 - DOUBLE CLICK TO START.bat'), 'utf8');
+    for (const [n, s] of [['sh', sh], ['bat', bat]]) { assert.match(s, /--experimental-websocket/, n); assert.match(s, /\b20\b/, n); assert.match(s, /server\.mjs/, n); }
     assert.ok(/\r\n/.test(bat), 'bat keeps CRLF');
   });
 
@@ -3816,9 +3816,9 @@ describe('v0.9.0 Round 5 QA: every H / M / L finding has a regression test', () 
   });
 
   test('M7: launchers check for server.mjs first and say "Please unzip the folder first"', () => {
-    const bat = fs.readFileSync(path.join(ROOT, 'Start-SimpleAIBridge.bat'), 'utf8'), sh = fs.readFileSync(path.join(ROOT, 'start-simple-ai-bridge.sh'), 'utf8');
+    const bat = fs.readFileSync(path.join(ROOT, '01 - DOUBLE CLICK TO START.bat'), 'utf8'), sh = fs.readFileSync(path.join(ROOT, 'start-simple-ai-bridge.sh'), 'utf8');
     for (const [n, s] of [['bat', bat], ['sh', sh]]) { assert.match(s, /Please unzip the folder first/, n); assert.match(s, /server\.mjs/, n); }
-    assert.ok(bat.indexOf('goto nofiles') < bat.indexOf('where node'), 'bat checks files before Node');
+    assert.ok(bat.indexOf('Please unzip the folder first') < bat.indexOf('where node'), 'bat checks files before Node');
     assert.ok(sh.indexOf('Please unzip') < sh.indexOf('command -v node >/dev/null 2>&1 || need_node'), 'sh checks files before Node');
     assert.ok(/\r\n/.test(bat) && !/[^\r]\n/.test(bat), 'bat keeps CRLF everywhere');
     if (process.platform !== 'win32') {
@@ -4990,7 +4990,10 @@ describe('Phase 2: motion, skills, arcade, and parent catches', () => {
     });
     assert.equal(hits, 1);
     assert.equal(report.latest, '0.9.6');
-    assert.ok(report.steps.length >= 2);
+    assert.equal(report.upToDate, true);
+    assert.match(report.steps.join(' '), /You're up to date/);
+    assert.match(report.steps.join(' '), /1\.0\.0/);
+    assert.ok(!report.steps.some((line) => /Download the zip/.test(line)));
     assert.equal(contextLimit(true), 8192);
     assert.equal(contextLimit(false), 16384);
     assert.equal(publicServerBlocked('8.8.8.8', true), true);
@@ -5856,7 +5859,10 @@ describe('test7: localhost bind, Minecraft chat builds, private world, and paren
     clock += 3000;
     kit.emit('[12:00:01] [Server thread/INFO]: <Alex> !menu');
     await wait(80);
-    assert.ok(kit.said.some((line) => /\[AI Buddy — not a real person\]/.test(line) && /!build tower/.test(line) && /!undo/.test(line)), kit.said.join(' | '));
+    assert.match(kit.said.join(' | '), /\[AI Buddy — not a real person\]/);
+    assert.match(kit.said.join(' | '), /!build tower/);
+    assert.match(kit.said.join(' | '), /!undo/);
+    assert.match(kit.said.join(' | '), /!clear/);
     clock += 3000;
     kit.emit('[12:00:02] [Server thread/INFO]: <Alex> !help');
     await wait(80);
@@ -6121,7 +6127,9 @@ describe('v1 test9 playtest polish', () => {
     clock += 3000;
     kit.emit('[12:00:01] [Server thread/INFO]: <Alex> !  menu');
     await wait(80);
-    assert.ok(kit.said.some((line) => /!build tower/.test(line) && /!undo/.test(line)), kit.said.join(' | '));
+    assert.match(kit.said.join(' | '), /!build tower/);
+    assert.match(kit.said.join(' | '), /!undo/);
+    assert.match(kit.said.join(' | '), /!clear/);
     clock += 3000;
     kit.emit('[12:00:02] [Server thread/INFO]: <Alex> !build tower');
     await wait(80);
@@ -6352,7 +6360,9 @@ describe('v1 test10 playable mini-games and Calm Home packs', () => {
     clock += 3000;
     kit.emit('[12:00:02] [Server thread/INFO]: <Alex> games');
     await wait(80);
-    assert.ok(kit.said.some((line) => /!play obby/.test(line) && /!stop/.test(line) && /!undo/.test(line)), kit.said.join(' | '));
+    assert.match(kit.said.join(' | '), /!play obby/);
+    assert.match(kit.said.join(' | '), /!stop/);
+    assert.match(kit.said.join(' | '), /!undo/);
     clock += 3000;
     kit.emit('[12:00:03] [Server thread/INFO]: <Alex> !play obby');
     await wait(80);
@@ -6495,3 +6505,298 @@ describe('v1 test10 playable mini-games and Calm Home packs', () => {
     assert.ok(Array.isArray(pending.body.pending));
   });
 });
+
+describe('test10 audit: blockers, nits, and the Windows starter', { concurrency: 1 }, () => {
+  const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+  const family = { safety: 'family', topics: { language: 90 } };
+
+  function fakeWorldKit() {
+    const said = [];
+    const cmds = [];
+    let stdoutFn = null;
+    const jar = Buffer.from('fake-server-jar-test10');
+    const sha1 = crypto.createHash('sha1').update(jar).digest('hex');
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      if (u.includes('version_manifest')) return new Response(JSON.stringify({ latest: { release: '1.21.6' }, versions: [
+        { id: '1.21.6', type: 'release', url: 'https://piston-meta.mojang.com/v1/packages/demo/1.21.6.json' },
+      ] }), { status: 200 });
+      if (u.includes('1.21.6.json')) return new Response(JSON.stringify({ javaVersion: { majorVersion: 21 }, downloads: { server: { url: 'https://piston-data.mojang.com/v1/objects/' + sha1 + '/server.jar', sha1 } } }), { status: 200 });
+      if (u.includes('server.jar') || u.includes(sha1)) return new Response(jar, { status: 200 });
+      return new Response('{}', { status: 404 });
+    };
+    const rconFactory = () => ({
+      connect: async () => {},
+      send: async (cmd) => {
+        cmds.push(String(cmd));
+        if (String(cmd).startsWith('tellraw ')) {
+          try { said.push(JSON.parse(String(cmd).replace(/^tellraw @a /, '')).text); } catch { said.push(String(cmd)); }
+        }
+        if (String(cmd).startsWith('data get entity')) {
+          const who = /entity (\S+)/.exec(String(cmd));
+          const name = who ? who[1] : 'Alex';
+          if (name === 'Steve') return 'Steve has the following entity data: [20.0d, 64.0d, 20.0d]';
+          return name + ' has the following entity data: [10.0d, 64.0d, 10.0d]';
+        }
+        return 'ok';
+      },
+      close() {},
+    });
+    const spawnImpl = () => {
+      const listeners = { exit: [] };
+      return {
+        stdout: { on(ev, fn) { if (ev === 'data') stdoutFn = fn; } },
+        stderr: { on() {} },
+        stdin: { write() { for (const fn of listeners.exit) fn(0); } },
+        on(ev, fn) { if (ev === 'exit') listeners.exit.push(fn); },
+        unref() {},
+        kill() { for (const fn of listeners.exit) fn(0); },
+      };
+    };
+    return {
+      said, cmds, fetchImpl, rconFactory, spawnImpl,
+      emit(line) { if (stdoutFn) stdoutFn(Buffer.from(line + '\n')); },
+    };
+  }
+
+  async function startPrivateWorld(kit) {
+    const root = mkTmp();
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.6'), { recursive: true });
+    const t = await boot({}, { appRoot: root, fetchImpl: kit.fetchImpl, worldDeps: { fetchImpl: kit.fetchImpl, spawnImpl: kit.spawnImpl, rconFactory: kit.rconFactory, execFileImpl: (_b, _a, _o, cb) => cb(null, '', 'openjdk version "21.0.2"'), platform: 'linux', home: root, env: { HOME: root } } });
+    const setup = await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '1357' });
+    await t.post('/api/calm/bridge', { action: 'start' });
+    await t.post('/api/calm/world/eula', { accept: true });
+    const started = await t.post('/api/calm/world/start', { version: '1.21.6' });
+    assert.equal(started.status, 200, started.body && started.body.error);
+    kit.emit('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"');
+    await wait(40);
+    kit.emit('[12:00:01] [Server thread/INFO]: Alex joined the game');
+    await wait(80);
+    return { t, token: setup.body.token };
+  }
+
+  test('Minecraft menu, help, and games arrive as complete short tellraw lines', async () => {
+    const { minecraftMenuLines, gamesListLines } = await import('./src/mini-games.mjs');
+    for (const line of [...minecraftMenuLines(), ...gamesListLines()]) assert.ok(line.length < 220, line);
+    assert.ok(minecraftMenuLines().some((line) => line.includes('!clear')));
+    assert.ok(minecraftMenuLines().length >= 2);
+    const kit = fakeWorldKit();
+    await startPrivateWorld(kit);
+    clock += 3000;
+    kit.emit('[12:00:02] [Server thread/INFO]: <Alex> menu');
+    await wait(80);
+    const menuSaid = kit.said.join('\n');
+    assert.match(menuSaid, /!clear/);
+    assert.match(menuSaid, /build a tower here/);
+    for (const line of kit.said) assert.ok(line.length <= 220, line);
+    clock += 3000;
+    kit.said.length = 0;
+    kit.emit('[12:00:03] [Server thread/INFO]: <Alex> help');
+    await wait(80);
+    assert.match(kit.said.join('\n'), /!clear/);
+    clock += 3000;
+    kit.said.length = 0;
+    kit.emit('[12:00:04] [Server thread/INFO]: <Alex> games');
+    await wait(80);
+    assert.match(kit.said.join('\n'), /!play obby/);
+    assert.match(kit.said.join('\n'), /!undo/);
+    for (const line of kit.said) assert.ok(line.length <= 220, line);
+  });
+
+  test('Minecraft undo snapshots use distinct slots and !stop drops the mini-game backup', async () => {
+    const kit = fakeWorldKit();
+    await startPrivateWorld(kit);
+    clock += 3000;
+    kit.emit('[12:00:02] [Server thread/INFO]: <Alex> !build tower');
+    await wait(80);
+    clock += 3000;
+    kit.emit('[12:00:03] [Server thread/INFO]: Steve joined the game');
+    await wait(40);
+    clock += 3000;
+    kit.emit('[12:00:04] [Server thread/INFO]: <Steve> !build house');
+    await wait(80);
+    const parks = kit.cmds.filter((c) => /^clone /.test(c) && / 100\d\d 200 10000$/.test(c)).map((c) => c.trim().split(/\s+/).slice(-3).join(' '));
+    assert.ok(parks.length >= 2, kit.cmds.filter((c) => /^clone /.test(c)).join(' | '));
+    assert.notEqual(parks[0], parks[1], parks.join(' | '));
+    clock += 3000;
+    kit.emit('[12:00:05] [Server thread/INFO]: <Alex> !play obby');
+    await wait(80);
+    const clonesAfterObby = kit.cmds.filter((c) => /^clone /.test(c)).length;
+    clock += 3000;
+    kit.emit('[12:00:06] [Server thread/INFO]: <Alex> !stop');
+    await wait(80);
+    assert.ok(kit.cmds.filter((c) => /^clone /.test(c)).length > clonesAfterObby, 'stop restores the mini-game snapshot');
+    const clonesAfterStop = kit.cmds.filter((c) => /^clone /.test(c)).length;
+    clock += 3000;
+    kit.emit('[12:00:07] [Server thread/INFO]: <Alex> !undo');
+    await wait(80);
+    const undoClones = kit.cmds.filter((c) => /^clone /.test(c)).slice(clonesAfterStop);
+    assert.ok(kit.said.some((line) => /Undid the last build|no build to undo/i.test(line)), kit.said.join(' | '));
+    if (undoClones.length) {
+      const dest = undoClones[0].trim().split(/\s+/);
+      assert.ok(!parks.includes(dest.slice(1, 4).join(' ')) || dest[1] !== parks[parks.length - 1].split(' ')[0], 'undo after stop does not re-paste the stopped mini-game park as if it were still active');
+    }
+    clock += 3000;
+    kit.emit('[12:00:08] [Server thread/INFO]: <Alex> !undo');
+    await wait(80);
+    const alexUndo = kit.cmds.filter((c) => /^clone /.test(c)).at(-1);
+    assert.ok(alexUndo, 'Alex still has a house or tower backup after the stopped game is gone');
+    assert.match(alexUndo, /^clone 100\d\d 200 10000 /);
+  });
+
+  test('Roblox riddle start clears the previous mini-game from chat and Starter Packs', async () => {
+    const lua = fs.readFileSync(path.join(ROOT, 'roblox', 'SimpleAIBridge.luau'), 'utf8');
+    const place = fs.readFileSync(path.join(ROOT, 'roblox', 'starter.rbxlx'), 'utf8');
+    for (const src of [lua, place]) {
+      assert.match(src, /job\.action == "stop" or job\.action == "riddle"/);
+      assert.match(src, /data\.action == "stop" or data\.action == "riddle"/);
+    }
+    const t = await boot();
+    await t.post('/api/calm/setup', { lang: 'en', game: 'roblox', ai: 'none', safety: 'family' });
+    await t.post('/api/calm/bridge', { action: 'start' });
+    await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    const chatRiddle = await t.post('/api/calm/roblox/chat', { text: '!play riddle', player: 'R1', userId: 41 });
+    assert.equal(chatRiddle.body.action, 'riddle');
+    await t.post('/api/calm/starter', { id: 'obby', game: 'roblox' });
+    const started = await t.post('/api/calm/starter', { id: 'riddle', game: 'roblox' });
+    assert.equal(started.body.ok, true);
+    assert.equal(started.body.action, 'riddle');
+    const pending = await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    const actions = (pending.body.pending || []).map((job) => job.action);
+    assert.ok(actions.includes('stop') || actions.includes('riddle'), JSON.stringify(pending.body.pending));
+    assert.ok(actions.includes('riddle'));
+    assert.ok(actions.includes('stop'), 'Starter Pack riddle asks Roblox to clear the last mini-game first');
+  });
+
+  test('Roblox undo skips destroyed mini-game models and never deletes protected names', async () => {
+    const lua = fs.readFileSync(path.join(ROOT, 'roblox', 'SimpleAIBridge.luau'), 'utf8');
+    const place = fs.readFileSync(path.join(ROOT, 'roblox', 'starter.rbxlx'), 'utf8');
+    for (const src of [lua, place]) {
+      assert.match(src, /while #stack > 0 do/);
+      assert.match(src, /dropUndoModel/);
+      assert.match(src, /not MINI_GAME_NAMES\[item\.Name\]/);
+      assert.match(src, /PROTECTED_NAMES/);
+      assert.match(src, /Baseplate/);
+      assert.match(src, /SpawnLocation/);
+      assert.match(src, /AIBuddy/);
+    }
+  });
+
+  test('Pro Add-On Pack import and delete need the Parent PIN when one is set', async () => {
+    const pack = { format: 'simple-ai-bridge-addon-pack', id: 'pin-test-pack', name: 'Pin Test Pack', kind: 'minigame', description: 'A test.', creator: { name: 'A Friend', url: 'https://example.org/' }, game: { teams: 0, durationSec: 60, steps: [{ at: 0, say: 'Hello' }] } };
+    const t = await boot();
+    assert.equal((await t.post('/api/parent-pin', { pin: '2468' })).status, 200);
+    const missing = await t.post('/api/packs/import', { json: JSON.stringify(pack) });
+    assert.equal(missing.status, 403);
+    assert.match(missing.body.error, /Parent PIN/);
+    const wrong = await t.post('/api/packs/import', { json: JSON.stringify(pack), pin: '0000' });
+    assert.equal(wrong.status, 403);
+    const imported = await t.post('/api/packs/import', { json: JSON.stringify(pack), pin: '2468' });
+    assert.equal(imported.status, 200, JSON.stringify(imported.body));
+    const delMissing = await hreq(t.base, '/api/packs/pin-test-pack', { method: 'DELETE' });
+    assert.equal(delMissing.status, 403);
+    const delWrong = await hreq(t.base, '/api/packs/pin-test-pack', { method: 'DELETE', body: { pin: '0000' } });
+    assert.equal(delWrong.status, 403);
+    const delOk = await hreq(t.base, '/api/packs/pin-test-pack', { method: 'DELETE', body: { pin: '2468' } });
+    assert.equal(delOk.status, 200, JSON.stringify(delOk.body));
+  });
+
+  test('full Duong and Barangay names are hidden, including trailing words', async () => {
+    const { filterText } = await import('./src/calm-safety.mjs');
+    const viet = filterText('Meet me at 12 Duong Le Loi tonight', family);
+    assert.match(viet.text, /\[hidden\]/);
+    assert.doesNotMatch(viet.text, /Loi/);
+    assert.doesNotMatch(viet.text, /Le Loi/);
+    const folded = filterText('Meet me at 12 Đường Le Loi tonight', family);
+    assert.match(folded.text, /\[hidden\]/);
+    assert.doesNotMatch(folded.text, /Loi/);
+    const barangay = filterText('I live at Barangay San Jose', family);
+    assert.match(barangay.text, /\[hidden\]/);
+    assert.doesNotMatch(barangay.text, /Jose/);
+    assert.doesNotMatch(barangay.text, /San Jose/);
+  });
+
+  test('Minecraft says a short notice when quiet hours, a schedule, or play time block chat', async () => {
+    const kit = fakeWorldKit();
+    const { t, token } = await startPrivateWorld(kit);
+    const turnedOn = await t.post('/api/calm/safety', { profiles: { young: { quietOn: true, start: '00:00', end: '23:59' } } }, { 'x-parent-token': token });
+    assert.equal(turnedOn.status, 200);
+    clock += 3000;
+    kit.emit('[12:00:02] [Server thread/INFO]: <Alex> !play obby');
+    await wait(80);
+    assert.ok(kit.said.some((line) => /Quiet hours/.test(line)), kit.said.join(' | '));
+    assert.ok(!kit.cmds.some((c) => /lime_wool/.test(c)));
+
+    const kit2 = fakeWorldKit();
+    const second = await startPrivateWorld(kit2);
+    const now = new Date(clock);
+    const startHour = String((now.getHours() + 3) % 24).padStart(2, '0');
+    const endHour = String((now.getHours() + 4) % 24).padStart(2, '0');
+    const scheduled = await second.t.post('/api/calm/safety', { profiles: { young: { scheduleOn: true, scheduleStart: startHour + ':00', scheduleEnd: endHour + ':00' } } }, { 'x-parent-token': second.token });
+    assert.equal(scheduled.status, 200);
+    clock += 3000;
+    kit2.emit('[12:00:02] [Server thread/INFO]: <Alex> !build tower');
+    await wait(80);
+    assert.ok(kit2.said.some((line) => /outside the play time/.test(line)), kit2.said.join(' | '));
+
+    const kit3 = fakeWorldKit();
+    const third = await startPrivateWorld(kit3);
+    const timed = await third.t.post('/api/calm/play-time', { minutes: 1 }, { 'x-parent-token': third.token });
+    assert.equal(timed.status, 200);
+    clock += 120000;
+    kit3.emit('[12:00:02] [Server thread/INFO]: <Alex> !play race');
+    await wait(80);
+    assert.ok(kit3.said.some((line) => /Play time is used up/.test(line)), kit3.said.join(' | '));
+  });
+
+  test('Check for Updates says you are up to date when current is the latest or newer', async () => {
+    const { checkForUpdates, compareSemver } = await import('./src/updates.mjs');
+    assert.equal(compareSemver('1.0.0', '0.9.5'), 1);
+    assert.equal(compareSemver('1.0.0', '1.0.0'), 0);
+    assert.equal(compareSemver('1.0.0', '1.0.1'), -1);
+    const older = await checkForUpdates({
+      current: '1.0.0',
+      fetchImpl: async () => new Response(JSON.stringify({ tag_name: 'v0.9.5' }), { status: 200, headers: { 'content-type': 'application/json' } }),
+    });
+    assert.equal(older.upToDate, true);
+    assert.match(older.message, /You're up to date/);
+    assert.match(older.message, /1\.0\.0/);
+    assert.ok(!older.steps.some((line) => /Download the zip/.test(line)));
+    const same = await checkForUpdates({
+      current: '1.0.0',
+      fetchImpl: async () => new Response(JSON.stringify({ tag_name: 'v1.0.0' }), { status: 200, headers: { 'content-type': 'application/json' } }),
+    });
+    assert.equal(same.upToDate, true);
+    assert.match(same.steps.join(' '), /You're up to date/);
+    const newer = await checkForUpdates({
+      current: '1.0.0',
+      fetchImpl: async () => new Response(JSON.stringify({ tag_name: 'v1.0.1' }), { status: 200, headers: { 'content-type': 'application/json' } }),
+    });
+    assert.equal(newer.upToDate, false);
+    assert.ok(newer.steps.some((line) => /Download the zip/.test(line)));
+  });
+
+  test('Windows has one obvious starter file and first-time popup notes', () => {
+    const bats = fs.readdirSync(ROOT).filter((n) => n.toLowerCase().endsWith('.bat'));
+    assert.deepEqual(bats, ['01 - DOUBLE CLICK TO START.bat']);
+    const bat = fs.readFileSync(path.join(ROOT, '01 - DOUBLE CLICK TO START.bat'), 'utf8');
+    for (const s of ['server.mjs', 'Unblock-File', 'node.exe', 'winget install OpenJS.NodeJS.LTS', 'SAB_CALM=1', 'wait-for-bridge.mjs', 'Please unzip the folder first']) assert.ok(bat.includes(s), s);
+    const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+    const docs = fs.readFileSync(path.join(ROOT, 'docs', 'index.html'), 'utf8');
+    for (const src of [readme, docs]) {
+      assert.match(src, /First-time Windows popups/);
+      assert.match(src, /01 - DOUBLE CLICK TO START\.bat/);
+      assert.match(src, /Windows protected your PC/);
+      assert.match(src, /More info/);
+      assert.match(src, /Run anyway/);
+      assert.match(src, /Node\.js JavaScript Runtime/);
+      assert.match(src, /node\.exe/);
+      assert.match(src, /java\.exe/);
+      assert.match(src, /127\.0\.0\.1/);
+    }
+    assert.match(docs, /Built by a dad in Tasmania for his kids\./);
+    assert.ok(!readme.includes('Start-SimpleAIBridge.bat'));
+    assert.ok(!docs.includes('Start-SimpleAIBridge.bat'));
+  });
+});
+
