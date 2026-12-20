@@ -2589,7 +2589,7 @@ describe('v0.8: version, docs, audit headers and calm launchers', () => {
     const child = spawn(process.execPath, [path.join(ROOT, 'server.mjs')], { env: { ...process.env, SAB_CALM: '1', PORT: '0', DATA_DIR: dd, CONNECTOR_CONFIG: cf, DEMO_MODE: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = ''; child.stdout.on('data', (c) => { out += c; }); child.stderr.on('data', (c) => { out += c; });
     const exited = new Promise((r) => child.on('exit', (code) => r(code)));
-    for (let i = 0; i < 100 && !/http:\/\/localhost:\d+/.test(out); i++) await sleep(50);
+    for (let i = 0; i < 100 && !(/http:\/\/localhost:\d+/.test(out) && /Stop & Close Completely/.test(out)); i++) await sleep(50);
     try {
       const lines = out.trim().split('\n').filter(Boolean);
       assert.equal(lines.length, 3, out); assert.match(out, /http:\/\/localhost:(\d+)/);
