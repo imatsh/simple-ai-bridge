@@ -24,7 +24,7 @@ import { robloxPartOk } from './roblox-blocks.mjs';
 import { blockAllowed } from './features.mjs';
 import { ROOT } from './config.mjs';
 import { launchTarget, maskSecret, readLocalModels, pickModel, STARTER_MODELS, detectMinecraftEditions, detectCloudProvider, CLOUD_DEFAULTS } from './launch.mjs';
-import { createLocalWorld, createMateWorld, detectBuildShape, minecraftHelpLines, PLAYER_NAME, BUILD_SHAPES } from './local-world.mjs';
+import { createLocalWorld, createMateWorld, detectBuildShape, findNamedShape, minecraftHelpLines, playHelpLines, parsePlayCommand, unknownBuildThing, unknownBuildReply, PLAYER_NAME } from './local-world.mjs';
 
 const LANG = /^[A-Za-z0-9_-]{1,40}$/;
 const GAMES = new Set(['', 'minecraft', 'roblox', 'both']);
@@ -488,16 +488,15 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     robloxPingAt = now();
     return { status: 200, body: { ok: true, connected: true } };
   }
-  function buildAction(text) {
-    const q = String(text || '').toLowerCase();
-    if (/\bferris\b/.test(q)) return 'ferris';
-    if (/\barch\b/.test(q)) return 'arch';
-    if (/\btower\b/.test(q)) return 'tower';
+  function buildAction(text, lastShape = '') {
+    const shape = detectBuildShape(text, lastShape);
+    if (shape) return shape;
+    if (/\bferris\b/.test(String(text || '').toLowerCase())) return 'ferris';
     return '';
   }
   function buddyPrompt(game) {
     if (game === 'minecraft') return 'You are an AI Buddy inside Minecraft on this computer. You are not in a park and there is no Ferris wheel. Reply in one or two short sentences. Never claim that you built something unless the game code already built it. You can tell the player to say build a tower, house, arch, bridge, or castle, or to type !menu.';
-    return 'You are a kids-friendly play buddy in Roblox. Reply in one or two short sentences. You may suggest a tower, an arch, or a ferris wheel.';
+    return 'You are a kids-friendly play buddy in Roblox. Reply in one or two short sentences. Never claim that you built something unless the game code already built it. You can tell the player to say build a house, tower, castle, bridge, or arch, or to type !menu. A ferris wheel still works if they ask for one.';
   }
   async function askAi(text, { game = 'roblox' } = {}) {
     const model = config?.ai?.ollama?.model || 'llama3.2';
@@ -564,6 +563,16 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   }
   const robloxCool = new Map();
   const sessionChat = new Map();
+  const robloxBuildHint = new Map();
+  function rememberRoblox(who, reply) {
+    const lines = sessionChat.get(who) || [];
+    lines.push(reply);
+    sessionChat.set(who, lines.slice(-20));
+  }
+  function robloxDeterministic(who, reply, action = '') {
+    rememberRoblox(who, reply);
+    return { status: 200, body: { ok: true, allowed: true, reply, action } };
+  }
   async function robloxChat(body) {
     if (typeof body.text !== 'string') return { status: 400, body: { ok: false, error: 'Chat text must be words.' } };
     const blockedPlay = playBlocked();
@@ -577,13 +586,25 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       const blocked = filterText(incoming.text, { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
       return { status: 200, body: { ok: true, allowed: false, reply: blocked.text, action: '' } };
     }
-    const raw = await askAi(incoming.text, { game: 'roblox' });
+    const line = incoming.text;
+    const command = parsePlayCommand(line);
+    if (command && (command.cmd === 'menu' || command.cmd === 'help')) return robloxDeterministic(who, playHelpLines().join(' '));
+    if (command && command.cmd === 'undo') return robloxDeterministic(who, 'Undid the last build! You can build again.', 'undo');
+    const hinted = findNamedShape(line);
+    if (hinted) robloxBuildHint.set(who, hinted);
+    const shape = detectBuildShape(line, robloxBuildHint.get(who) || '');
+    if (shape) {
+      robloxBuildHint.set(who, shape);
+      return robloxDeterministic(who, 'I built a ' + shape + ' beside you. Type !undo to put it back.', shape);
+    }
+    if (/\bferris\b/.test(line.toLowerCase())) return robloxDeterministic(who, 'I built a ferris wheel beside you. Type !undo to put it back.', 'ferris');
+    const unknown = unknownBuildThing(line);
+    if (unknown) return robloxDeterministic(who, unknownBuildReply(unknown));
+    const raw = await askAi(line, { game: 'roblox' });
     const outgoing = filterText(String(raw).slice(0, 400), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
     if (!outgoing.ok) store.addLog({ rule: outgoing.flags[0] || 'filter', summary: plainFlag(outgoing.flags[0]) });
-    const lines = sessionChat.get(who) || [];
-    lines.push(outgoing.text);
-    sessionChat.set(who, lines.slice(-20));
-    return { status: 200, body: { ok: true, allowed: outgoing.ok, reply: outgoing.text, action: outgoing.ok ? buildAction(incoming.text) : '' } };
+    rememberRoblox(who, outgoing.text);
+    return { status: 200, body: { ok: true, allowed: outgoing.ok, reply: outgoing.text, action: outgoing.ok ? buildAction(line, robloxBuildHint.get(who) || '') : '' } };
   }
   function plainFlag(flag) {
     return ({ secrecy: 'A line asked a child to keep a secret.', heavy: 'A heavy topic was stopped.', blocklist: 'A family blocklist word was stopped.', romantic: 'A romantic line was stopped.', global: 'A harmful line was stopped.', language: 'A language filter stopped a line.', scary: 'A scary line was stopped.', gore: 'A gore line was stopped.', violence: 'A violence line was stopped.' })[flag] || 'A chat line was stopped.';
@@ -600,41 +621,47 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (playBlocked()) return;
     if (!PLAYER_NAME.test(String(name || ''))) return;
     const rawLine = String(text || '').slice(0, 240).trim();
-    const lower = rawLine.toLowerCase();
-    if (lower === '!menu' || lower === '!help') {
+    const command = parsePlayCommand(rawLine);
+    if (command && (command.cmd === 'menu' || command.cmd === 'help')) {
       await sayBuddy(minecraftHelpLines().join(' '));
       return;
     }
-    if (lower === '!undo') {
+    if (command && command.cmd === 'undo') {
       const undone = await world.undoLast();
-      await sayBuddy(undone.ok ? 'The last build was put back. You can build again.' : (undone.error || 'There is no build to undo yet.'));
+      await sayBuddy(undone.ok ? 'Undid the last build! You can build again.' : (undone.error || 'There is no build to undo yet.'));
       return;
     }
-    if (lower === '!day') {
+    if (command && command.cmd === 'day') {
       await world.runSafe('time set day');
       await sayBuddy('It is daytime now.');
       return;
     }
-    if (lower === '!clear') {
+    if (command && command.cmd === 'clear') {
       await world.runSafe('weather clear');
       await sayBuddy('The weather is clear.');
       return;
     }
-    if (lower === '!creative' || lower === '!survival') {
-      const mode = lower === '!survival' ? 'survival' : 'creative';
+    if (command && (command.cmd === 'creative' || command.cmd === 'survival')) {
+      const mode = command.cmd === 'survival' ? 'survival' : 'creative';
       store.data.worldMode = mode;
       store.save();
       await world.applyGameMode(mode);
       await sayBuddy('This private world is now ' + mode + '.');
       return;
     }
-    const hinted = BUILD_SHAPES.find((shape) => new RegExp('\\b' + shape + '\\b').test(lower));
+    const hinted = findNamedShape(rawLine);
     if (hinted) lastBuildHint.set(name, hinted);
     const shape = detectBuildShape(rawLine, lastBuildHint.get(name) || '');
     if (shape) {
+      await sayBuddy('Building a ' + shape + '...');
       const built = await world.buildShape(name, shape, { kids: store.data.safety !== 'adult' });
       if (built.ok) lastBuildHint.set(name, shape);
       await sayBuddy(built.ok ? ('I built a ' + shape + ' beside you. Type !undo to put it back.') : (built.error || 'I could not build that just now.'));
+      return;
+    }
+    const unknown = unknownBuildThing(rawLine);
+    if (unknown) {
+      await sayBuddy(unknownBuildReply(unknown));
       return;
     }
     const incoming = filterText(rawLine, { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'in', topics: store.topicsFor() });
@@ -773,11 +800,23 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     'Minecraft for Windows (Bedrock) cannot join that private Java world. Switch to Minecraft: Java Edition in the Minecraft Launcher.',
     'A mate world needs a parent PIN. The usual home is this PC only.',
     'Roblox: open starter.rbxlx in Roblox Studio, allow HTTP requests if asked, press Play, and chat to the NPC.',
+    'Roblox HTTP: in Studio open Game Settings, then Security, and turn on Allow HTTP Requests.',
+    'If the Roblox NPC is not replying: leave Simple AI Bridge open, turn on Allow HTTP Requests, press Play, and say hi in chat.',
+    'Roblox with friends: Studio Playtest is just for you. Publish the game in Roblox Studio to play with friends. You can set it to Friends Only. It works in your own Roblox games, or any game built with Simple AI. It runs as an NPC, so it follows Roblox\'s rules.',
+    'Minecraft with friends: Play Solo stays on this computer. Join a Mate\'s World needs the Parent PIN. Kids-friendly filters stay on. Stick to private or mate worlds, not public servers.',
     'Starter packs are on Calm Home after the game is connected. Try a starter pack.',
   ].join(' ');
   function fallbackHelp(question, snap) {
     const q = String(question || '').toLowerCase();
-    if (snap.selectedGame === 'roblox' || /roblox|studio/.test(q)) return 'Open starter.rbxlx in Roblox Studio. Turn on Allow HTTP Requests in Game Settings, Security, then press Play and say hi in chat.';
+    const roblox = snap.selectedGame === 'roblox' || /roblox|studio/.test(q);
+    if (/enable http|allow http|http requests|how do i enable http/.test(q)) return 'In Roblox Studio, open Game Settings, then Security, and turn on Allow HTTP Requests. Then press Play and say hi in chat.';
+    if (/npc isn.?t replying|npc not replying|npc is not replying|isn.?t replying/.test(q)) return 'Leave Simple AI Bridge open on this computer. In Roblox Studio, turn on Allow HTTP Requests, press Play, and say hi in chat. The NPC replies after the buddy on this computer answers.';
+    if (/play with friends|with friends/.test(q)) {
+      if (roblox) return 'Studio Playtest is just for you. To play with friends, publish your game in Roblox Studio. You can set it to Friends Only. It works in your own Roblox games, or any game built with Simple AI. It runs as an NPC, so it follows Roblox\'s rules.';
+      return 'Play Solo stays privately on this computer. To play with a friend, a parent unlocks Join a Mate\'s World with the Parent PIN. Kids-friendly filters stay on. Stick to private or mate worlds, not public servers.';
+    }
+    if (/which pack first|pack first/.test(q)) return 'Starter packs appear after the game is connected. Press Try a starter pack.';
+    if (roblox) return 'Open starter.rbxlx in Roblox Studio. Turn on Allow HTTP Requests in Game Settings, Security, then press Play and say hi in chat.';
     if (/bedrock|windows/.test(q) || (snap.minecraftEditions && snap.minecraftEditions.bedrock && !snap.minecraftEditions.java)) return 'I see Minecraft for Windows (Bedrock) on this PC — open the Minecraft Launcher and pick Minecraft: Java Edition on the left sidebar (it\'s included with PC Minecraft), then click Play.';
     if (snap.minecraftEditions && snap.minecraftEditions.java && !/roblox|pack|server|curse|mod/.test(q)) return 'Java Edition is on this PC. Click Start Private World (This PC only), then join with localhost.';
     if (/server|curse|mod|mate/.test(q)) return 'A mate world needs a parent PIN. This PC stays the usual home.';
@@ -798,7 +837,8 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     };
     let reply = fallbackHelp(incoming.text, snap);
     let fallback = true;
-    if (snap.ollamaReady) {
+    const knownHelp = /enable http|allow http|http requests|npc isn.?t replying|npc not replying|npc is not replying|play with friends|which pack first|pack first/i.test(incoming.text);
+    if (!knownHelp && snap.ollamaReady) {
       try {
         const chat = await ollamaChat({
           model: snap.modelName || 'llama3.2',

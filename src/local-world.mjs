@@ -13,6 +13,16 @@ export const CHAT_LINE = /^\[[^\]]+\] \[Server thread\/INFO\]: <([A-Za-z0-9_.]{1
 export const JOIN_LINE = /^\[[^\]]+\] \[Server thread\/INFO\]: ([A-Za-z0-9_]{1,16}) joined the game$/;
 export const PLAYER_NAME = /^[A-Za-z0-9_]{1,16}$/;
 export const BUILD_SHAPES = ['tower', 'house', 'arch', 'bridge', 'castle'];
+const BUILD_VERBS = ['build', 'make', 'create', 'place', 'spawn', 'put'];
+const SHAPE_WORDS = {
+  tower: ['tower'],
+  house: ['house', 'hut', 'cabin', 'cottage'],
+  arch: ['arch'],
+  bridge: ['bridge'],
+  castle: ['castle', 'fort', 'fortress'],
+};
+const UNDO_LINE = /^!?\s*undo(\s+(that|it|last|build))?[.!?]*$/i;
+const PLAY_COMMANDS = new Set(['menu', 'help', 'undo', 'build', 'day', 'clear', 'creative', 'survival']);
 const UNDO_PARK = { x: 10000, y: 200, z: 10000 };
 const MAX_SPAN = { w: 9, h: 8, d: 9 };
 
@@ -119,16 +129,138 @@ export function parsePlayerPos(text) {
   return null;
 }
 
+function tokensOf(text) {
+  return String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+function stemWord(word) {
+  const w = String(word || '').toLowerCase();
+  if (w.length >= 5 && w.endsWith('ing')) return w.slice(0, -3);
+  if (w.length >= 5 && w.endsWith('es')) return w.slice(0, -2);
+  if (w.length >= 4 && w.endsWith('s') && !w.endsWith('ss')) return w.slice(0, -1);
+  return w;
+}
+
+function editDistanceOne(a, b) {
+  if (a === b) return true;
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > 1) return false;
+  if (la === lb) {
+    const diffs = [];
+    for (let i = 0; i < la; i++) if (a[i] !== b[i]) diffs.push(i);
+    if (diffs.length === 1) return true;
+    return diffs.length === 2 && diffs[1] === diffs[0] + 1 && a[diffs[0]] === b[diffs[1]] && a[diffs[1]] === b[diffs[0]];
+  }
+  const longer = la > lb ? a : b;
+  const shorter = la > lb ? b : a;
+  let i = 0;
+  let j = 0;
+  let skips = 0;
+  while (i < longer.length && j < shorter.length) {
+    if (longer[i] === shorter[j]) { i++; j++; }
+    else {
+      skips++;
+      i++;
+      if (skips > 1) return false;
+    }
+  }
+  return true;
+}
+
+function wordMatchesTarget(token, target) {
+  const word = String(token || '').toLowerCase();
+  const want = String(target || '').toLowerCase();
+  if (!word || !want) return false;
+  if (word === want) return true;
+  if (want.length < 4) return false;
+  if (word.length < 4) return false;
+  const stem = stemWord(word);
+  if (stem === want || word === want + 's' || word === want + 'es' || word === want + 'ing') return true;
+  if (stem.length >= 4 && (stem === want || editDistanceOne(stem, want))) return true;
+  return editDistanceOne(word, want);
+}
+
+export function findNamedShape(text) {
+  const q = String(text || '').toLowerCase();
+  const words = tokensOf(q);
+  for (const shape of BUILD_SHAPES) {
+    for (const name of SHAPE_WORDS[shape]) {
+      if (name.length < 4) {
+        if (new RegExp('\\b' + name + '\\b').test(q)) return shape;
+      } else if (words.some((word) => wordMatchesTarget(word, name))) {
+        return shape;
+      }
+    }
+  }
+  return '';
+}
+
+function hasBuildVerb(text) {
+  const q = String(text || '').trim().toLowerCase();
+  if (/^!\s*build\b/.test(q)) return true;
+  return tokensOf(q).some((word) => BUILD_VERBS.some((verb) => (verb.length < 4 ? word === verb : wordMatchesTarget(word, verb))));
+}
+
+export function isHowToQuestion(text) {
+  const q = String(text || '').trim().toLowerCase();
+  if (/^(how|what|why|when|where|who)\b/.test(q)) return true;
+  if (/\bhow (do|can|to|would|should|does)\b/.test(q)) return true;
+  return /\?$/.test(q) && /\b(how|what|why)\b/.test(q);
+}
+
+export function isUndoRequest(text) {
+  return UNDO_LINE.test(String(text || '').trim());
+}
+
+export function parsePlayCommand(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return null;
+  if (isUndoRequest(raw)) return { cmd: 'undo', rest: '' };
+  const hit = raw.match(/^!\s*([A-Za-z]+)(?:\s+(.*))?$/);
+  if (!hit) return null;
+  const cmd = hit[1].toLowerCase();
+  if (!PLAY_COMMANDS.has(cmd)) return null;
+  return { cmd, rest: String(hit[2] || '').trim() };
+}
+
 export function detectBuildShape(text, lastShape = '') {
   const q = String(text || '').trim().toLowerCase();
-  const cmd = q.match(/^!build\s+(tower|house|arch|bridge|castle)\b/);
-  if (cmd) return cmd[1];
-  const named = BUILD_SHAPES.find((shape) => new RegExp('\\b' + shape + '\\b').test(q));
-  const wantsBuild = /\b(build|make|create|place|spawn|put)\b/.test(q) || /^!build\b/.test(q);
+  const cmd = q.match(/^!\s*build(?:\s+(.+))?$/);
+  if (cmd) {
+    const named = findNamedShape(cmd[1] || '') || findNamedShape(q);
+    if (named) return named;
+    if (!(cmd[1] || '').trim() && BUILD_SHAPES.includes(lastShape)) return lastShape;
+    return '';
+  }
+  const named = findNamedShape(q);
+  const wantsBuild = hasBuildVerb(q);
   if (wantsBuild && named) return named;
-  if ((/\bbuild it here\b/.test(q) || /\bbuild here\b/.test(q) || q === '!build') && BUILD_SHAPES.includes(lastShape)) return lastShape;
+  if ((/\bbuild it here\b/.test(q) || /\bbuild here\b/.test(q) || /^!\s*build$/.test(q)) && BUILD_SHAPES.includes(lastShape)) return lastShape;
   if (named && wantsBuild && /\bhere\b/.test(q)) return named;
   return '';
+}
+
+export function unknownBuildThing(text) {
+  const raw = String(text || '').trim();
+  if (!raw || isHowToQuestion(raw) || detectBuildShape(raw) || isUndoRequest(raw)) return '';
+  const parsed = parsePlayCommand(raw);
+  const bangBuild = !!(parsed && parsed.cmd === 'build');
+  if (!bangBuild && !hasBuildVerb(raw)) return '';
+  const body = bangBuild ? parsed.rest : raw;
+  if (bangBuild && !String(body || '').trim()) return '';
+  const skip = new Set(['me', 'us', 'a', 'an', 'the', 'my', 'our', 'please', 'here', 'it', 'this', 'that', 'some', 'for']);
+  const words = tokensOf(body);
+  let i = 0;
+  while (i < words.length && (skip.has(words[i]) || BUILD_VERBS.some((verb) => verb.length < 4 ? words[i] === verb : wordMatchesTarget(words[i], verb)))) i++;
+  const thing = String(words[i] || '').slice(0, 40);
+  if (!thing || findNamedShape(thing) || skip.has(thing)) return bangBuild ? 'that' : '';
+  return thing;
+}
+
+export function unknownBuildReply(thing) {
+  const clean = String(thing || 'that').replace(/[^a-z0-9 -]/gi, '').trim().slice(0, 40) || 'that';
+  return "I don't know how to build a " + clean + " yet! Right now I can build a house, tower, castle, bridge, or arch — type !menu to see everything I can do.";
 }
 
 export function minecraftHelpLines() {
@@ -136,6 +268,10 @@ export function minecraftHelpLines() {
     'Commands: !menu  !help  !build tower  !build house  !build arch  !build bridge  !build castle  !undo  !creative  !survival  !day  !clear',
     'Or say "build a tower here". Type !undo to put the last build back.',
   ];
+}
+
+export function playHelpLines() {
+  return minecraftHelpLines();
 }
 
 function clampY(y) {
@@ -252,7 +388,7 @@ export function createLocalWorld({
   runningVersion = '',
 } = {}) {
   const worldDir = path.join(root, 'worlds', 'private');
-  const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false, runningClientVersion: runningVersion, lastUndo: null };
+  const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false, runningClientVersion: runningVersion, lastUndo: null, feedbackOff: false };
   const chatCool = new Map();
   const gameDir = minecraftDir({ platform, env, home });
   const modeNow = () => (typeof gameMode === 'function' ? gameMode() : gameMode) === 'survival' ? 'survival' : 'creative';
@@ -393,6 +529,9 @@ export function createLocalWorld({
       await client.connect();
       state.ready = true;
       state.message = 'The private world is ready.';
+      if (!state.feedbackOff) {
+        try { await client.send('gamerule sendCommandFeedback false'); state.feedbackOff = true; } catch { /* the next ready probe can try again */ }
+      }
       return true;
     } catch { return false; }
     finally { try { client.close(); } catch { /* already closed */ } }
@@ -513,12 +652,20 @@ export function createLocalWorld({
       state.child = child;
       state.running = true;
       state.ready = false;
+      state.feedbackOff = false;
       state.log = '';
       let outCarry = '';
       let errCarry = '';
       const onLine = (line) => {
         state.log = (state.log + line + '\n').slice(-4000);
-        if (/Done \(/i.test(line)) { state.ready = true; state.message = 'The private world is ready.'; }
+        if (/Done \(/i.test(line)) {
+          state.ready = true;
+          state.message = 'The private world is ready.';
+          if (!state.feedbackOff) {
+            state.feedbackOff = true;
+            Promise.resolve(rcon('gamerule sendCommandFeedback false')).catch(() => {});
+          }
+        }
         else if (/UnsupportedClassVersionError/i.test(line)) {
           state.ready = false;
           state.running = false;
@@ -591,6 +738,7 @@ export function createLocalWorld({
     state.running = false;
     state.ready = false;
     state.child = null;
+    state.feedbackOff = false;
     state.message = 'The private world is stopped.';
     return { ok: true, ...view() };
   }

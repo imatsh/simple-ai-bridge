@@ -5505,7 +5505,7 @@ describe('Playable Roblox place, private world, and cloud key setup', () => {
     const chat = await t.post('/api/calm/roblox/chat', { text: 'Please build a tower', player: 'Sam' });
     assert.equal(chat.status, 200);
     assert.equal(chat.body.action, 'tower');
-    assert.match(chat.body.reply, /buddy|Hello|Hi/i);
+    assert.match(chat.body.reply, /built a tower|buddy|Hello|Hi/i);
     const samplePhone = '0412' + ' 345 ' + '678';
     const blocked = await t.post('/api/calm/roblox/chat', { text: 'my phone is ' + samplePhone, player: 'Sam2' });
     assert.ok(!JSON.stringify(blocked.body).includes('0412'));
@@ -6028,5 +6028,227 @@ describe('v1 test8 final polish', () => {
     assert.match(css, /line-clamp:\s*2/);
     const sse = fs.readFileSync(path.join(ROOT, 'test.mjs'), 'utf8');
     assert.match(sse, /responses\.push\(r\)/);
+  });
+});
+
+describe('v1 test9 playtest polish', () => {
+  const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+
+  function fakeWorldKit() {
+    const said = [];
+    const cmds = [];
+    let stdoutFn = null;
+    const jar = Buffer.from('fake-server-jar');
+    const sha1 = crypto.createHash('sha1').update(jar).digest('hex');
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      if (u.includes('version_manifest')) return new Response(JSON.stringify({ latest: { release: '1.21.6' }, versions: [
+        { id: '1.21.6', type: 'release', url: 'https://piston-meta.mojang.com/v1/packages/demo/1.21.6.json' },
+      ] }), { status: 200 });
+      if (u.includes('1.21.6.json')) return new Response(JSON.stringify({ javaVersion: { majorVersion: 21 }, downloads: { server: { url: 'https://piston-data.mojang.com/v1/objects/' + sha1 + '/server.jar', sha1 } } }), { status: 200 });
+      if (u.includes('server.jar') || u.includes(sha1)) return new Response(jar, { status: 200 });
+      if (u.includes('/api/tags') || u.includes('/v1/models')) return new Response(JSON.stringify({ models: [{ name: 'llama3.2' }], data: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (u.includes('/api/chat')) {
+        fetchImpl.ollama = (fetchImpl.ollama || 0) + 1;
+        return new Response(JSON.stringify({ message: { content: 'Hello from the local model.' } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response('{}', { status: 404 });
+    };
+    fetchImpl.ollama = 0;
+    const rconFactory = () => ({
+      connect: async () => {},
+      send: async (cmd) => {
+        cmds.push(String(cmd));
+        if (String(cmd).startsWith('tellraw ')) {
+          try { said.push(JSON.parse(String(cmd).replace(/^tellraw @a /, '')).text); } catch { said.push(String(cmd)); }
+        }
+        if (String(cmd).startsWith('data get entity')) return 'Alex has the following entity data: [10.0d, 64.0d, 10.0d]';
+        return 'ok';
+      },
+      close() {},
+    });
+    const spawnImpl = () => {
+      const listeners = { exit: [] };
+      return {
+        stdout: { on(ev, fn) { if (ev === 'data') stdoutFn = fn; } },
+        stderr: { on() {} },
+        stdin: { write() { for (const fn of listeners.exit) fn(0); } },
+        on(ev, fn) { if (ev === 'exit') listeners.exit.push(fn); },
+        unref() {},
+        kill() { for (const fn of listeners.exit) fn(0); },
+      };
+    };
+    return {
+      said, cmds, fetchImpl, rconFactory, spawnImpl,
+      emit(line) { if (stdoutFn) stdoutFn(Buffer.from(line + '\n')); },
+    };
+  }
+
+  test('fuzzy, synonym, and negative build detection stay exact', async () => {
+    const { detectBuildShape, unknownBuildThing, parsePlayCommand, isUndoRequest } = await import('./src/local-world.mjs');
+    assert.equal(detectBuildShape('biuld castle here'), 'castle');
+    assert.equal(detectBuildShape('build me a fort'), 'castle');
+    assert.equal(detectBuildShape('build a hut'), 'house');
+    assert.equal(detectBuildShape('I hurt my leg'), '');
+    assert.equal(detectBuildShape('my house is here'), '');
+    assert.equal(detectBuildShape('how do I build a nether portal?'), '');
+    assert.equal(detectBuildShape('build a castel'), 'castle');
+    assert.equal(detectBuildShape('build a houes'), 'house');
+    assert.equal(detectBuildShape('build a fortres'), 'castle');
+    assert.equal(unknownBuildThing('build me a spaceship'), 'spaceship');
+    assert.equal(unknownBuildThing('how do I build a nether portal?'), '');
+    assert.equal(isUndoRequest('! undo'), true);
+    assert.equal(isUndoRequest('undo that'), true);
+    assert.equal(isUndoRequest("don't undo my castle"), false);
+    assert.equal(isUndoRequest('undoing'), false);
+    assert.deepEqual(parsePlayCommand('!  menu'), { cmd: 'menu', rest: '' });
+    assert.deepEqual(parsePlayCommand('! help'), { cmd: 'help', rest: '' });
+  });
+
+  test('Minecraft commands, unknown builds, progress, and RCON feedback stay deterministic', async () => {
+    const kit = fakeWorldKit();
+    const root = mkTmp();
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.6'), { recursive: true });
+    const t = await boot({}, { appRoot: root, fetchImpl: kit.fetchImpl, worldDeps: { fetchImpl: kit.fetchImpl, spawnImpl: kit.spawnImpl, rconFactory: kit.rconFactory, execFileImpl: (_b, _a, _o, cb) => cb(null, '', 'openjdk version "21.0.2"'), platform: 'linux', home: root, env: { HOME: root } } });
+    await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'local', safety: 'family' });
+    await t.post('/api/calm/bridge', { action: 'start' });
+    await t.post('/api/calm/world/eula', { accept: true });
+    const started = await t.post('/api/calm/world/start', { version: '1.21.6' });
+    assert.equal(started.status, 200, started.body && started.body.error);
+    kit.emit('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"');
+    await wait(80);
+    assert.ok(kit.cmds.includes('gamerule sendCommandFeedback false'), kit.cmds.join(' | '));
+    clock += 3000;
+    kit.emit('[12:00:01] [Server thread/INFO]: <Alex> !  menu');
+    await wait(80);
+    assert.ok(kit.said.some((line) => /!build tower/.test(line) && /!undo/.test(line)), kit.said.join(' | '));
+    clock += 3000;
+    kit.emit('[12:00:02] [Server thread/INFO]: <Alex> !build tower');
+    await wait(80);
+    assert.ok(kit.said.some((line) => /Building a tower/.test(line)), kit.said.join(' | '));
+    assert.ok(kit.said.some((line) => /built a tower/.test(line)));
+    clock += 3000;
+    kit.emit('[12:00:03] [Server thread/INFO]: <Alex> ! undo');
+    await wait(80);
+    assert.ok(kit.said.some((line) => /Undid the last build! You can build again\./.test(line)), kit.said.join(' | '));
+    clock += 3000;
+    kit.emit('[12:00:04] [Server thread/INFO]: <Alex> undo that');
+    await wait(80);
+    clock += 3000;
+    const beforeUndo = kit.said.length;
+    kit.emit("[12:00:05] [Server thread/INFO]: <Alex> don't undo my castle");
+    await wait(80);
+    assert.ok(!kit.said.slice(beforeUndo).some((line) => /Undid the last build/.test(line)), kit.said.join(' | '));
+    clock += 3000;
+    const beforeUnknown = kit.fetchImpl.ollama;
+    kit.emit('[12:00:06] [Server thread/INFO]: <Alex> build me a spaceship');
+    await wait(80);
+    assert.ok(kit.said.some((line) => /I don't know how to build a spaceship yet!/.test(line) && /house, tower, castle, bridge, or arch/.test(line)), kit.said.join(' | '));
+    assert.equal(kit.fetchImpl.ollama, beforeUnknown);
+    clock += 3000;
+    kit.emit('[12:00:07] [Server thread/INFO]: <Alex> how do I build a nether portal?');
+    await wait(120);
+    assert.ok(kit.fetchImpl.ollama >= 1);
+  });
+
+  test('Roblox chat uses the same menu, undo, fuzzy builds, and unknown-build intercept', async () => {
+    let ollama = 0;
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      if (u.includes('/api/tags')) return new Response(JSON.stringify({ models: [{ name: 'llama3.2' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (u.includes('/api/chat')) {
+        ollama++;
+        return new Response(JSON.stringify({ message: { content: 'Hello from the local model.' } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (u.includes('/v1/models')) return new Response(JSON.stringify({ data: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      return new Response('{}', { status: 404 });
+    };
+    const t = await boot({}, { fetchImpl });
+    await t.post('/api/calm/setup', { lang: 'en', game: 'roblox', ai: 'local', safety: 'family' });
+    await t.post('/api/calm/bridge', { action: 'start' });
+    const menu = await t.post('/api/calm/roblox/chat', { text: '!menu', player: 'R1', userId: 11 });
+    assert.equal(menu.status, 200);
+    assert.match(menu.body.reply, /!build tower/);
+    assert.equal(menu.body.action, '');
+    const undo = await t.post('/api/calm/roblox/chat', { text: '!undo', player: 'R2', userId: 12 });
+    assert.equal(undo.body.action, 'undo');
+    assert.match(undo.body.reply, /Undid the last build/);
+    const house = await t.post('/api/calm/roblox/chat', { text: 'build house', player: 'R3', userId: 13 });
+    assert.equal(house.body.action, 'house');
+    const castle = await t.post('/api/calm/roblox/chat', { text: 'build castle', player: 'R4', userId: 14 });
+    assert.equal(castle.body.action, 'castle');
+    const bridge = await t.post('/api/calm/roblox/chat', { text: 'build bridge', player: 'R5', userId: 15 });
+    assert.equal(bridge.body.action, 'bridge');
+    const fort = await t.post('/api/calm/roblox/chat', { text: 'build me a fort', player: 'R6', userId: 16 });
+    assert.equal(fort.body.action, 'castle');
+    const fuzzy = await t.post('/api/calm/roblox/chat', { text: 'biuld castle here', player: 'R7', userId: 17 });
+    assert.equal(fuzzy.body.action, 'castle');
+    const unknown = await t.post('/api/calm/roblox/chat', { text: 'build me a spaceship', player: 'R8', userId: 18 });
+    assert.equal(unknown.body.action, '');
+    assert.match(unknown.body.reply, /I don't know how to build a spaceship yet!/);
+    assert.equal(ollama, 0);
+    const question = await t.post('/api/calm/roblox/chat', { text: 'how do I build a nether portal?', player: 'R9', userId: 19 });
+    assert.equal(question.body.action, '');
+    assert.ok(ollama >= 1);
+  });
+
+  test('Roblox starter uses modern chat, fail-closed filters, five shapes, and stacked nameplates', () => {
+    const lua = fs.readFileSync(path.join(ROOT, 'roblox', 'SimpleAIBridge.luau'), 'utf8');
+    const place = fs.readFileSync(path.join(ROOT, 'roblox', 'starter.rbxlx'), 'utf8');
+    assert.match(place, /<Item class="TextChatService"/);
+    assert.match(place, /<token name="ChatVersion">1<\/token>/);
+    assert.match(place, /<token name="DisplayDistanceType">0<\/token>/);
+    assert.match(place, /StudsOffsetWorldSpace/);
+    assert.match(place, /Y>2\.6<\/Y>/);
+    assert.match(place, /Y>5\.4<\/Y>/);
+    assert.match(place, /message\.TextSource and message\.TextSource\.UserId == Players\.LocalPlayer\.UserId and message\.Status == Enum\.TextChatMessageStatus\.Success/);
+    assert.match(place, /ChatMakeSystemMessage/);
+    for (const src of [lua, place]) {
+      assert.match(src, /GetNonChatStringForBroadcastAsync/);
+      assert.match(src, /return studioClean\(text\)/);
+      assert.match(src, /if not RunService:IsStudio\(\) then\s+return nil/);
+      assert.match(src, /setWorldText\("Thinking\.\.\."\)/);
+      assert.match(src, /StudsOffsetWorldSpace/);
+      assert.match(src, /DisplayDistanceType/);
+      assert.match(src, /buildHouse/);
+      assert.match(src, /buildTower/);
+      assert.match(src, /buildCastle/);
+      assert.match(src, /buildBridge/);
+      assert.match(src, /buildArch/);
+      assert.match(src, /buildFerrisWheel/);
+      assert.match(src, /undoStacks/);
+      assert.match(src, /LookVector \* 14/);
+      assert.match(src, /Vector3\.new\(0, 0, -14\)|Vector3\.new\(0, y, -14\)/);
+      assert.match(src, /player\.Chatted/);
+    }
+    const docs = fs.readFileSync(path.join(ROOT, 'docs', 'index.html'), 'utf8');
+    assert.match(docs, /Built by a dad in Tasmania for his kids\./);
+  });
+
+  test('Calm Home switches Roblox helper chips and shows the Play Solo or With Friends guide', async () => {
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    const css = fs.readFileSync(path.join(ROOT, 'public', 'calm.css'), 'utf8');
+    const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'locales', 'en.json'), 'utf8'));
+    assert.equal(en.home.chipHttp, 'How do I enable HTTP?');
+    assert.equal(en.home.chipNpc, "NPC isn't replying");
+    assert.equal(en.home.chipFriends, 'How to play with friends?');
+    assert.equal(en.home.playGuideTitle, "Now you've tried it: Play Solo or With Friends");
+    assert.match(en.home.playSoloLead, /Stays privately on this computer/);
+    assert.match(en.home.playFriendsRoblox, /Works in your own Roblox games/);
+    assert.match(en.home.playFriendsRobloxStudio, /Studio Playtest is just for you/);
+    assert.match(js, /chipHttp/);
+    assert.match(js, /homeTab\(\) === 'roblox'/);
+    assert.match(js, /playGuideTitle/);
+    assert.match(js, /play-guide/);
+    assert.match(css, /\.play-cards/);
+    const t = await boot();
+    const http = await t.post('/api/calm/helper', { text: 'How do I enable HTTP?', game: 'roblox' });
+    assert.match(http.body.reply, /Allow HTTP Requests/);
+    const npc = await t.post('/api/calm/helper', { text: "NPC isn't replying", game: 'roblox' });
+    assert.match(npc.body.reply, /Allow HTTP Requests|say hi in chat/i);
+    const friends = await t.post('/api/calm/helper', { text: 'How to play with friends?', game: 'roblox' });
+    assert.match(friends.body.reply, /Friends Only|publish your game/i);
+    const pack = await t.post('/api/calm/helper', { text: 'Which pack first?', game: 'roblox' });
+    assert.match(pack.body.reply, /starter pack/i);
   });
 });

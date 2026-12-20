@@ -16,12 +16,14 @@ local pingWait = 4
 local httpNoticeShown = false
 local welcomePending = true
 local lastPathAt = 0
+local undoStacks = {}
+local PROTECTED_NAMES = { Baseplate = true, SpawnLocation = true, WelcomeSign = true, AIBuddy = true }
 
 local function showAiBadge(parent)
   local gui = Instance.new("BillboardGui")
   gui.Name = "AIDisclosure"
   gui.Size = UDim2.fromOffset(220, 48)
-  gui.StudsOffset = Vector3.new(0, 3, 0)
+  gui.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
   gui.AlwaysOnTop = true
   local label = Instance.new("TextLabel")
   label.Size = UDim2.fromScale(1, 1)
@@ -68,19 +70,23 @@ local function notice(text)
 end
 
 -- Fail closed when the filter answers with nothing. Unpublished Play Solo can throw, so that case uses a short local fallback.
+local function studioClean(text)
+  if not RunService:IsStudio() then
+    return nil
+  end
+  local clean = tostring(text or ""):gsub("[%c]", " "):sub(1, 180)
+  if clean == "" then
+    return nil
+  end
+  return clean
+end
+
 local function filterText(text, fromUserId)
   local ok, result = pcall(function()
     return TextService:FilterStringAsync(text, fromUserId)
   end)
   if not ok then
-    if not RunService:IsStudio() then
-      return nil
-    end
-    local clean = tostring(text or ""):gsub("[%c]", " "):sub(1, 180)
-    if clean == "" then
-      return nil
-    end
-    return clean
+    return studioClean(text)
   end
   if result == nil then
     return nil
@@ -89,7 +95,7 @@ local function filterText(text, fromUserId)
     return result:GetNonChatStringForBroadcastAsync()
   end)
   if not okRead or filtered == nil or filtered == "" then
-    return nil
+    return studioClean(text)
   end
   return filtered
 end
@@ -119,6 +125,7 @@ end
 
 Players.PlayerRemoving:Connect(function(player)
   sessionChat[player.UserId] = nil
+  undoStacks[player.UserId] = nil
 end)
 
 local function claimOwner(part)
@@ -176,13 +183,81 @@ local function brick(parent, name, size, pos, color)
   return part
 end
 
+local function groundY()
+  local base = workspace:FindFirstChild("Baseplate")
+  if base and base:IsA("BasePart") then
+    return math.max(0, base.Position.Y + (base.Size.Y / 2))
+  end
+  return 0
+end
+
+local function buildOrigin(player)
+  local y = groundY()
+  local fallback = Vector3.new(0, y, -14)
+  local character = player and player.Character
+  local hrp = character and character:FindFirstChild("HumanoidRootPart")
+  if hrp == nil then
+    return fallback
+  end
+  local pos = hrp.CFrame.Position + hrp.CFrame.LookVector * 14
+  return Vector3.new(pos.X, math.max(0, y), pos.Z)
+end
+
+local function buildHouse(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "BuddyHouse"
+  model.Parent = parent
+  local wood = Color3.fromRGB(196, 154, 98)
+  local roof = Color3.fromRGB(150, 78, 54)
+  brick(model, "WallBack", Vector3.new(10, 6, 1), origin + Vector3.new(0, 3, -4), wood)
+  brick(model, "WallLeft", Vector3.new(1, 6, 8), origin + Vector3.new(-5, 3, 0), wood)
+  brick(model, "WallRight", Vector3.new(1, 6, 8), origin + Vector3.new(5, 3, 0), wood)
+  brick(model, "WallFrontLeft", Vector3.new(3, 6, 1), origin + Vector3.new(-3.5, 3, 4), wood)
+  brick(model, "WallFrontRight", Vector3.new(3, 6, 1), origin + Vector3.new(3.5, 3, 4), wood)
+  brick(model, "DoorLintel", Vector3.new(4, 2, 1), origin + Vector3.new(0, 5, 4), wood)
+  brick(model, "Window", Vector3.new(2, 2, 0.4), origin + Vector3.new(-5, 3.5, 0), Color3.fromRGB(170, 220, 240))
+  brick(model, "Roof", Vector3.new(12, 1, 10), origin + Vector3.new(0, 6.5, 0), roof)
+  return model
+end
+
 local function buildTower(parent, origin)
   local model = Instance.new("Model")
   model.Name = "BuddyTower"
   model.Parent = parent
   for i = 1, 5 do
-    brick(model, "TowerBlock", Vector3.new(4, 2, 4), origin + Vector3.new(8, i * 2, 0), Color3.fromRGB(90, 160, 220))
+    brick(model, "TowerBlock", Vector3.new(4, 2, 4), origin + Vector3.new(0, i * 2 - 1, 0), Color3.fromRGB(90, 160, 220))
   end
+  return model
+end
+
+local function buildCastle(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "BuddyCastle"
+  model.Parent = parent
+  local stone = Color3.fromRGB(150, 150, 155)
+  brick(model, "WallBack", Vector3.new(14, 6, 1), origin + Vector3.new(0, 3, -6), stone)
+  brick(model, "WallLeft", Vector3.new(1, 6, 12), origin + Vector3.new(-7, 3, 0), stone)
+  brick(model, "WallRight", Vector3.new(1, 6, 12), origin + Vector3.new(7, 3, 0), stone)
+  brick(model, "WallFrontLeft", Vector3.new(5, 6, 1), origin + Vector3.new(-4.5, 3, 6), stone)
+  brick(model, "WallFrontRight", Vector3.new(5, 6, 1), origin + Vector3.new(4.5, 3, 6), stone)
+  brick(model, "GateLeft", Vector3.new(1, 5, 1), origin + Vector3.new(-1.5, 2.5, 6), stone)
+  brick(model, "GateRight", Vector3.new(1, 5, 1), origin + Vector3.new(1.5, 2.5, 6), stone)
+  brick(model, "GateTop", Vector3.new(4, 1, 1), origin + Vector3.new(0, 5.5, 6), stone)
+  for _, x in ipairs({ -6, -3, 0, 3, 6 }) do
+    brick(model, "Battlement", Vector3.new(1.4, 1.4, 1.4), origin + Vector3.new(x, 6.7, -6), stone)
+    brick(model, "Battlement", Vector3.new(1.4, 1.4, 1.4), origin + Vector3.new(x, 6.7, 6), stone)
+  end
+  return model
+end
+
+local function buildBridge(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "BuddyBridge"
+  model.Parent = parent
+  local wood = Color3.fromRGB(168, 122, 72)
+  brick(model, "Deck", Vector3.new(14, 1, 4), origin + Vector3.new(0, 0.5, 0), wood)
+  brick(model, "RailLeft", Vector3.new(14, 1.4, 0.4), origin + Vector3.new(0, 1.7, -2), wood)
+  brick(model, "RailRight", Vector3.new(14, 1.4, 0.4), origin + Vector3.new(0, 1.7, 2), wood)
   return model
 end
 
@@ -190,9 +265,9 @@ local function buildArch(parent, origin)
   local model = Instance.new("Model")
   model.Name = "BuddyArch"
   model.Parent = parent
-  brick(model, "Left", Vector3.new(2, 8, 2), origin + Vector3.new(6, 4, 6), Color3.fromRGB(210, 170, 90))
-  brick(model, "Right", Vector3.new(2, 8, 2), origin + Vector3.new(12, 4, 6), Color3.fromRGB(210, 170, 90))
-  brick(model, "Top", Vector3.new(8, 2, 2), origin + Vector3.new(9, 9, 6), Color3.fromRGB(210, 170, 90))
+  brick(model, "Left", Vector3.new(2, 8, 2), origin + Vector3.new(-3, 4, 0), Color3.fromRGB(210, 170, 90))
+  brick(model, "Right", Vector3.new(2, 8, 2), origin + Vector3.new(3, 4, 0), Color3.fromRGB(210, 170, 90))
+  brick(model, "Top", Vector3.new(8, 2, 2), origin + Vector3.new(0, 9, 0), Color3.fromRGB(210, 170, 90))
   return model
 end
 
@@ -328,6 +403,60 @@ end
 local recentChat = {}
 local chatCool = {}
 
+local function pushUndo(player, model)
+  if player == nil or model == nil then
+    return
+  end
+  local stack = undoStacks[player.UserId]
+  if stack == nil then
+    stack = {}
+    undoStacks[player.UserId] = stack
+  end
+  table.insert(stack, model)
+  while #stack > 5 do
+    table.remove(stack, 1)
+  end
+end
+
+local function undoLastBuild(player)
+  local stack = player and undoStacks[player.UserId]
+  if stack == nil or #stack == 0 then
+    return false
+  end
+  local model = table.remove(stack)
+  if model and model.Parent and not PROTECTED_NAMES[model.Name] then
+    model:Destroy()
+    return true
+  end
+  return false
+end
+
+local function spawnBuild(player, action)
+  local origin = buildOrigin(player)
+  local model = nil
+  if action == "house" then
+    model = buildHouse(workspace, origin)
+  elseif action == "tower" then
+    model = buildTower(workspace, origin)
+  elseif action == "castle" then
+    model = buildCastle(workspace, origin)
+  elseif action == "bridge" then
+    model = buildBridge(workspace, origin)
+  elseif action == "arch" then
+    model = buildArch(workspace, origin)
+  elseif action == "ferris" then
+    model = Instance.new("Model")
+    model.Name = "BuddyFerris"
+    model.Parent = workspace
+    buildFerrisWheel(model)
+    model:PivotTo(CFrame.new(origin + Vector3.new(0, 8, 0)))
+  end
+  if model then
+    pushUndo(player, model)
+  end
+  return model
+end
+
 local function handleChat(player, text)
   if typeof(text) ~= "string" then
     return
@@ -347,32 +476,17 @@ local function handleChat(player, text)
   end
   recentChat[stamp] = now
   chatCool[player.UserId] = now
+  setWorldText("Thinking...")
   local data = askBuddy(player, text)
   if data == nil or type(data.reply) ~= "string" then
     sayAsNpc(nil, player, "I could not reach the buddy on this computer. Leave Simple AI Bridge open and try again.")
     return
   end
   sayAsNpc(nil, player, data.reply)
-  local origin = Vector3.new(0, 3, 0)
-  local function replaceNamed(name, builder)
-    local old = workspace:FindFirstChild(name)
-    if old then
-      old:Destroy()
-    end
-    return builder()
-  end
-  if data.action == "tower" then
-    replaceNamed("BuddyTower", function()
-      return buildTower(workspace, origin)
-    end)
-  elseif data.action == "arch" then
-    replaceNamed("BuddyArch", function()
-      return buildArch(workspace, origin)
-    end)
-  elseif data.action == "ferris" then
-    replaceNamed("FerrisWheel", function()
-      return buildFerrisWheel(workspace)
-    end)
+  if data.action == "undo" then
+    undoLastBuild(player)
+  elseif data.action == "house" or data.action == "tower" or data.action == "castle" or data.action == "bridge" or data.action == "arch" or data.action == "ferris" then
+    spawnBuild(player, data.action)
   end
 end
 
@@ -404,15 +518,23 @@ bindChat()
 
 local buddy = workspace:FindFirstChild("AIBuddy")
 if buddy then
+  local humanoid = buddy:FindFirstChildOfClass("Humanoid")
+  if humanoid then
+    humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+  end
   local head = buddy:FindFirstChild("Head") or buddy:FindFirstChildWhichIsA("BasePart")
   if head and not head:FindFirstChild("AIDisclosure") then
     showAiBadge(head)
+  end
+  local badge = head and head:FindFirstChild("AIDisclosure")
+  if badge then
+    badge.StudsOffsetWorldSpace = Vector3.new(0, 2.6, 0)
   end
   if head and not head:FindFirstChild("SpeechBubble") then
     local bubble = Instance.new("BillboardGui")
     bubble.Name = "SpeechBubble"
     bubble.Size = UDim2.fromOffset(360, 110)
-    bubble.StudsOffset = Vector3.new(0, 5.2, 0)
+    bubble.StudsOffsetWorldSpace = Vector3.new(0, 5.4, 0)
     bubble.AlwaysOnTop = true
     local speech = Instance.new("TextLabel")
     speech.Name = "SpeechText"
@@ -427,6 +549,10 @@ if buddy then
     speechLimit.Parent = speech
     speech.Parent = bubble
     bubble.Parent = head
+  end
+  local speechBubble = head and head:FindFirstChild("SpeechBubble")
+  if speechBubble then
+    speechBubble.StudsOffsetWorldSpace = Vector3.new(0, 5.4, 0)
   end
 end
 

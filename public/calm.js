@@ -181,6 +181,7 @@ function renderHome() {
     ${connectCard()}
     ${helperBox()}
     <section class="box" id="starter-packs"><h2>${esc(L.home.packsTitle)}</h2><p>${esc(L.home.packsLead)}</p><p class="packs">${esc(L.home.packs)}</p><p class="hint">${esc(L.home.packCommand)}</p></section>
+    ${playGuide()}
     <section class="box"><h2>${esc(L.home.timerTitle)}</h2><p>${esc(timerLine())}</p>${bonus}</section>
     ${notice()}
   </main>${footer(true)}`;
@@ -287,14 +288,42 @@ function helperLine() {
   }
   return guide;
 }
+function helperChips() {
+  if (homeTab() === 'roblox') {
+    return [
+      ['http', L.home.chipHttp || 'How do I enable HTTP?'],
+      ['npc', L.home.chipNpc || "NPC isn't replying"],
+      ['friends', L.home.chipFriends || 'How to play with friends?'],
+      ['pack', L.home.chipPack],
+    ];
+  }
+  return [
+    ['bedrock', L.home.chipBedrock],
+    ['esc', L.home.chipEsc],
+    ['pack', L.home.chipPack],
+  ];
+}
 function helperBox() {
+  const chips = helperChips().map(([value, label]) => `<button type="button" class="btn quiet" data-action="helper-chip" data-value="${esc(value)}">${esc(label)}</button>`).join('');
   return `<section class="box"><h2>${esc(L.home.helperTitle)}</h2>
     <p class="hint">${esc(L.home.helperLead)}</p>
     <p class="note" role="status">${esc(helperLine())}</p>
-    <p class="pair"><button type="button" class="btn quiet" data-action="helper-chip" data-value="bedrock">${esc(L.home.chipBedrock)}</button><button type="button" class="btn quiet" data-action="helper-chip" data-value="esc">${esc(L.home.chipEsc)}</button><button type="button" class="btn quiet" data-action="helper-chip" data-value="pack">${esc(L.home.chipPack)}</button></p>
+    <p class="pair">${chips}</p>
     <label class="field" for="helper-text"><span class="lbl">${esc(L.home.helperAsk)}</span><textarea id="helper-text">${esc(state.helperDraft || '')}</textarea></label>
     ${btn('quiet', 'helper-send', 'check', L.home.helperSend)}
     ${state.helperReply ? `<p class="note helper-reply" role="status">${esc(state.helperReply)}</p>` : ''}
+  </section>`;
+}
+function playGuide() {
+  const roblox = homeTab() === 'roblox';
+  const friends = roblox
+    ? `${esc(L.home.playFriendsRoblox)} ${esc(L.home.playFriendsRobloxStudio)}`
+    : esc(L.home.playFriendsMinecraft);
+  return `<section class="box" id="play-guide"><h2>${esc(L.home.playGuideTitle)}</h2>
+    <div class="play-cards">
+      <article class="play-card"><h3>${esc(L.home.playSoloTitle)}</h3><p>${esc(L.home.playSoloLead)}</p></article>
+      <article class="play-card"><h3>${esc(L.home.playFriendsTitle)}</h3><p>${friends}</p></article>
+    </div>
   </section>`;
 }
 function clearSavedNotes() {
@@ -716,7 +745,7 @@ app.addEventListener('click', (e) => {
   if (action === 'try-pack') { const box = document.getElementById('starter-packs'); if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (action === 'helper-send') return sendHelper();
   if (action === 'helper-chip') {
-    state.helperDraft = { bedrock: L.home.chipBedrock, esc: L.home.chipEsc, pack: L.home.chipPack }[value] || '';
+    state.helperDraft = { bedrock: L.home.chipBedrock, esc: L.home.chipEsc, pack: L.home.chipPack, http: L.home.chipHttp, npc: L.home.chipNpc, friends: L.home.chipFriends }[value] || '';
     return sendHelper();
   }
   if (action === 'start-ollama') return launchNow('ollama');
