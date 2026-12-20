@@ -24,7 +24,7 @@ const SHAPE_WORDS = {
   castle: ['castle', 'fort', 'fortress'],
 };
 const UNDO_LINE = /^!?\s*undo(\s+(that|it|last|build))?[.!?]*$/i;
-const PLAY_COMMANDS = new Set(['menu', 'help', 'games', 'play', 'stop', 'undo', 'build', 'day', 'clear', 'creative', 'survival', 'hint', 'save', 'done', 'finish']);
+const PLAY_COMMANDS = new Set(['menu', 'help', 'games', 'play', 'stop', 'undo', 'build', 'day', 'clear', 'creative', 'survival', 'hint', 'save', 'load', 'saved', 'done', 'finish', 'tag']);
 const UNDO_PARK = { x: 10000, y: 200, z: 10000 };
 const UNDO_SLOT = 32;
 const MAX_SPAN = { w: 9, h: 8, d: 9 };

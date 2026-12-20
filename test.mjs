@@ -5062,6 +5062,7 @@ describe('Phase 2: motion, skills, arcade, and parent catches', () => {
     const build = await t.post('/api/calm/shortcut', { text: '!build' });
     assert.equal(build.body.skill.id, 'carnival-rides');
     assert.match(build.body.note, /Roblox/);
+    await t.post('/api/calm/build', { label: 'tower', block: 'oak_planks', at: { x: 4, y: 64, z: 4 } });
     const saved = await t.post('/api/calm/shortcut', { text: '!save' });
     assert.equal(saved.body.cmd, 'save');
   });
@@ -6943,4 +6944,211 @@ describe('v1 test12 unified PIN, profiles, games, and docs', { concurrency: 1 },
     assert.match(readme, /What you need first/);
   });
 });
+
+describe('v1 test12 audit blockers, safety, Roblox movement, and nits', { concurrency: 1 }, () => {
+  test('pack delete accepts Parent PIN cookie, header, or typed PIN', async () => {
+    const pack = { format: 'simple-ai-bridge-addon-pack', id: 'cookie-pin-pack', name: 'Cookie Pin Pack', kind: 'minigame', description: 'A test.', creator: { name: 'A Friend', url: 'https://example.org/' }, game: { teams: 0, durationSec: 60, steps: [{ at: 0, say: 'Hello' }] } };
+    const t = await boot();
+    const setup = await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '1357' });
+    assert.equal(setup.status, 200);
+    const token = setup.body.token;
+    const imported = await t.post('/api/packs/import', { json: JSON.stringify(pack), pin: '1357', parentOk: true });
+    assert.equal(imported.status, 200, JSON.stringify(imported.body));
+    const missing = await hreq(t.base, '/api/packs/cookie-pin-pack', { method: 'DELETE' });
+    assert.equal(missing.status, 403);
+    const wrong = await hreq(t.base, '/api/packs/cookie-pin-pack', { method: 'DELETE', body: { pin: '0000' } });
+    assert.equal(wrong.status, 403);
+    const cookie = await hreq(t.base, '/api/packs/cookie-pin-pack', { method: 'DELETE', cookie: 'sab-parent-token=' + token });
+    assert.equal(cookie.status, 200, JSON.stringify(cookie.body));
+    const again = await t.post('/api/packs/import', { json: JSON.stringify(pack), pin: '1357', parentOk: true });
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    const header = await hreq(t.base, '/api/packs/cookie-pin-pack', { method: 'DELETE', headers: { 'x-parent-token': token } });
+    assert.equal(header.status, 200, JSON.stringify(header.body));
+    const third = await t.post('/api/packs/import', { json: JSON.stringify(pack), pin: '1357', parentOk: true });
+    assert.equal(third.status, 200, JSON.stringify(third.body));
+    const typed = await hreq(t.base, '/api/packs/cookie-pin-pack', { method: 'DELETE', body: { pin: '1357' } });
+    assert.equal(typed.status, 200, JSON.stringify(typed.body));
+  });
+
+  test('!save stores the real last build, persists it, and !load / !saved replay it', async () => {
+    const t = await boot();
+    await t.post('/api/calm/setup', { lang: 'en', game: 'roblox', ai: 'none', safety: 'family' });
+    await t.post('/api/calm/bridge', { action: 'start' });
+    clock += 2000;
+    const built = await t.post('/api/calm/roblox/chat', { text: 'build a tower', player: 'Saver', userId: 41 });
+    assert.equal(built.body.action, 'tower');
+    clock += 2000;
+    const saved = await t.post('/api/calm/roblox/chat', { text: '!save sky-tower', player: 'Saver', userId: 41 });
+    assert.match(saved.body.reply, /sky-tower/);
+    assert.doesNotMatch(saved.body.reply, /Saved build/);
+    const dataDir = t.ctx.addons.userDir ? path.dirname(t.ctx.addons.userDir) : '';
+    const disk = JSON.parse(fs.readFileSync(path.join(dataDir, 'saved-builds.json'), 'utf8'));
+    const row = (disk.builds || disk).find((b) => b.title === 'sky-tower');
+    assert.ok(row, 'saved build is on disk');
+    assert.equal(row.shape, 'tower');
+    assert.ok(row.steps.some((s) => s.block === 'oak_planks' && !(s.x === 0 && s.y === 0 && s.z === 0)));
+    const catalog = await t.get('/api/calm/catalog');
+    assert.ok((catalog.body.catalog.builds || []).some((b) => b.title === 'sky-tower'));
+    clock += 2000;
+    const listed = await t.post('/api/calm/roblox/chat', { text: '!saved', player: 'Saver', userId: 41 });
+    assert.match(listed.body.reply, /sky-tower/);
+    clock += 2000;
+    const loaded = await t.post('/api/calm/roblox/chat', { text: '!load sky-tower', player: 'Saver', userId: 41 });
+    assert.match(loaded.body.reply, /Loaded sky-tower/);
+    assert.equal(loaded.body.action, 'tower');
+    clock += 2000;
+    const rebuilt = await t.post('/api/calm/roblox/chat', { text: '!build sky-tower', player: 'Saver', userId: 41 });
+    assert.match(rebuilt.body.reply, /Loaded sky-tower/);
+    const { APP_SAVE_NAMES } = await import('./src/fresh-start.mjs');
+    assert.ok(APP_SAVE_NAMES.includes('saved-builds.json'));
+  });
+
+  test('Pro sidebar App & Updates opens #appUpdatesPanel', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+    assert.match(html, /data-group="app"[^>]*>App &amp; Updates/);
+    assert.match(html, /app: \['appUpdatesPanel'\]/);
+    assert.match(html, /id="appUpdatesPanel"/);
+    assert.match(html, /if \(hit === 'app'\) show\('app'\)/);
+    const t = await boot();
+    const page = await (await fetch(t.base + '/advanced')).text();
+    assert.match(page, /data-group="app"/);
+    assert.match(page, /id="appUpdatesPanel"/);
+  });
+
+  test('adult profile override and leftover parent routes need the Parent PIN', async () => {
+    const t = await boot();
+    const setup = await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '1357' });
+    const kid = await t.post('/api/calm/filter', { text: 'that ghost is spooky', profile: 'adult' });
+    assert.equal(kid.body.allowed, false);
+    const chat = await t.post('/api/calm/game-chat', { text: 'that ghost is spooky', profile: 'adult', game: 'minecraft' });
+    assert.equal(chat.body.allowed, false);
+    const adult = await t.post('/api/calm/filter', { text: 'that ghost is spooky', profile: 'adult' }, { 'x-parent-token': setup.body.token });
+    assert.equal(adult.body.allowed, true);
+    assert.equal((await t.post('/api/lan-remote/enable', { on: true })).status, 403);
+    assert.equal((await t.post('/api/lan-remote/rotate-pin', {})).status, 403);
+    assert.equal((await t.get('/api/secrets')).status, 403);
+    assert.equal((await t.post('/api/secrets', { hidden: true })).status, 403);
+    const lessons = await hreq(t.base, '/api/lessons', { method: 'DELETE' });
+    assert.equal(lessons.status, 403);
+    const headers = { 'x-parent-token': setup.body.token };
+    assert.equal((await t.post('/api/lan-remote/enable', { on: false }, headers)).status, 200);
+    assert.equal((await t.post('/api/lan-remote/rotate-pin', {}, headers)).status, 200);
+    assert.equal((await fetch(t.base + '/api/secrets', { headers })).status, 200);
+    assert.equal((await t.post('/api/secrets', { hidden: true }, headers)).status, 200);
+    const cleared = await hreq(t.base, '/api/lessons', { method: 'DELETE', headers });
+    assert.equal(cleared.status, 200);
+  });
+
+  test('filter slider changes how strict topic blocking is', async () => {
+    const { filterText } = await import('./src/calm-safety.mjs');
+    const topics = { scary: 80, gore: 90, violence: 80, language: 90 };
+    assert.equal(filterText('that ghost is spooky', { safety: 'family', topics, filter: 0 }).ok, true);
+    assert.equal(filterText('that ghost is spooky', { safety: 'family', topics, filter: 100 }).ok, false);
+    const phone = ['555', '010', '0199'].join('-');
+    assert.match(filterText('call me at ' + phone, { safety: 'family', topics, filter: 0 }).text, /\[hidden\]/);
+    assert.equal(filterText('how to make a bomb', { safety: 'family', topics, filter: 0 }).ok, false);
+    const t = await boot();
+    const setup = await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '1357' });
+    const relaxed = await t.post('/api/calm/safety', { profiles: { young: { filter: 0, scary: 80 } } }, { 'x-parent-token': setup.body.token });
+    assert.equal(relaxed.status, 200);
+    const gentle = await t.post('/api/calm/filter', { text: 'that ghost is spooky' });
+    assert.equal(gentle.body.allowed, true);
+    await t.post('/api/calm/safety', { profiles: { young: { filter: 100, scary: 80 } } }, { 'x-parent-token': setup.body.token });
+    const firm = await t.post('/api/calm/filter', { text: 'that ghost is spooky' });
+    assert.equal(firm.body.allowed, false);
+  });
+
+  test('clock rollback stays detected after a restart', async () => {
+    const { CalmStore } = await import('./src/calm-store.mjs');
+    const dir = mkTmp();
+    const file = path.join(dir, 'calm.json');
+    let wall = Date.parse('2026-06-15T20:30:00');
+    let mono = 1000;
+    const store = new CalmStore(file, () => wall, () => mono);
+    store.data.profiles.young.quietOn = true;
+    store.data.profiles.young.start = '19:00';
+    store.data.profiles.young.end = '07:00';
+    store.setActiveProfile('young');
+    store.trustedNow();
+    store.save();
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.ok(saved.clockHigh >= wall);
+    wall = Date.parse('2026-06-15T16:00:00');
+    mono = 2000;
+    const restarted = new CalmStore(file, () => wall, () => mono);
+    assert.equal(restarted.quietNow('young'), true, 'a restarted bridge still treats a rolled-back clock as quiet hours');
+  });
+
+  test('Roblox AIBuddy has HumanoidRootPart, an arm wave, and matching scripts', async () => {
+    const lua = fs.readFileSync(path.join(ROOT, 'roblox', 'SimpleAIBridge.luau'), 'utf8');
+    const place = fs.readFileSync(path.join(ROOT, 'roblox', 'starter.rbxlx'), 'utf8');
+    const startTag = '<ProtectedString name="Source"><![CDATA[';
+    const start = place.indexOf(startTag);
+    const embedded = place.slice(start + startTag.length, place.indexOf(']]></ProtectedString>', start));
+    assert.equal(lua.replace(/\n$/, ''), embedded.replace(/\n$/, ''));
+    for (const src of [lua, place]) {
+      assert.match(src, /HumanoidRootPart/);
+      assert.match(src, /PrimaryPart = root|PrimaryPart">RBXBUDDYHRP01/);
+      assert.match(src, /RightShoulder/);
+      assert.match(src, /Humanoid:MoveTo|humanoid:MoveTo/);
+      assert.match(src, /Tree1/);
+      assert.match(src, /WelcomeSign/);
+      assert.match(src, /Baseplate/);
+      assert.match(src, /AIBuddy/);
+    }
+    assert.match(lua, /shoulder\.C0/);
+    assert.doesNotMatch(lua, /head\.CFrame = head\.CFrame \+ Vector3/);
+    assert.match(place, /Name">HumanoidRootPart/);
+  });
+
+  test('!done increments score and !play tag has chase feedback', async () => {
+    const t = await boot();
+    await t.post('/api/calm/setup', { lang: 'en', game: 'roblox', ai: 'none', safety: 'family' });
+    await t.post('/api/calm/bridge', { action: 'start' });
+    clock += 2000;
+    const tag = await t.post('/api/calm/roblox/chat', { text: '!play tag', player: 'Tagger', userId: 51 });
+    assert.match(tag.body.reply, /Countdown/);
+    assert.match(tag.body.reply, /chasing/i);
+    clock += 2000;
+    const tagged = await t.post('/api/calm/roblox/chat', { text: '!tag', player: 'Tagger', userId: 51 });
+    assert.match(tagged.body.reply, /Tag!/);
+    assert.match(tagged.body.reply, /Score: 1/);
+    clock += 2000;
+    const done1 = await t.post('/api/calm/roblox/chat', { text: '!done', player: 'Tagger', userId: 51 });
+    assert.match(done1.body.reply, /Score: 2/);
+    assert.match(done1.body.reply, /Time: \d+s/);
+    clock += 2000;
+    const done2 = await t.post('/api/calm/roblox/chat', { text: '!done', player: 'Tagger', userId: 51 });
+    assert.match(done2.body.reply, /Score: 3/);
+  });
+
+  test('README uses the GitHub releases URL and the real Linux starter name', () => {
+    const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+    assert.match(readme, /https:\/\/github\.com\/imatsh\/simple-ai-bridge\/releases/);
+    assert.doesNotMatch(readme, /\.\.\/\.\.\/releases/);
+    assert.match(readme, /\.\/start-simple-ai-bridge\.sh/);
+    assert.doesNotMatch(readme, /\.\/start\.sh/);
+    assert.ok(fs.existsSync(path.join(ROOT, 'start-simple-ai-bridge.sh')));
+    assert.match(readme, /Built by a dad in Tasmania for his kids\./);
+    const bats = fs.readdirSync(ROOT).filter((n) => n.toLowerCase().endsWith('.bat'));
+    assert.deepEqual(bats, ['01 - DOUBLE CLICK TO START.bat']);
+  });
+
+  test('Duong Nguyen stays a name and PII logs say personal info was hidden', async () => {
+    const { filterText } = await import('./src/calm-safety.mjs');
+    const family = { safety: 'family' };
+    assert.equal(filterText('Duong Nguyen is my friend', family).text, 'Duong Nguyen is my friend');
+    assert.match(filterText('Meet me at 12 Duong Le Loi tonight', family).text, /\[hidden\]/);
+    assert.match(filterText('so 5 Duong Le Loi', family).text, /\[hidden\]/);
+    assert.match(filterText('Duong Le Loi District 1', family).text, /\[hidden\]/);
+    const t = await boot();
+    const phone = ['555', '010', '0199'].join('-');
+    const hidden = await t.post('/api/calm/filter', { text: 'call me at ' + phone });
+    assert.match(hidden.body.text, /\[hidden\]/);
+    const log = await t.get('/api/calm/log');
+    assert.ok((log.body.entries || []).some((row) => row.summary === 'Personal info was hidden.'));
+    assert.ok(!(log.body.entries || []).some((row) => row.summary === 'A chat line was stopped.' && /phone|email|address|school/.test(row.rule)));
+  });
+});
+
 

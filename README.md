@@ -57,8 +57,8 @@ Every safety setting lives behind a **Parent PIN**, with separate profiles **per
 
 > **What you need first:** The Windows PC, Mac, or Linux computer you play on must already have **Minecraft (Java Edition)** and/or **Roblox Studio** downloaded (whichever you want to play). Simple AI Bridge connects to your games — it does not include or install them for you.
 
-1. Download the latest release zip from the **[Releases](../../releases)** page and unzip it.
-2. Double-click **`01 - DOUBLE CLICK TO START.bat`** (Windows), **`Start-SimpleAIBridge.command`** (Mac), or run **`bash start-simple-ai-bridge.sh`** (Linux).
+1. Download the latest release zip from the **[Releases](https://github.com/imatsh/simple-ai-bridge/releases)** page and unzip it.
+2. Double-click **`01 - DOUBLE CLICK TO START.bat`** (Windows), **`Start-SimpleAIBridge.command`** (Mac), or run **`./start-simple-ai-bridge.sh`** (Linux).
 3. Your browser opens to the Calm UI — follow the 3 green lights and pick a Starter Pack.
 
 > **First-time Windows popups**

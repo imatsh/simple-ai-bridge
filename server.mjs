@@ -465,8 +465,8 @@ export async function createApp(opts = {}) {
     'POST /api/presets/apply': async (b) => { const r = await applyVibe(b.id ?? b.vibe, goCtx()); setLane(r.uiMode === 'stream' ? 'streamer' : 'home', 'vibe', { keepMode: true }); completeOnboarding('vibe'); return { ...r, lane }; },
     'GET /api/preflight': async () => preflight(goCtx()),
     'POST /api/preflight/fix': async (b) => fixPreflight(b.id, goCtx()),
-    'GET /api/secrets': async () => ({ ok: true, secretsHidden: !!settings.data.secretsHidden }),
-    'POST /api/secrets': async (b) => setSecrets(typeof b.hidden === 'boolean' ? b.hidden : !settings.data.secretsHidden),
+    'GET /api/secrets': async (b) => { npcs.verifyPin(b && b.pin, 'Viewing hidden secrets'); return { ok: true, secretsHidden: !!settings.data.secretsHidden }; },
+    'POST /api/secrets': async (b) => { npcs.verifyPin(b.pin, 'Changing hidden secrets'); return setSecrets(typeof b.hidden === 'boolean' ? b.hidden : !settings.data.secretsHidden); },
     'POST /api/safe-zero': async (b) => setSafeZero(typeof b.on === 'boolean' ? b.on : !settings.data.safeZero),
     'GET /api/overlays': async () => ({ ok: true, overlays: OVERLAYS.map((o) => ({ ...o, url: (app.url || 'http://localhost:' + config.port) + o.path })) }),
     'POST /api/overlay/test': async () => fireTestAlert('Test'),
@@ -515,6 +515,12 @@ export async function createApp(opts = {}) {
     } });
   // ------------------------------------------------------------------ v0.9.0 Lived-In worlds, blueprints, arenas, UX gems
   const parentTok = { value: '' };
+  const parentTokenFrom = (req) => {
+    const headerToken = req.headers['x-parent-token'];
+    const cookie = String(req.headers.cookie || '');
+    const fromCookie = /(?:^|;\s*)sab-parent-token=([^;]+)/.exec(cookie);
+    return typeof headerToken === 'string' && headerToken ? headerToken : (fromCookie ? decodeURIComponent(fromCookie[1]) : '');
+  };
   const npcs = new NpcDirector({ conn, features, settings, emit, now, calmPin: {
     pinSet: () => calmApi.store.pinSet(),
     checkPin: (pin) => calmApi.store.checkPin(pin),
@@ -633,7 +639,7 @@ export async function createApp(opts = {}) {
   routes['GET /api/lessons'] = async () => callTool('get_lessons', { limit: 50 });
   routes['POST /api/lessons'] = async (b) => callTool('remember_lesson', { text: b.text, topic: b.topic, outcome: b.outcome, ...(b.learnedBy !== undefined ? { learnedBy: b.learnedBy } : {}) });
   routes['POST /api/lessons/import'] = async (b) => { const r = lessons.importLessons(b.json !== undefined ? b.json : b); emit('lessons', { msg: '📥 Imported ' + r.added + ' lesson(s), merged ' + r.merged, silent: true }); return r; };
-  routes['DELETE /api/lessons'] = async () => { const r = lessons.clear({}); emit('lessons', { msg: '🧹 Local AI lessons cleared', silent: true }); return r; };
+  routes['DELETE /api/lessons'] = async (b) => { npcs.verifyPin(b && b.pin, 'Clearing local AI lessons'); const r = lessons.clear({}); emit('lessons', { msg: '🧹 Local AI lessons cleared', silent: true }); return r; };
   // "Connect My AI": ready-to-paste settings for Claude Desktop (stdio, via mcp-stdio.mjs) and Cursor (HTTP /mcp).
   routes['GET /api/connect-ai'] = async () => {
     const mcpUrl = (app.url || 'http://localhost:' + config.port).replace('://127.0.0.1', '://localhost') + '/mcp', stdio = path.join(ROOT, 'mcp-stdio.mjs');
@@ -731,8 +737,9 @@ export async function createApp(opts = {}) {
     'GET /api/safety-prompt': async () => ({ ok: true, prompt: SAFETY_PROMPT }),
     'GET /api/debug-report': async () => ({ ok: true, report: debugReport() }),
     'GET /api/lan-remote': async () => remoteInfo(),
-    'POST /api/lan-remote/rotate-pin': async () => { lanRemote.rotate(); emit('remote', { msg: '🔑 New phone remote PIN: phones need to sign in again.' }); return remoteInfo(); },
+    'POST /api/lan-remote/rotate-pin': async (b) => { npcs.verifyPin(b && b.pin, 'Rotating the phone remote PIN'); lanRemote.rotate(); emit('remote', { msg: '🔑 New phone remote PIN: phones need to sign in again.' }); return remoteInfo(); },
     'POST /api/lan-remote/enable': async (b) => {
+      npcs.verifyPin(b && b.pin, 'Changing the phone remote');
       const on = typeof b.on === 'boolean' ? b.on : !lanOn();
       configFile.update({ lanRemote: { enabled: on } });
       emit('remote', { msg: on ? '📱 Phone / Tablet Remote switched on. Restart Simple AI Bridge so phones on your home Wi-Fi can reach it.' : 'Phone / Tablet Remote switched off. Restart to go back to this-computer-only.' });
@@ -862,6 +869,7 @@ export async function createApp(opts = {}) {
       if (packExport && (req.method === 'GET' || req.method === 'HEAD')) { const x = addons.export(packExport[1]); res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'content-disposition': 'attachment; filename="' + x.filename + '"', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); return res.end(req.method === 'HEAD' ? undefined : x.json); }
       const packDel = /^\/api\/packs\/([A-Za-z0-9_-]{1,60})$/.exec(pathname);
       if (packDel && req.method === 'DELETE') {
+        parentTok.value = parentTokenFrom(req);
         let pin = url.searchParams.get('pin') || '';
         const raw = await readBody(req, 4096);
         if (raw.trim()) {
@@ -974,26 +982,21 @@ export async function createApp(opts = {}) {
           const raw = await readBody(req, 65536);
           if (raw.trim()) { try { body = JSON.parse(raw); } catch { return json(res, 400, { ok: false, error: 'Body must be valid JSON' }); } if (!body || typeof body !== 'object' || Array.isArray(body)) return json(res, 400, { ok: false, error: 'Body must be a JSON object' }); }
         }
-        const headerToken = req.headers['x-parent-token'];
-        const cookie = String(req.headers.cookie || '');
-        const fromCookie = /(?:^|;\s*)sab-parent-token=([^;]+)/.exec(cookie);
-        const tok = typeof headerToken === 'string' && headerToken ? headerToken : (fromCookie ? decodeURIComponent(fromCookie[1]) : '');
+        const tok = parentTokenFrom(req);
         parentTok.value = tok;
         const result = await calmApi.handle({ method: req.method === 'HEAD' ? 'GET' : req.method, pathname, body, token: tok, query: url.searchParams });
         return json(res, result.status, result.body);
       }
       if (pathname.startsWith('/api/')) {
-        const headerToken = req.headers['x-parent-token'];
-        const cookie = String(req.headers.cookie || '');
-        const fromCookie = /(?:^|;\s*)sab-parent-token=([^;]+)/.exec(cookie);
-        parentTok.value = typeof headerToken === 'string' && headerToken ? headerToken : (fromCookie ? decodeURIComponent(fromCookie[1]) : '');
+        parentTok.value = parentTokenFrom(req);
         const key = req.method + ' ' + pathname.replace(/\/+$/, '');
         const tm = /^\/api\/tools\/([a-z_]+)$/.exec(pathname);
         let handler = routes[key];
         if (!handler && tm && req.method === 'POST') handler = (b) => callTool(tm[1], b);
         if (!handler) return json(res, 404, { ok: false, error: 'No such endpoint: ' + req.method + ' ' + pathname });
         let body = {};
-        if (req.method === 'POST') { const raw = await readBody(req, BIG.test(pathname) ? 8 * 1024 * 1024 : 65536); if (raw.trim()) { try { body = JSON.parse(raw); } catch { throw new ToolError('Body must be valid JSON'); } if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new ToolError('Body must be a JSON object, like {"trigger":"fireworks"}'); } }
+        if (req.method === 'POST' || req.method === 'DELETE') { const raw = await readBody(req, BIG.test(pathname) ? 8 * 1024 * 1024 : 65536); if (raw.trim()) { try { body = JSON.parse(raw); } catch { throw new ToolError('Body must be valid JSON'); } if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new ToolError('Body must be a JSON object, like {"trigger":"fireworks"}'); } }
+        if (req.method === 'GET' && url.searchParams.get('pin')) body.pin = url.searchParams.get('pin');
         return json(res, 200, await handler(body));
       }
       if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, OVERLAY_FILES.has(pathname.replace(/\/+$/, '') || '/') ? '/' + OVERLAY_FILES.get(pathname.replace(/\/+$/, '')) : pathname);

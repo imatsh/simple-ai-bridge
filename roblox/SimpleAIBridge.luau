@@ -19,7 +19,7 @@ local welcomePending = true
 local lastPathAt = 0
 local undoStacks = {}
 local miniGameModels = {}
-local PROTECTED_NAMES = { Baseplate = true, SpawnLocation = true, WelcomeSign = true, AIBuddy = true }
+local PROTECTED_NAMES = { Baseplate = true, SpawnLocation = true, WelcomeSign = true, AIBuddy = true, Tree1 = true, Tree2 = true, Tree3 = true, Tree4 = true }
 local MINI_GAME_NAMES = { BuddyObby = true, BuddyRace = true, BuddyHide = true, BuddyCarnival = true, BuddyTag = true }
 local activePlayer = nil
 local spawnBuild
@@ -501,7 +501,7 @@ undoLastBuild = function(player)
   end
   while #stack > 0 do
     local model = table.remove(stack)
-    if model and model.Parent and not PROTECTED_NAMES[model.Name] then
+    if model and model.Parent and not PROTECTED_NAMES[model.Name] and string.sub(model.Name, 1, 4) ~= "Tree" then
       model:Destroy()
       return true
     end
@@ -685,31 +685,73 @@ local function buddyRoot()
   return buddy, root, humanoid
 end
 
+local function weldTo(part0, part1, name)
+  if part0 == nil or part1 == nil then
+    return nil
+  end
+  local existing = part1:FindFirstChild(name)
+  if existing then
+    return existing
+  end
+  local weld = Instance.new("Weld")
+  weld.Name = name
+  weld.Part0 = part0
+  weld.Part1 = part1
+  weld.C0 = part0.CFrame:ToObjectSpace(part1.CFrame)
+  weld.C1 = CFrame.new()
+  weld.Parent = part1
+  return weld
+end
+
 local function dressBuddy()
-  local buddy, root = buddyRoot()
-  if buddy == nil or root == nil then
+  local buddy = workspace:FindFirstChild("AIBuddy")
+  if buddy == nil then
     return
   end
+  local torso = buddy:FindFirstChild("Torso")
+  local root = buddy:FindFirstChild("HumanoidRootPart")
+  if root == nil and torso and torso:IsA("BasePart") then
+    root = Instance.new("Part")
+    root.Name = "HumanoidRootPart"
+    root.Size = Vector3.new(2, 2, 1)
+    root.Transparency = 1
+    root.CFrame = torso.CFrame
+    root.Parent = buddy
+  end
+  if root == nil then
+    return
+  end
+  buddy.PrimaryPart = root
+  root.Anchored = false
+  root.CanCollide = false
+  root.Massless = false
   for _, part in ipairs(buddy:GetDescendants()) do
     if part:IsA("BasePart") then
       part.Anchored = false
-      part.CanCollide = part.Name ~= "HumanoidRootPart"
+      if part.Name == "HumanoidRootPart" or part.Name == "Head" or part.Name == "LeftArm" or part.Name == "RightArm" or part.Name == "Torso" then
+        part.CanCollide = false
+      elseif part.Name == "LeftLeg" or part.Name == "RightLeg" then
+        part.CanCollide = true
+      else
+        part.CanCollide = false
+      end
     end
   end
-  if buddy.PrimaryPart == nil then
-    buddy.PrimaryPart = root
+  if torso and torso:IsA("BasePart") then
+    weldTo(root, torso, "RootJoint")
   end
-  for _, name in ipairs({ "Head", "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Torso" }) do
+  local joints = {
+    Head = torso,
+    LeftArm = torso,
+    RightArm = torso,
+    LeftLeg = torso,
+    RightLeg = torso,
+  }
+  for name, parentPart in pairs(joints) do
     local part = buddy:FindFirstChild(name)
-    if part and part:IsA("BasePart") and part ~= root then
-      local weld = part:FindFirstChild("BuddyWeld")
-      if weld == nil then
-        weld = Instance.new("WeldConstraint")
-        weld.Name = "BuddyWeld"
-        weld.Part0 = root
-        weld.Part1 = part
-        weld.Parent = part
-      end
+    if part and part:IsA("BasePart") and parentPart then
+      local jointName = name == "RightArm" and "RightShoulder" or (name .. "Weld")
+      weldTo(parentPart, part, jointName)
     end
   end
   local head = buddy:FindFirstChild("Head")
@@ -755,6 +797,7 @@ waveBuddy = function()
   wavingUntil = os.clock() + 1.2
 end
 
+local restShoulder = CFrame.new(1.5, 0.5, 0)
 RunService.Heartbeat:Connect(function()
   local buddy, root, humanoid = buddyRoot()
   if buddy == nil or root == nil then
@@ -766,30 +809,34 @@ RunService.Heartbeat:Connect(function()
   end
   local character = player and player.Character
   local target = character and character:FindFirstChild("HumanoidRootPart")
+  local walking = false
   if target then
     local offset = target.Position - root.Position
     local flat = Vector3.new(offset.X, 0, offset.Z)
     local dist = flat.Magnitude
     if dist > 7.2 then
+      walking = true
       local goal = target.Position - flat.Unit * 7
       if humanoid then
         humanoid:MoveTo(Vector3.new(goal.X, root.Position.Y, goal.Z))
-      else
-        root.CFrame = root.CFrame:Lerp(CFrame.new(goal.X, root.Position.Y, goal.Z), 0.08)
+      end
+    elseif dist > 0.4 then
+      local look = Vector3.new(target.Position.X, root.Position.Y, target.Position.Z)
+      if (look - root.Position).Magnitude > 0.2 then
+        local faced = CFrame.new(root.Position, look)
+        root.CFrame = root.CFrame:Lerp(faced, 0.12)
       end
     end
-    local look = Vector3.new(target.Position.X, root.Position.Y, target.Position.Z)
-    if (look - root.Position).Magnitude > 0.2 then
-      root.CFrame = CFrame.new(root.Position, look)
+  end
+  local rightArm = buddy:FindFirstChild("RightArm")
+  local shoulder = rightArm and rightArm:FindFirstChild("RightShoulder")
+  if shoulder and shoulder:IsA("Weld") then
+    if wavingUntil > os.clock() then
+      local swing = math.sin(os.clock() * 10) * 0.45
+      shoulder.C0 = restShoulder * CFrame.Angles(math.rad(-110) + swing, 0, math.rad(12))
+    else
+      shoulder.C0 = restShoulder
     end
-  end
-  local bob = math.sin(os.clock() * 3) * 0.08
-  if wavingUntil > os.clock() then
-    bob = bob + 0.12
-  end
-  local head = buddy:FindFirstChild("Head")
-  if head and head:IsA("BasePart") then
-    head.CFrame = head.CFrame + Vector3.new(0, bob * 0.02, 0)
   end
 end)
 

@@ -35,7 +35,7 @@ export function defaultCalm() {
     bots: { buddy: { filter: 80, scary: 80, gore: 90, violence: 80, language: 90, scheduleOn: false, scheduleStart: '08:00', scheduleEnd: '19:00', scheduleDays: ALL_DAYS.slice(), schoolNights: false } },
     sessionMinutes: 45, bonusMinutes: 0, quietPauseUntil: 0, playedMs: 0, dayKey: '', bridgeStartedAt: null, running: false,
     autoWipe: false, log: [], lowSpec: false, publicGuard: true, streamer: false, voiceOn: false, patient: true,
-    worldMode: 'creative',
+    worldMode: 'creative', clockHigh: 0,
   };
 }
 
@@ -59,7 +59,7 @@ function storedBonus(value) {
 export class CalmStore {
   constructor(file, now = () => Date.now(), mono = () => Number(process.hrtime.bigint() / 1000000n)) {
     this.file = file; this.now = now; this.mono = mono; this.data = defaultCalm();
-    this._lastWall = null; this._lastMono = null; this._trusted = null;
+    this._lastWall = null; this._lastMono = null; this._trusted = null; this._clockSavedAt = 0; this._rolledBack = false;
     if (file && fs.existsSync(file)) {
       try {
         const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -72,18 +72,38 @@ export class CalmStore {
   trustedNow() {
     const wall = this.now();
     const mono = this.mono();
+    const high = Number(this.data.clockHigh) || 0;
     if (this._lastWall == null) {
+      if (high && wall + 1500 < high) {
+        this._rolledBack = true;
+        this._lastWall = high; this._lastMono = mono; this._trusted = high;
+        return high;
+      }
       this._lastWall = wall; this._lastMono = mono; this._trusted = wall;
+      this.rememberClock(wall);
       return wall;
     }
     const elapsed = Math.max(0, mono - this._lastMono);
     if (wall + 1500 < this._lastWall) {
+      this._rolledBack = true;
       this._trusted += elapsed;
       this._lastMono = mono;
       return this._trusted;
     }
+    this._rolledBack = false;
     this._lastWall = wall; this._lastMono = mono; this._trusted = wall;
+    this.rememberClock(wall);
     return wall;
+  }
+  rememberClock(wall) {
+    const high = Math.max(Number(this.data.clockHigh) || 0, Number(wall) || 0);
+    if (high <= (Number(this.data.clockHigh) || 0)) return;
+    this.data.clockHigh = high;
+    if (!this.file) return;
+    const stamp = this.now();
+    if (this._clockSavedAt && stamp - this._clockSavedAt < 15000) return;
+    this._clockSavedAt = stamp;
+    this.save();
   }
   activeProfile() { return PROFILES.includes(this.data.activeProfile) ? this.data.activeProfile : 'young'; }
   activeBot() { return BOTS.includes(this.data.activeBot) ? this.data.activeBot : 'buddy'; }
@@ -152,6 +172,10 @@ export class CalmStore {
     if (!p || p.scheduleOn !== true) return false;
     if (!this.dayAllowed(id)) return true;
     return !inQuietHours(this.trustedNow(), p.scheduleStart, p.scheduleEnd);
+  }
+  filterFor(profile) {
+    const p = this.profile(profile);
+    return Number.isFinite(Number(p && p.filter)) ? Math.max(0, Math.min(100, Number(p.filter))) : 80;
   }
   topicsFor(profile, bot) {
     const id = profile || this.activeProfile();

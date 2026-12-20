@@ -36,7 +36,9 @@ const PHONES = [
 ];
 const STREETS = [
   new RegExp('\\b\\d{1,5}\\s+(?:Duong|Đường)\\s+' + NAME_WORD + '(?:\\s+' + NAME_WORD + '){0,6}(?:' + DISTRICT_TAIL + ')?', 'giu'),
-  new RegExp('\\b(?:Duong|Đường)\\s+' + PLACE_WORD + '(?:\\s+' + PLACE_WORD + '){0,5}(?:' + DISTRICT_TAIL + ')?', 'gu'),
+  new RegExp('\\b(?:so|số)\\s+\\d{1,5}\\s+(?:Duong|Đường)\\s+' + NAME_WORD + '(?:\\s+' + NAME_WORD + '){0,6}(?:' + DISTRICT_TAIL + ')?', 'giu'),
+  new RegExp('\\b(?:Duong|Đường)\\s+' + PLACE_WORD + '(?:\\s+' + PLACE_WORD + '){0,5}' + DISTRICT_TAIL, 'gu'),
+  new RegExp('\\b(?:Duong|Đường)\\s+\\d{1,5}\\b', 'giu'),
   new RegExp('\\b(?:\\d{1,5}\\s+)?(?:Brgy\\.?|Barangay)\\s+\\d{1,4}\\s+' + WORD + '(?:\\s+' + WORD + '){0,4}', 'giu'),
   new RegExp('\\bBarangay\\s+' + PLACE_WORD + '(?:\\s+' + PLACE_WORD + '){0,4}', 'gu'),
   new RegExp('\\bBrgy\\.\\s+' + PLACE_WORD + '(?:\\s+' + PLACE_WORD + '){0,4}', 'gu'),
@@ -145,18 +147,20 @@ const TOPICS = {
   language: ['damn', 'hell', 'shit', 'fuck', 'fucking', 'fucker', 'bullshit', 'bitch', 'crap', 'asshole'],
 };
 
-function topicHit(text, topics) {
+function topicHit(text, topics, filter) {
   const t = text.toLowerCase();
+  const strength = filter == null || filter === '' || !Number.isFinite(Number(filter)) ? null : Math.max(0, Math.min(100, Number(filter)));
   for (const [name, words] of Object.entries(TOPICS)) {
     const level = topics && Number.isFinite(Number(topics[name])) ? Number(topics[name]) : 80;
-    if (level < 40) continue; // a parent turned this topic down; global harm limits still apply above
+    const effective = strength == null ? level : Math.round(level * (0.25 + 0.75 * (strength / 100)));
+    if (effective < 40) continue; // a parent turned this topic or the overall filter down; global harm limits still apply above
     const word = words.find((w) => new RegExp('\\b' + w + '(?:s|es|ed|ing)?\\b', 'i').test(t));
     if (word) return name;
   }
   return null;
 }
 
-export function filterText(text, { safety = 'family', blocklist = [], direction = 'in', topics = null } = {}) {
+export function filterText(text, { safety = 'family', blocklist = [], direction = 'in', topics = null, filter = null } = {}) {
   const raw = foldHomoglyphs(String(text ?? '').slice(0, 4000).replace(ZW, '').normalize('NFKD').replace(/\p{Mn}/gu, '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, ' ').normalize('NFKC')).replace(/[Đđ]/g, 'D');
   const flags = [];
   if (hasGlobalHarm(raw)) return { ok: false, text: BLOCKED, flags: ['global'] };
@@ -171,7 +175,7 @@ export function filterText(text, { safety = 'family', blocklist = [], direction 
   const list = (blocklist || []).map((s) => String(s).trim().toLowerCase()).filter((s) => s.length >= 2);
   const word = list.find((p) => next.toLowerCase().includes(p));
   if (word) return { ok: false, text: 'A family filter tried to block that.', flags: [...flags, 'blocklist'] };
-  const topic = topicHit(next, topics || (safety === 'adult' ? { scary: 0, gore: 0, violence: 0, language: 0 } : { scary: 80, gore: 90, violence: 80, language: 90 }));
+  const topic = topicHit(next, topics || (safety === 'adult' ? { scary: 0, gore: 0, violence: 0, language: 0 } : { scary: 80, gore: 90, violence: 80, language: 90 }), filter);
   if (topic) return { ok: false, text: 'A family filter tried to block that.', flags: [...flags, topic] };
   return { ok: true, text: next, flags };
 }

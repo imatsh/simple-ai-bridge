@@ -12,7 +12,7 @@ export const FRESH_MARKER = 'fresh-start.txt';
 export const APP_SAVE_NAMES = [
   'calm.json', 'settings.json', 'lan-remote.json', 'budget.json', 'license.json',
   'world-memory.json', 'lessons.json', 'ai-settings.json', 'landmarks.json', 'packs.json',
-  'judge.json', 'collab.json', 'whitelist.json', 'discord.json',
+  'judge.json', 'collab.json', 'whitelist.json', 'discord.json', 'saved-builds.json',
   'highlights.csv', 'highlights.edl', 'highlights-chapters.txt',
   'thumbnails', 'camera-paths', 'packs', 'pin-reset.txt',
 ];
