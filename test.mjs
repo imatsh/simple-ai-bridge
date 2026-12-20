@@ -6787,7 +6787,9 @@ describe('test10 audit: blockers, nits, and the Windows starter', { concurrency:
     const docs = fs.readFileSync(path.join(ROOT, 'docs', 'index.html'), 'utf8');
     assert.match(readme, /01 - DOUBLE CLICK TO START\.bat/);
     assert.match(readme, /What you need first/);
-    for (const s of ['First-time Windows popups', '01 - DOUBLE CLICK TO START.bat', 'Windows protected your PC', 'More info', 'Run anyway', 'Node.js JavaScript Runtime', 'node.exe', 'java.exe', '127.0.0.1']) assert.match(docs, new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    for (const src of [readme, docs]) {
+      for (const s of ['First-time Windows popups', '01 - DOUBLE CLICK TO START.bat', 'Windows protected your PC', 'More info', 'Run anyway', 'Node.js JavaScript Runtime', 'node.exe', 'java.exe', '127.0.0.1']) assert.match(src, new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    }
     assert.match(docs, /Built by a dad in Tasmania for his kids\./);
     assert.match(readme, /Built by a dad in Tasmania for his kids\./);
     assert.ok(!readme.includes('Start-SimpleAIBridge.bat'));

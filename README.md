@@ -58,8 +58,14 @@ Every safety setting lives behind a **Parent PIN**, with separate profiles **per
 > **What you need first:** The Windows PC, Mac, or Linux computer you play on must already have **Minecraft (Java Edition)** and/or **Roblox Studio** downloaded (whichever you want to play). Simple AI Bridge connects to your games — it does not include or install them for you.
 
 1. Download the latest release zip from the **[Releases](../../releases)** page and unzip it.
-2. Double-click **`01 - DOUBLE CLICK TO START.bat`** (Windows) or run **`./start.sh`** (macOS / Linux).
+2. Double-click **`01 - DOUBLE CLICK TO START.bat`** (Windows), **`Start-SimpleAIBridge.command`** (Mac), or run **`bash start-simple-ai-bridge.sh`** (Linux).
 3. Your browser opens to the Calm UI — follow the 3 green lights and pick a Starter Pack.
+
+> **First-time Windows popups**
+>
+> 1. Unzip the folder, then double-click **`01 - DOUBLE CLICK TO START.bat`**.
+> 2. If Windows shows a blue SmartScreen popup (*"Windows protected your PC"*), click **More info → Run anyway**. That is normal for a free, source-available app without a paid signing certificate.
+> 3. If Windows Firewall asks to Allow **`Node.js JavaScript Runtime` (`node.exe`)** (or **Java (`java.exe`)** when starting a Minecraft Private World), click **Allow** once. It only runs locally on your own computer (`127.0.0.1`), and Windows remembers your choice for that folder.
 
 Want to start completely fresh? Delete the folder and unzip a clean download — all settings and local data live inside the folder.
 
