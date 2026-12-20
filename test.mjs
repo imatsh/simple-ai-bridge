@@ -6795,6 +6795,13 @@ describe('test10 audit: blockers, nits, and the Windows starter', { concurrency:
     assert.match(readme, /Built by a dad in Tasmania for his kids\./);
     assert.ok(!readme.includes('Start-SimpleAIBridge.bat'));
     assert.ok(!docs.includes('Start-SimpleAIBridge.bat'));
+    assert.match(docs, /Start-SimpleAIBridge\.command/);
+    assert.match(docs, /\.\/start-simple-ai-bridge\.sh/);
+    assert.doesNotMatch(docs, /\.\/start\.sh/);
+    for (const shot of ['01-calm-home.png', '02-starter-packs.png', '03-pro-view.png', '04-parent-safety-controls.png', '05-setup-wizard.png', '06-roblox-tab.png', '07-parent-profiles.png', '08-pro-app-updates.png', '09-pro-packs-and-ai.png', '10-pro-connections.png', '11-phone-remote.png']) {
+      assert.ok(docs.includes('screenshots/' + shot), shot);
+      assert.ok(fs.existsSync(path.join(ROOT, 'docs', 'screenshots', shot)), shot);
+    }
   });
 });
 
