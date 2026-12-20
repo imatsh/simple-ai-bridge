@@ -187,6 +187,13 @@
       .hero { padding: 44px 0 32px; }
     }
     @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  
+    .shot-card { margin: 0; background: #fff; border: 1px solid rgba(15,81,50,0.14); border-radius: 14px; overflow: hidden; box-shadow: 0 4px 14px rgba(15,40,28,0.06); }
+    .shot-card a { display: block; }
+    .shot-card img { display: block; width: 100%; height: auto; aspect-ratio: 1280 / 701; object-fit: cover; background: #F4EFE6; }
+    .shot-card figcaption { padding: 10px 14px; font-size: 0.9rem; color: #2D3B34; border-top: 1px solid rgba(15,81,50,0.08); }
+    .more-shots { margin-top: 18px; }
+    .more-shots summary { cursor: pointer; font-weight: 600; color: #0F5132; padding: 10px 14px; background: rgba(15,81,50,0.06); border-radius: 10px; display: inline-block; }
   </style>
 </head>
 <body id="top">
@@ -405,35 +412,63 @@
   <!-- 6. Getting started + Windows popups -->
   <section id="start">
     <div class="wrap">
-      <p class="kicker">Getting started</p>
-      <h2>Download, unzip, double-click</h2>
-      <p class="note"><strong>What you need first:</strong> The Windows PC, Mac, or Linux computer you play on must already have <strong>Minecraft (Java Edition)</strong> and/or <strong>Roblox Studio</strong> downloaded (whichever you want to play). Simple AI Bridge connects to your games &mdash; it does not include or install them for you.</p>
+      <p class="kicker">Getting started &mdash; beginner walkthrough</p>
+      <h2>Everything you need to set it up yourself</h2>
+      <p class="note"><strong>What you need first:</strong> The Windows PC, Mac, or Linux computer you play on must already have <strong>Minecraft (Java Edition)</strong> and/or <strong>Roblox Studio</strong> downloaded (whichever you want to play). Simple AI Bridge connects to your games &mdash; it does not include or install them for you. For free home AI (no API key), install free <a href="https://ollama.com/download" target="_blank" rel="noopener">Ollama</a> once too &mdash; after that, you never need to open Ollama yourself.</p>
+
       <div class="grid grid-2">
         <div class="card">
-          <h3>Three easy steps</h3>
+          <h3>Part 1: Download, unzip &amp; open</h3>
           <ol>
-            <li>Download the free Windows portable zip from <a href="https://github.com/imatsh/simple-ai-bridge/releases/latest">GitHub Releases</a>.</li>
-            <li><strong>Unzip it first</strong> (right-click the zip &rarr; Extract All).</li>
-            <li>Double-click <code>01 - DOUBLE CLICK TO START.bat</code>. Your browser opens Calm Home, then follow the 3 green lights.</li>
+            <li>Download the free portable zip from <a href="https://github.com/imatsh/simple-ai-bridge/releases/latest">GitHub Releases</a> and save it to your Downloads or Desktop.</li>
+            <li><strong>Unzip it first</strong> (don&rsquo;t double-click inside the zip): right-click the <code>.zip</code> file &rarr; <strong>Extract All</strong> &rarr; open the new unzipped folder.</li>
+            <li><strong>Windows:</strong> double-click <code>01 - DOUBLE CLICK TO START.bat</code>. <strong>Mac / Linux:</strong> run <code>./start.sh</code>.</li>
+            <li>Your browser opens <strong>Calm Home</strong> automatically. <em>(If it doesn&rsquo;t open on its own, open your browser and type <code>http://localhost:3850</code>.)</em></li>
+            <li>Pick your language, pick your game, and set a <strong>Parent PIN</strong> (you can change or reset it on this computer anytime). If Light 1 says you need a starter model, click <strong>Download Starter Model</strong> (free, ~2&nbsp;GB once, with a live progress bar).</li>
           </ol>
-          <p class="small muted">Leave the small black window open while you play. To stop, use <strong>Stop &amp; Close Completely</strong> in the app.</p>
-          <p class="small muted">Want a fresh start later? Delete the folder and unzip a clean download &mdash; your settings live inside the folder.</p>
-          <div class="cta-row" style="justify-content:flex-start; margin: 18px 0 0;">
+          <p class="small muted"><strong>Leave the small black window open while you play</strong> &mdash; closing it turns Simple AI Bridge off. To finish cleanly, click <strong>Stop &amp; Close Completely</strong> in the app. Want a 100% fresh start later? Delete the unzipped folder and unzip a clean copy.</p>
+          <div class="cta-row" style="justify-content:flex-start; margin: 16px 0 0;">
             <a class="btn btn-primary" href="https://github.com/imatsh/simple-ai-bridge/releases/latest">Download Free (GitHub Releases)</a>
           </div>
         </div>
 
         <div class="winbox">
           <h3>First-time Windows popups</h3>
-          <p class="small" style="margin:0;">Seeing a Windows popup the first time is normal. Here's exactly what to click:</p>
+          <p class="small" style="margin:0;">Seeing a Windows popup the first time is completely normal. Here&rsquo;s exactly what to click:</p>
           <ol>
             <li><strong>Unzip first</strong>, then double-click <code>01 - DOUBLE CLICK TO START.bat</code> at the top of the unzipped folder.</li>
-            <li><strong>Blue &ldquo;Windows protected your PC&rdquo; popup?</strong> Click <strong>More info</strong>, then <strong>Run anyway</strong>. This is normal for a free, source-available app that doesn't have a paid signing certificate.</li>
-            <li><strong>Windows Firewall prompt?</strong> Click <strong>Allow</strong> for <strong>Node.js JavaScript Runtime</strong> (<code>node.exe</code>), and for <code>java.exe</code> if you start a Minecraft Private World. It stays local-only on your computer (<code>127.0.0.1</code>), and Windows remembers your choice for that folder.</li>
+            <li><strong>Blue &ldquo;Windows protected your PC&rdquo; popup?</strong> Click <strong>More info</strong>, then <strong>Run anyway</strong>. This is normal for a free, source-available app that doesn&rsquo;t have a paid signing certificate.</li>
+            <li><strong>Windows Firewall prompt?</strong> Click <strong>Allow</strong> for <strong>Node.js JavaScript Runtime</strong> (<code>node.exe</code>), and for <code>java.exe</code> when starting a Minecraft Private World. It stays local-only on your computer (<code>127.0.0.1</code>), and Windows remembers your choice for that folder.</li>
           </ol>
           <p class="reassure small">These popups only appear the first time. After that, it just starts.</p>
         </div>
       </div>
+
+      <div class="grid grid-2" style="margin-top:20px;">
+        <div class="card">
+          <h3>Part 2A: Connect Minecraft (Java Edition)</h3>
+          <ol>
+            <li>On Calm Home, select the <strong>Minecraft</strong> tab and click <strong>Start Private World</strong> (click OK to accept the Minecraft EULA the first time).</li>
+            <li>Open the <strong>Minecraft Launcher</strong> and click <strong>Play</strong> on <strong>Minecraft: Java Edition</strong>.</li>
+            <li>Inside Minecraft, click <strong>Multiplayer</strong> &rarr; <strong>Direct Connection</strong>.</li>
+            <li>Type <code>localhost</code> <em>(this computer)</em> and click <strong>Join Server</strong>.</li>
+            <li>Press <strong>T</strong> to open chat and try typing <code>menu</code>, <code>build house</code>, <code>!play obby</code>, or <code>undo</code>.</li>
+          </ol>
+        </div>
+
+        <div class="card">
+          <h3>Part 2B: Connect Roblox Studio</h3>
+          <ol>
+            <li>On Calm Home, select the <strong>Roblox</strong> tab and click <strong>Open Starter World</strong> (this opens <code>starter.rbxlx</code> in Roblox Studio).</li>
+            <li>Wait for Roblox Studio to load the starter world with your AI Buddy NPC standing beside spawn.</li>
+            <li>Click the blue <strong>Play</strong> button at the top of Roblox Studio.</li>
+            <li>Press <strong>/</strong> to open chat and try typing <code>menu</code>, <code>build castle</code>, <code>!play carnival</code>, or <code>undo</code>.</li>
+            <li>Want to trigger builds or mini-games from Calm Home instead of typing? Click any <strong>Starter Pack</strong> card!</li>
+          </ol>
+        </div>
+      </div>
+
+      <p class="note small"><strong>Stuck on any step?</strong> Ask the built-in <strong>Setup Helper</strong> box right on Calm Home &mdash; or paste this page link into <strong>free Gemini</strong>, <strong>free Grok</strong>, or <strong>free ChatGPT</strong> and ask it to walk you through step by step.</p>
     </div>
   </section>
 
@@ -442,41 +477,60 @@
     <div class="wrap">
       <p class="kicker">Guides &amp; preview</p>
       <h2>A look inside, and where to get help</h2>
-      <p class="sub">Real screenshots will replace these previews after playtesting.</p>
+      <p class="sub">Real screenshots from Simple AI Bridge v1 &mdash; click any screen to open it full size.</p>
 
-      <div class="grid grid-3" aria-label="Preview of Calm Home">
-        <figure style="margin:0;">
-          <div class="mock">
-            <div class="mock-bar">Simple AI Bridge <span class="pill">Simple | Pro</span></div>
-            <div class="mock-steps"><span>1. AI Ready</span><span>2. Game Open</span><span>3. Connected! Try a Pack</span></div>
-            <div class="mock-card"><strong>Pick your game</strong><br />Minecraft &nbsp;|&nbsp; Roblox<br /><span class="mock-btn">Start Private World</span></div>
-          </div>
-          <figcaption class="slot-label">Calm Home &mdash; 3 green lights</figcaption>
+      <div class="grid grid-3" aria-label="Screenshots of Simple AI Bridge">
+        <figure class="shot-card">
+          <a href="screenshots/01-calm-home.png" target="_blank" rel="noopener"><img src="screenshots/01-calm-home.png" alt="Calm Home with Simple and Pro switch, status lights, and Minecraft and Roblox tabs" loading="lazy" /></a>
+          <figcaption><strong>Calm Home</strong> &mdash; 3 green lights &amp; one-click start</figcaption>
         </figure>
-        <figure style="margin:0;">
-          <div class="mock">
-            <div class="mock-bar">Starter Packs <span class="pill">Click to start</span></div>
-            <div class="mock-pack"><div>&#127984;<br />Castle</div><div>&#127939;<br />Obby</div><div>&#127905;<br />Carnival</div></div>
-            <div><span class="mock-chip">Try: !play obby</span><span class="mock-chip">Try: !build house</span></div>
-            <div class="mock-running">Game running &mdash; Stop / Undo</div>
-          </div>
-          <figcaption class="slot-label">Clickable Starter Packs</figcaption>
+        <figure class="shot-card">
+          <a href="screenshots/02-starter-packs.png" target="_blank" rel="noopener"><img src="screenshots/02-starter-packs.png" alt="Clickable Starter Packs and mini-game cards on Calm Home" loading="lazy" /></a>
+          <figcaption><strong>Starter Packs &amp; Mini-Games</strong> &mdash; click to play</figcaption>
         </figure>
-        <figure style="margin:0;">
-          <div class="mock">
-            <div class="mock-bar">Pro View <span class="pill">Simple | Pro</span></div>
-            <div class="mock-side">
-              <ul>
-                <li class="on">Overview</li><li>Safety &amp; Family</li><li>AI &amp; Voice</li><li>Worlds &amp; Packs</li><li>Connections</li><li>Streamer Studio</li><li>App &amp; Updates</li>
-              </ul>
-              <div class="mock-card" style="margin-top:0;"><strong>Overview</strong><br />Status &middot; quick test &middot; live activity</div>
-            </div>
-          </div>
-          <figcaption class="slot-label">Pro View &mdash; 6-group sidebar</figcaption>
+        <figure class="shot-card">
+          <a href="screenshots/06-roblox-tab.png" target="_blank" rel="noopener"><img src="screenshots/06-roblox-tab.png" alt="Roblox tab on Calm Home with one-click starter.rbxlx steps" loading="lazy" /></a>
+          <figcaption><strong>Roblox Studio tab</strong> &mdash; one-click starter world</figcaption>
+        </figure>
+        <figure class="shot-card">
+          <a href="screenshots/04-parent-safety-controls.png" target="_blank" rel="noopener"><img src="screenshots/04-parent-safety-controls.png" alt="Parent and Safety controls with per-profile sliders, quiet hours, and play schedules" loading="lazy" /></a>
+          <figcaption><strong>Parent &amp; Safety Controls</strong> &mdash; sliders &amp; quiet hours</figcaption>
+        </figure>
+        <figure class="shot-card">
+          <a href="screenshots/03-pro-view.png" target="_blank" rel="noopener"><img src="screenshots/03-pro-view.png" alt="Pro View overview with 6-group sidebar and vibe presets" loading="lazy" /></a>
+          <figcaption><strong>Pro View</strong> &mdash; clean 6-group sidebar</figcaption>
+        </figure>
+        <figure class="shot-card">
+          <a href="screenshots/11-phone-remote.png" target="_blank" rel="noopener"><img src="screenshots/11-phone-remote.png" alt="Home Wi-Fi Phone and Tablet Remote with Pause everything and Undo Last Change" loading="lazy" /></a>
+          <figcaption><strong>Phone &amp; Tablet Remote</strong> &mdash; Home Wi-Fi control</figcaption>
         </figure>
       </div>
-      <!-- Screenshot slots: once real captures exist, swap each .mock above for
-           <img src="screenshots/NAME.png" alt="..."> saved in docs/screenshots/. -->
+
+      <details class="more-shots">
+        <summary>See 5 more screens (Setup Wizard, Profiles, Updates, Packs &amp; Connections)</summary>
+        <div class="grid grid-3" style="margin-top:16px;">
+          <figure class="shot-card">
+            <a href="screenshots/05-setup-wizard.png" target="_blank" rel="noopener"><img src="screenshots/05-setup-wizard.png" alt="First-run 3-step Setup Wizard with language and game picker" loading="lazy" /></a>
+            <figcaption><strong>First-run Setup Wizard</strong> &mdash; language &amp; game picker</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <a href="screenshots/07-parent-profiles.png" target="_blank" rel="noopener"><img src="screenshots/07-parent-profiles.png" alt="Parent profiles with Simple presets, Pro sliders, and Adult mode" loading="lazy" /></a>
+            <figcaption><strong>Parent Profiles</strong> &mdash; Simple presets or Pro sliders</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <a href="screenshots/08-pro-app-updates.png" target="_blank" rel="noopener"><img src="screenshots/08-pro-app-updates.png" alt="Pro View App and Updates with manual Check for Updates and Low-Spec Mode" loading="lazy" /></a>
+            <figcaption><strong>App &amp; Updates</strong> &mdash; manual updates &amp; Low-Spec Mode</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <a href="screenshots/09-pro-packs-and-ai.png" target="_blank" rel="noopener"><img src="screenshots/09-pro-packs-and-ai.png" alt="Pro View Starter Worlds, Add-On Packs, and AI and Voice cards" loading="lazy" /></a>
+            <figcaption><strong>Worlds, Packs &amp; AI</strong> &mdash; add-ons &amp; voice</figcaption>
+          </figure>
+          <figure class="shot-card">
+            <a href="screenshots/10-pro-connections.png" target="_blank" rel="noopener"><img src="screenshots/10-pro-connections.png" alt="Pro View Connections with Phone Remote, Players, and Discord" loading="lazy" /></a>
+            <figcaption><strong>Connections</strong> &mdash; Phone Remote, Players &amp; Discord</figcaption>
+          </figure>
+        </div>
+      </details>
 
       <div class="grid grid-3" style="margin-top:28px;">
         <div class="card guide-card">
