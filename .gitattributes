@@ -8,6 +8,8 @@
 *.html text eol=lf
 *.txt text eol=lf
 *.toml text eol=lf
+*.luau text eol=lf
+*.rbxlx text eol=lf
 *.bat text eol=crlf
 *.png binary
 *.jpg binary

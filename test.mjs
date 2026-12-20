@@ -7085,7 +7085,8 @@ describe('v1 test12 audit blockers, safety, Roblox movement, and nits', { concur
     const startTag = '<ProtectedString name="Source"><![CDATA[';
     const start = place.indexOf(startTag);
     const embedded = place.slice(start + startTag.length, place.indexOf(']]></ProtectedString>', start));
-    assert.equal(lua.replace(/\n$/, ''), embedded.replace(/\n$/, ''));
+    const sameScript = (text) => String(text || '').replace(/\r\n/g, '\n').replace(/\n$/, '');
+    assert.equal(sameScript(lua), sameScript(embedded));
     for (const src of [lua, place]) {
       assert.match(src, /HumanoidRootPart/);
       assert.match(src, /PrimaryPart = root|PrimaryPart">RBXBUDDYHRP01/);
@@ -7242,7 +7243,8 @@ describe('test14 release candidate: AI mode lock, agent card, buddy, and play co
     const startTag = '<ProtectedString name="Source"><![CDATA[';
     const start = place.indexOf(startTag);
     const embedded = place.slice(start + startTag.length, place.indexOf(']]></ProtectedString>', start));
-    assert.equal(lua.replace(/\n$/, ''), embedded.replace(/\n$/, ''));
+    const sameScript = (text) => String(text || '').replace(/\r\n/g, '\n').replace(/\n$/, '');
+    assert.equal(sameScript(lua), sameScript(embedded));
     for (const src of [lua, place]) {
       assert.match(src, /CreateHumanoidModelFromDescription/);
       assert.match(src, /HumanoidRigType\.R6/);
