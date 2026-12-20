@@ -24,7 +24,9 @@ import { robloxPartOk } from './roblox-blocks.mjs';
 import { blockAllowed } from './features.mjs';
 import { ROOT } from './config.mjs';
 import { launchTarget, maskSecret, readLocalModels, pickModel, STARTER_MODELS, detectMinecraftEditions, detectCloudProvider, CLOUD_DEFAULTS } from './launch.mjs';
-import { createLocalWorld, createMateWorld, detectBuildShape, findNamedShape, minecraftHelpLines, playHelpLines, parsePlayCommand, unknownBuildThing, unknownBuildReply, PLAYER_NAME } from './local-world.mjs';
+import { createLocalWorld, createMateWorld, detectBuildShape, findNamedShape, minecraftHelpLines, parsePlayCommand, unknownBuildThing, unknownBuildReply, PLAYER_NAME } from './local-world.mjs';
+import { builtBeside, connectGamePrompt, createRiddleSession, gamesListReply, isGameTalk, isHintRequest, playReply, riddlePrompt, robloxMenuLines, starterPacks, stopReply } from './mini-games.mjs';
+import { createRobloxQueue, isRobloxSpawnAction } from './roblox-starter.mjs';
 
 const LANG = /^[A-Za-z0-9_-]{1,40}$/;
 const GAMES = new Set(['', 'minecraft', 'roblox', 'both']);
@@ -52,6 +54,9 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   let disclosedOnce = false;
   const mateChat = { last: 0 };
   const builds = createBuildLog();
+  const riddles = { minecraft: createRiddleSession(), roblox: createRiddleSession() };
+  const robloxQueue = createRobloxQueue();
+  const miniGame = { active: false, id: '', game: '' };
   const calls = { updates: 0 };
   const pinTries = { n: 0, until: 0 };
   const issue = () => {
@@ -123,6 +128,8 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'POST' && sub === 'helper') return helper(body);
     if (method === 'POST' && sub === 'roblox/ping') return robloxPing();
     if (method === 'POST' && sub === 'roblox/chat') return robloxChat(body);
+    if (method === 'POST' && sub === 'starter') return starterAction(body);
+    if (method === 'GET' && sub === 'starter-status') return { status: 200, body: starterStatus() };
     if (method === 'GET' && sub === 'world') return { status: 200, body: { ok: true, ...world.view(), mate: mate.view() } };
     if (method === 'POST' && sub === 'world/eula') return worldEula(body);
     if (method === 'POST' && sub === 'world/start') return worldStart(body);
@@ -472,7 +479,9 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const editions = detectMinecraftEditions();
     const selectedGame = tab === 'roblox' || tab === 'minecraft' ? tab : (store.data.game || '');
     const snap = { aiReady, gameOpen: launcherOpened || privateReady || robloxConnected || lanWorldFound, gameReady, lanWorldFound, robloxConnected, privateReady, selectedGame, minecraftEditions: editions };
-    return { status: 200, body: { ok: true, aiReady, ollamaReady: local.engines.some((e) => e.id === 'ollama' && e.running), modelName: config?.ai?.ollama?.model || '', gameOpen: snap.gameOpen, gameReady, connected: gameReady, lanWorldFound, lanWorlds: lanWorlds.map((w) => w.motd), rconReady, robloxConnected, privateReady, world: world.view(), minecraftEditions: editions, badge: local.badge, game: store.data.game, practice: !!(game && game.demo), guide: liveGuide(snap), step: gameReady ? 3 : snap.gameOpen ? 2 : aiReady ? 1 : 0 } };
+    const gameState = world.gameView();
+    if (gameState.active) { miniGame.active = true; miniGame.id = gameState.game; miniGame.game = 'minecraft'; }
+    return { status: 200, body: { ok: true, aiReady, ollamaReady: local.engines.some((e) => e.id === 'ollama' && e.running), modelName: config?.ai?.ollama?.model || '', gameOpen: snap.gameOpen, gameReady, connected: gameReady, lanWorldFound, lanWorlds: lanWorlds.map((w) => w.motd), rconReady, robloxConnected, privateReady, world: world.view(), minecraftEditions: editions, badge: local.badge, game: store.data.game, practice: !!(game && game.demo), guide: liveGuide(snap), step: gameReady ? 3 : snap.gameOpen ? 2 : aiReady ? 1 : 0, miniGame: { ...miniGame }, packs: starterPacks({ roblox: selectedGame === 'roblox' }) } };
   }
   function liveGuide(snap) {
     if (snap.robloxConnected) return 'Roblox is connected. Say hi in chat to talk to your AI buddy.';
@@ -486,7 +495,120 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   }
   function robloxPing() {
     robloxPingAt = now();
-    return { status: 200, body: { ok: true, connected: true } };
+    return { status: 200, body: { ok: true, connected: true, pending: robloxQueue.take() } };
+  }
+  function starterStatus() {
+    const gameState = world.gameView();
+    if (gameState.active) return { ok: true, active: true, id: gameState.game, game: 'minecraft' };
+    return { ok: true, ...miniGame };
+  }
+  function safeOut(text) {
+    const outgoing = filterText(String(text || '').slice(0, 400), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
+    if (!outgoing.ok) store.addLog({ rule: outgoing.flags[0] || 'filter', summary: 'A chat line was stopped.' });
+    return outgoing;
+  }
+  function gamesConnected(prefer) {
+    const privateReady = world.view().ready;
+    const robloxConnected = robloxPingAt > 0 && now() - robloxPingAt <= 15000;
+    if (prefer === 'minecraft' && privateReady) return 'minecraft';
+    if (prefer === 'roblox' && robloxConnected) return 'roblox';
+    if (privateReady) return 'minecraft';
+    if (robloxConnected) return 'roblox';
+    return '';
+  }
+  async function starterAction(body) {
+    const blockedPlay = playBlocked();
+    if (blockedPlay) return { status: 200, body: { ok: false, error: blockedPlay, reply: blockedPlay } };
+    const prefer = body && (body.game === 'roblox' || body.game === 'minecraft') ? body.game : '';
+    const live = gamesConnected(prefer);
+    if (!live) return { status: 200, body: { ok: false, error: connectGamePrompt(), reply: connectGamePrompt() } };
+    const action = String((body && (body.action || body.id || body.pack)) || '').trim().toLowerCase();
+    if (action === 'stop') return stopMiniGame(live);
+    if (action === 'undo') return undoMiniGame(live);
+    if (['house', 'tower', 'castle', 'bridge', 'arch', 'ferris'].includes(action)) return startBuildPack(live, action);
+    if (['obby', 'race', 'hide', 'riddle', 'carnival'].includes(action)) return startMiniGame(live, action, 'home');
+    return { status: 400, body: { ok: false, error: 'Pick a starter build or a mini-game.' } };
+  }
+  async function startBuildPack(live, shape) {
+    if (live === 'roblox' && shape === 'ferris') {
+      const reply = safeOut(builtBeside('ferris')).text;
+      robloxQueue.push({ action: 'ferris', reply, game: '' });
+      return { status: 200, body: { ok: true, game: 'roblox', action: 'ferris', reply } };
+    }
+    if (live === 'minecraft' && shape !== 'ferris') {
+      const who = world.gameView().lastPlayer;
+      const built = await world.buildShape(who, shape, { kids: store.data.safety !== 'adult' });
+      const reply = safeOut(built.ok ? builtBeside(shape) : (built.error || 'I could not build that just now.')).text;
+      if (built.ok) await world.say('[AI Buddy] ' + reply);
+      return { status: built.ok ? 200 : 409, body: { ok: built.ok, game: 'minecraft', action: shape, reply, error: built.ok ? '' : reply } };
+    }
+    if (live === 'roblox') {
+      const reply = safeOut(builtBeside(shape)).text;
+      robloxQueue.push({ action: shape, reply, game: '' });
+      return { status: 200, body: { ok: true, game: 'roblox', action: shape, reply } };
+    }
+    return { status: 200, body: { ok: false, error: connectGamePrompt(), reply: connectGamePrompt() } };
+  }
+  async function startMiniGame(live, game, who, { announce = true, queue = true } = {}) {
+    riddles.minecraft.stop();
+    riddles.roblox.stop();
+    if (live === 'minecraft') await world.clearActiveGame();
+    if (game === 'riddle') {
+      const riddle = riddles[live].start();
+      miniGame.active = true; miniGame.id = 'riddle'; miniGame.game = live;
+      const reply = safeOut(riddlePrompt(riddle)).text;
+      if (announce && live === 'minecraft') await world.say('[AI Buddy] ' + reply);
+      if (queue && live === 'roblox') robloxQueue.push({ action: 'riddle', reply, game: 'riddle' });
+      return { status: 200, body: { ok: true, game: live, action: 'riddle', reply, miniGame: { ...miniGame } } };
+    }
+    miniGame.active = true; miniGame.id = game; miniGame.game = live;
+    const reply = safeOut(playReply(game)).text;
+    if (live === 'minecraft') {
+      const spawned = await world.spawnMiniGame(who === 'home' ? world.gameView().lastPlayer : who, game, { kids: store.data.safety !== 'adult' });
+      if (!spawned.ok) {
+        miniGame.active = false; miniGame.id = ''; miniGame.game = '';
+        return { status: 409, body: { ok: false, error: spawned.error, reply: spawned.error } };
+      }
+      if (announce) await world.say('[AI Buddy] ' + reply);
+    } else if (queue) {
+      robloxQueue.push({ action: game, reply, game });
+    }
+    return { status: 200, body: { ok: true, game: live, action: game, reply, miniGame: { ...miniGame } } };
+  }
+  async function clearMiniGame(live) {
+    const had = miniGame.active || world.gameView().active || riddles.minecraft.active() || riddles.roblox.active();
+    riddles.minecraft.stop();
+    riddles.roblox.stop();
+    if (live === 'minecraft' || world.gameView().active) await world.clearActiveGame();
+    if (live === 'roblox' || miniGame.game === 'roblox') robloxQueue.push({ action: 'stop', reply: '', game: '' });
+    miniGame.active = false; miniGame.id = ''; miniGame.game = '';
+    return had;
+  }
+  async function stopMiniGame(live, { announce = true, queue = true } = {}) {
+    const had = miniGame.active || world.gameView().active || riddles.minecraft.active() || riddles.roblox.active();
+    riddles.minecraft.stop();
+    riddles.roblox.stop();
+    if (live === 'minecraft' || world.gameView().active) await world.clearActiveGame();
+    if (queue && (live === 'roblox' || miniGame.game === 'roblox')) robloxQueue.push({ action: 'stop', reply: '', game: '' });
+    miniGame.active = false; miniGame.id = ''; miniGame.game = '';
+    const reply = safeOut(stopReply(had)).text;
+    if (announce && live === 'minecraft') await world.say('[AI Buddy] ' + reply);
+    return { status: 200, body: { ok: true, game: live, action: 'stop', reply, miniGame: { ...miniGame } } };
+  }
+  async function undoMiniGame(live) {
+    if (live === 'minecraft') {
+      const undone = await world.undoLast(world.gameView().lastPlayer);
+      riddles.minecraft.stop();
+      miniGame.active = false; miniGame.id = ''; miniGame.game = '';
+      const reply = safeOut(undone.ok ? 'Undid the last build! You can build again.' : (undone.error || 'There is no build to undo yet.')).text;
+      await world.say('[AI Buddy] ' + reply);
+      return { status: 200, body: { ok: undone.ok, game: 'minecraft', action: 'undo', reply } };
+    }
+    riddles.roblox.stop();
+    miniGame.active = false; miniGame.id = ''; miniGame.game = '';
+    const reply = safeOut('Undid the last build! You can build again.').text;
+    robloxQueue.push({ action: 'undo', reply, game: '' });
+    return { status: 200, body: { ok: true, game: 'roblox', action: 'undo', reply } };
   }
   function buildAction(text, lastShape = '') {
     const shape = detectBuildShape(text, lastShape);
@@ -570,8 +692,17 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     sessionChat.set(who, lines.slice(-20));
   }
   function robloxDeterministic(who, reply, action = '') {
-    rememberRoblox(who, reply);
-    return { status: 200, body: { ok: true, allowed: true, reply, action } };
+    const outgoing = safeOut(reply);
+    rememberRoblox(who, outgoing.text);
+    return { status: 200, body: { ok: outgoing.ok, allowed: outgoing.ok, reply: outgoing.text, action: outgoing.ok ? action : '' } };
+  }
+  async function handleRiddleChat(live, line) {
+    const session = riddles[live];
+    if (!session.active()) return '';
+    if (isHintRequest(line)) return session.hint();
+    const command = parsePlayCommand(line);
+    if (command) return '';
+    return session.answer(line).reply;
   }
   async function robloxChat(body) {
     if (typeof body.text !== 'string') return { status: 400, body: { ok: false, error: 'Chat text must be words.' } };
@@ -588,16 +719,36 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
     const line = incoming.text;
     const command = parsePlayCommand(line);
-    if (command && (command.cmd === 'menu' || command.cmd === 'help')) return robloxDeterministic(who, playHelpLines().join(' '));
-    if (command && command.cmd === 'undo') return robloxDeterministic(who, 'Undid the last build! You can build again.', 'undo');
+    if (command && (command.cmd === 'menu' || command.cmd === 'help')) return robloxDeterministic(who, robloxMenuLines().join(' '));
+    if (command && command.cmd === 'games') return robloxDeterministic(who, gamesListReply());
+    if (command && command.cmd === 'stop') {
+      const stopped = await stopMiniGame('roblox', { announce: false, queue: false });
+      return robloxDeterministic(who, stopped.body.reply, 'stop');
+    }
+    if (command && command.cmd === 'play') {
+      if (!command.rest) return robloxDeterministic(who, gamesListReply());
+      const started = await startMiniGame('roblox', command.rest, who, { announce: false, queue: false });
+      return robloxDeterministic(who, started.body.reply, started.body.ok ? started.body.action : '');
+    }
+    if (command && command.cmd === 'undo') {
+      riddles.roblox.stop();
+      miniGame.active = false; miniGame.id = ''; miniGame.game = '';
+      return robloxDeterministic(who, 'Undid the last build! You can build again.', 'undo');
+    }
+    const riddleReply = await handleRiddleChat('roblox', line);
+    if (riddleReply) {
+      if (!riddles.roblox.active()) { miniGame.active = false; miniGame.id = ''; miniGame.game = ''; }
+      return robloxDeterministic(who, riddleReply);
+    }
     const hinted = findNamedShape(line);
     if (hinted) robloxBuildHint.set(who, hinted);
     const shape = detectBuildShape(line, robloxBuildHint.get(who) || '');
     if (shape) {
       robloxBuildHint.set(who, shape);
-      return robloxDeterministic(who, 'I built a ' + shape + ' beside you. Type !undo to put it back.', shape);
+      return robloxDeterministic(who, builtBeside(shape), shape);
     }
-    if (/\bferris\b/.test(line.toLowerCase())) return robloxDeterministic(who, 'I built a ferris wheel beside you. Type !undo to put it back.', 'ferris');
+    if (/\bferris\b/.test(line.toLowerCase()) && !isGameTalk(line)) return robloxDeterministic(who, builtBeside('ferris'), 'ferris');
+    if (isGameTalk(line) && !detectBuildShape(line)) return robloxDeterministic(who, gamesListReply());
     const unknown = unknownBuildThing(line);
     if (unknown) return robloxDeterministic(who, unknownBuildReply(unknown));
     const raw = await askAi(line, { game: 'roblox' });
@@ -615,20 +766,47 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     return prefix;
   }
   async function sayBuddy(text) {
-    await world.say(buddyPrefix() + String(text || '').slice(0, 220));
+    const outgoing = safeOut(text);
+    if (!outgoing.ok) return;
+    await world.say(buddyPrefix() + String(outgoing.text || '').slice(0, 220));
   }
   async function worldChat(name, text) {
     if (playBlocked()) return;
     if (!PLAYER_NAME.test(String(name || ''))) return;
-    const rawLine = String(text || '').slice(0, 240).trim();
+    const incoming = filterText(String(text || '').slice(0, 240).trim(), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'in', topics: store.topicsFor() });
+    if (!incoming.ok) { store.addLog({ rule: incoming.flags[0] || 'filter', summary: plainFlag(incoming.flags[0]) }); return; }
+    const rawLine = incoming.text;
     const command = parsePlayCommand(rawLine);
     if (command && (command.cmd === 'menu' || command.cmd === 'help')) {
       await sayBuddy(minecraftHelpLines().join(' '));
       return;
     }
+    if (command && command.cmd === 'games') {
+      await sayBuddy(gamesListReply());
+      return;
+    }
+    if (command && command.cmd === 'stop') {
+      const stopped = await stopMiniGame('minecraft', { announce: false, queue: false });
+      await sayBuddy(stopped.body.reply);
+      return;
+    }
+    if (command && command.cmd === 'play') {
+      if (!command.rest) { await sayBuddy(gamesListReply()); return; }
+      const started = await startMiniGame('minecraft', command.rest, name, { announce: false, queue: false });
+      await sayBuddy(started.body.reply);
+      return;
+    }
     if (command && command.cmd === 'undo') {
-      const undone = await world.undoLast();
+      const undone = await world.undoLast(name);
+      riddles.minecraft.stop();
+      miniGame.active = false; miniGame.id = ''; miniGame.game = '';
       await sayBuddy(undone.ok ? 'Undid the last build! You can build again.' : (undone.error || 'There is no build to undo yet.'));
+      return;
+    }
+    const riddleReply = await handleRiddleChat('minecraft', rawLine);
+    if (riddleReply) {
+      if (!riddles.minecraft.active()) { miniGame.active = false; miniGame.id = ''; miniGame.game = ''; }
+      await sayBuddy(riddleReply);
       return;
     }
     if (command && command.cmd === 'day') {
@@ -656,7 +834,11 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       await sayBuddy('Building a ' + shape + '...');
       const built = await world.buildShape(name, shape, { kids: store.data.safety !== 'adult' });
       if (built.ok) lastBuildHint.set(name, shape);
-      await sayBuddy(built.ok ? ('I built a ' + shape + ' beside you. Type !undo to put it back.') : (built.error || 'I could not build that just now.'));
+      await sayBuddy(built.ok ? builtBeside(shape) : (built.error || 'I could not build that just now.'));
+      return;
+    }
+    if (isGameTalk(rawLine) && !detectBuildShape(rawLine)) {
+      await sayBuddy(gamesListReply());
       return;
     }
     const unknown = unknownBuildThing(rawLine);
@@ -664,9 +846,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       await sayBuddy(unknownBuildReply(unknown));
       return;
     }
-    const incoming = filterText(rawLine, { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'in', topics: store.topicsFor() });
-    if (!incoming.ok) { store.addLog({ rule: incoming.flags[0] || 'filter', summary: plainFlag(incoming.flags[0]) }); return; }
-    const raw = await askAi(incoming.text, { game: 'minecraft' });
+    const raw = await askAi(rawLine, { game: 'minecraft' });
     const outgoing = filterText(String(raw).slice(0, 300), { safety: store.data.safety, blocklist: blocklistOf(store.data), direction: 'out', topics: store.topicsFor() });
     if (!outgoing.ok) { store.addLog({ rule: outgoing.flags[0] || 'filter', summary: plainFlag(outgoing.flags[0]) }); return; }
     await sayBuddy(outgoing.text);

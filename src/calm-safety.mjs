@@ -14,7 +14,14 @@ const FR_TYPE = 'Rue|Avenue|Boulevard|Impasse|All[eé]e|Chemin|Place|Cours|Quai|
 const IT_TYPE = 'Via|Viale|Piazza|Corso|Largo|Vicolo|Strada';
 const NL_TYPE = 'straat|laan|weg|gracht|plein|kade';
 const IN_TYPE = 'Nagar|Colony|Sector|Marg|Layout|Cross';
-const SEA_TYPE = 'Jalan|Jln|Lorong|Taman|Barangay|Brgy|Soi|Thanon|Đường|Duong';
+const SEA_TYPE = 'Jalan|Jln|Lorong|Taman|Barangay|Brgy\\.?|Soi|Thanon|Đường|Duong|Duong';
+const HOMOGLYPH = {
+  '\u0430': 'a', '\u0410': 'A', '\u0435': 'e', '\u0415': 'E', '\u043E': 'o', '\u041E': 'O',
+  '\u0440': 'p', '\u0420': 'P', '\u0441': 'c', '\u0421': 'C', '\u0443': 'u', '\u0423': 'U',
+  '\u0445': 'x', '\u0425': 'X', '\u0456': 'i', '\u0406': 'I', '\u0458': 'j', '\u0408': 'J',
+  '\u04BB': 'h', '\u0501': 'd', '\u051B': 'q', '\u0261': 'g',
+};
+const ADDRESS_WORD = /(?<![\p{L}])(?:barangay|brgy\.?|đường|đương|dương|duong)(?![\p{L}])/giu;
 const WORD = "[\\p{L}][\\p{L}'’.-]*";
 const WORDS = '(?:' + WORD + ',?\\s+){0,6}';
 const PHONES = [
@@ -29,6 +36,7 @@ const STREETS = [
   new RegExp('\\b\\d{1,5}\\s+' + WORDS + '(?:' + EN_TYPE + ')\\b', 'giu'),
   new RegExp('\\b(?:' + EN_TYPE + ')\\s+' + WORDS + '\\d{1,5}\\b', 'giu'),
   new RegExp('\\b(?:' + [ES_TYPE, PT_TYPE, FR_TYPE, IT_TYPE, SEA_TYPE].join('|') + ')\\s+' + WORDS + '\\d{1,5}\\b', 'giu'),
+  new RegExp('\\b(?:Barangay|Brgy\\.?|Duong)\\s+' + WORDS, 'giu'),
   new RegExp('\\b\\d{1,5}\\s+(?:' + [ES_TYPE, PT_TYPE, FR_TYPE, IT_TYPE].join('|') + ')\\s+' + WORDS, 'giu'),
   new RegExp('\\b\\p{L}{3,}(?:straße|strasse|str\\.)\\s*\\d{1,5}\\b', 'giu'),
   new RegExp('\\b\\p{L}{3,}\\s+Str\\.\\s*\\d{1,5}\\b', 'giu'),
@@ -112,7 +120,12 @@ function scrub(text) {
   swap(EMAIL, 'email');
   for (const re of STREETS) swap(re, 'address');
   swap(SCHOOL, 'school');
+  swap(ADDRESS_WORD, 'address');
   return { text: restorePlainNumbers(out, shielded.saved), flags };
+}
+
+export function foldHomoglyphs(text) {
+  return String(text || '').replace(/[\u0400-\u04FF\u0500-\u052F]/g, (ch) => HOMOGLYPH[ch] || ch);
 }
 
 /**
@@ -139,7 +152,7 @@ function topicHit(text, topics) {
 }
 
 export function filterText(text, { safety = 'family', blocklist = [], direction = 'in', topics = null } = {}) {
-  const raw = String(text ?? '').slice(0, 4000).replace(ZW, '').normalize('NFKD').replace(/\p{Mn}/gu, '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, ' ').normalize('NFKC');
+  const raw = foldHomoglyphs(String(text ?? '').slice(0, 4000).replace(ZW, '').normalize('NFKD').replace(/\p{Mn}/gu, '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, ' ').normalize('NFKC')).replace(/[Đđ]/g, 'D');
   const flags = [];
   if (hasGlobalHarm(raw)) return { ok: false, text: BLOCKED, flags: ['global'] };
   const family = safety !== 'adult';

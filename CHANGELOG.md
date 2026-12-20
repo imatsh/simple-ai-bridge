@@ -14,6 +14,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Ask a parent for more time**: the home button says that first. A parent types the PIN, then picks 15 minutes, 30 minutes, 1 hour, or 2 hours. Each choice adds that exact amount. The words stay short. That time lets the bridge be used, including while quiet hours are on.
 - **Simple view**: each hidden child setting has a **Click here to change** link. It stays behind the parent PIN, opens only that one setting, and returns to Simple view after it is saved. Simple mode itself stays on.
 - **Fresh start**: the first launch of this update clears Simple AI Bridge's own saved files in its `data` folder, including an old play timer. It does not delete `config.json`, Minecraft worlds, or other files outside that folder.
+- **Playable starter mini-games**: Minecraft and Roblox both understand `menu`, `help`, `games`, `!games`, `!play obby`, `!play race`, `!play hide`, `!play riddle`, `!play carnival`, `!stop`, and `!undo`. A new mini-game clears the last one first. Obby replies say **most obbies**. Riddles use the kid-safe `RIDDLES` list, with hints and `!stop`.
+- **Calm Home Starter Packs**: each starter build and mini-game is a card with **Click to start** and an exact chat cue. A click needs a connected Minecraft private world or Roblox Studio. If neither is connected, the page says to start or connect a game first. While a mini-game is running, Home shows **Game running — Stop / Undo**.
+- **Chat polish**: whole-message `menu`, `help`, and `games` work without `!`. Roblox `!menu` lists Roblox commands only. `"play a game do you have them to build"` no longer answers as an unknown build. Builds say **an arch**.
+- **Safety extras**: the family filter folds Cyrillic look-alike letters and hides `Barangay` and Vietnamese `Đường` / `Duong` address words. **App & Updates** keeps a manual **Check for Updates** button. Nothing updates in the background.
 
 ## [0.9.5] - 2026-12-13
 
@@ -231,7 +235,7 @@ A safety tune-up after an independent stress test of v0.8.1. Automated tests wen
 - **Boredom Detector** is off until you turn it on. Its surprise is now a firework and a cookie, and it never places chests.
 - Your vibe, persona and these switches come back after a restart.
 - **Skin Swap** became **Costume Sparkle**: it gives everyone a glow and confetti instead of putting a pumpkin on their heads, so an enchanted helmet can never be lost.
-- Licence status now shows a saved key masked (last 4 characters only), and the pricing wording in the README was simplified: Home & Mates is free forever; Streamer Pro has a 30-day free trial, then A$5/month or A$80 lifetime.
+- Licence status now shows a saved key masked (last 4 characters only). Home and small-business use stayed free, with no nag screens.
 - The package name changed to `simple-ai-bridge`, and the relay's default name to `simple-ai-bridge-relay`.
 - The unused `README_PITCH_DRAFT.md` was removed.
 - The Windows launcher respects the port in `config.json` instead of forcing 3850.

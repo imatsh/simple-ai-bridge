@@ -18,7 +18,7 @@ function defaults() {
     },
     notice: '', checkNote: '', homeNotice: '', testResult: false, minutes: 45, setupDone: false,
     askingParent: false, bonusPin: '', aiBadge: '', aiModels: [], aiModel: '', cloudProvider: 'gemini', keyDraft: '', keyNote: '', launchNote: '', aiReady: false, gameReady: false, pulling: false, pullPercent: 0,
-    homeTab: '', world: null, eulaTick: false, matePin: '', mateHost: '', mateOwner: '', mateNote: '', worldMode: 'creative', clickLockUntil: {},
+    homeTab: '', world: null, eulaTick: false, matePin: '', mateHost: '', mateOwner: '', mateNote: '', worldMode: 'creative', clickLockUntil: {}, miniGame: { active: false, id: '', game: '' }, packNote: '',
   };
 }
 let state = defaults();
@@ -180,7 +180,7 @@ function renderHome() {
     ${stop}
     ${connectCard()}
     ${helperBox()}
-    <section class="box" id="starter-packs"><h2>${esc(L.home.packsTitle)}</h2><p>${esc(L.home.packsLead)}</p><p class="packs">${esc(L.home.packs)}</p><p class="hint">${esc(L.home.packCommand)}</p></section>
+    ${starterPacksBox()}
     ${playGuide()}
     <section class="box"><h2>${esc(L.home.timerTitle)}</h2><p>${esc(timerLine())}</p>${bonus}</section>
     ${notice()}
@@ -312,6 +312,36 @@ function helperBox() {
     <label class="field" for="helper-text"><span class="lbl">${esc(L.home.helperAsk)}</span><textarea id="helper-text">${esc(state.helperDraft || '')}</textarea></label>
     ${btn('quiet', 'helper-send', 'check', L.home.helperSend)}
     ${state.helperReply ? `<p class="note helper-reply" role="status">${esc(state.helperReply)}</p>` : ''}
+  </section>`;
+}
+function starterPacksBox() {
+  const roblox = homeTab() === 'roblox';
+  const builds = [
+    ['house', L.home.packHouse || 'House', 'build'],
+    ['tower', L.home.packTower || 'Tower', 'build'],
+    ['castle', L.home.packCastle || 'Castle', 'build'],
+    ['bridge', L.home.packBridge || 'Bridge', 'build'],
+    ['arch', L.home.packArch || 'Arch', 'build'],
+  ];
+  if (roblox) builds.push(['ferris', L.home.packFerris || 'Ferris wheel', 'build']);
+  const games = [
+    ['obby', L.home.packObby || 'Obby', 'game'],
+    ['race', L.home.packRace || 'Race', 'game'],
+    ['hide', L.home.packHide || 'Hide and Seek', 'game'],
+    ['riddle', L.home.packRiddle || 'Riddle', 'game'],
+    ['carnival', L.home.packCarnival || 'Carnival', 'game'],
+  ];
+  const card = ([id, title, kind]) => {
+    const cue = kind === 'game' ? ('Try: !play ' + id) : ('Try: !build ' + id);
+    const label = kind === 'game' ? (L.home.playNow || 'Play now') : (L.home.buildNow || 'Build now');
+    const locked = clickLocked('pack-' + id);
+    return `<article class="pack-card"><h3>${esc(title)}</h3><p class="pack-cue">${esc(cue)}</p><button type="button" class="btn primary" data-action="pack-start" data-value="${esc(id)}" ${locked ? 'disabled' : ''}>${esc(L.home.clickToStart || 'Click to start')} · ${esc(label)}</button></article>`;
+  };
+  const running = state.miniGame && state.miniGame.active ? `<p class="game-pill" role="status">${esc(L.home.gameRunning || 'Game running — Stop / Undo')} <button type="button" class="btn quiet" data-action="pack-stop">${esc(L.home.gameStop || 'Stop')}</button> <button type="button" class="btn quiet" data-action="pack-undo">${esc(L.home.gameUndo || 'Undo')}</button></p>` : '';
+  return `<section class="box" id="starter-packs"><h2>${esc(L.home.packsTitle)}</h2><p>${esc(L.home.packsLead)}</p><p class="packs">${esc(L.home.packs)}</p><p class="hint">${esc(L.home.packCommand)}</p>
+    ${running}
+    ${state.packNote ? `<p class="note" id="pack-note" role="status">${esc(state.packNote)}</p>` : ''}
+    <div class="pack-cards">${builds.map(card).join('')}${games.map(card).join('')}</div>
   </section>`;
 }
 function playGuide() {
@@ -478,6 +508,7 @@ function renderParent() {
       <h2>${esc(L.parent.moreTitle)}</h2>
       <p class="hint">${esc(L.parent.moreHint)}</p>
       ${btn('quiet', 'updates', 'search', L.parent.updates)}
+      <p class="hint">${esc(L.parent.updatesManual || 'Nothing updates by itself. Check for Updates runs only when you press the button.')}</p>
       ${state.updateNote ? `<p class="note" role="status">${esc(state.updateNote)}</p>` : ''}
       ${toggleRow('lowSpec', L.parent.lowSpec, L.parent.lowSpecHint)}
       ${toggleRow('publicGuard', L.parent.publicGuard, L.parent.publicGuardHint)}
@@ -743,6 +774,15 @@ app.addEventListener('click', (e) => {
   if (action === 'pull-model') return startPull();
   if (action === 'pull-cancel') return cancelPull();
   if (action === 'try-pack') { const box = document.getElementById('starter-packs'); if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if (action === 'pack-start' || action === 'pack-stop' || action === 'pack-undo') {
+    const lockKey = action === 'pack-start' ? ('pack-' + value) : action;
+    if (clickLocked(lockKey)) return;
+    state.clickLockUntil = state.clickLockUntil || {};
+    state.clickLockUntil[lockKey] = Date.now() + 1800;
+    el.disabled = true;
+    setTimeout(() => { if (state.clickLockUntil) state.clickLockUntil[lockKey] = 0; if (state.step === 'home') render(); }, 1800);
+    return startPack(action === 'pack-start' ? value : (action === 'pack-stop' ? 'stop' : 'undo'));
+  }
   if (action === 'helper-send') return sendHelper();
   if (action === 'helper-chip') {
     state.helperDraft = { bedrock: L.home.chipBedrock, esc: L.home.chipEsc, pack: L.home.chipPack, http: L.home.chipHttp, npc: L.home.chipNpc, friends: L.home.chipFriends }[value] || '';
@@ -986,6 +1026,7 @@ async function refreshConnect() {
     if (res.data.world && res.data.world.version && !state.worldVersion) state.worldVersion = res.data.world.version;
     if (res.data.world && res.data.world.ready && /Starting /.test(state.launchNote || '')) state.launchNote = (res.data.world.version || '') + ' private world is ready — join localhost in Minecraft.';
     if (res.data.world && res.data.world.gameMode) state.worldMode = res.data.world.gameMode;
+    if (res.data.miniGame) state.miniGame = res.data.miniGame;
   }
   if (state.step === 'home' && typingNow()) return;
   render();
@@ -1038,6 +1079,17 @@ async function setWorldMode(mode) {
     state.launchNote = 'Private world mode: ' + state.worldMode;
   } else state.launchNote = (res.data && res.data.error) || L.common.saveFailed;
   render();
+}
+async function startPack(id) {
+  const res = await api('POST', '/api/calm/starter', { id, game: homeTab() });
+  const data = res.data || {};
+  state.packNote = data.reply || data.error || L.home.connectFirst || 'Start or connect a game first.';
+  if (data.miniGame) state.miniGame = data.miniGame;
+  else if (id === 'stop' || id === 'undo') state.miniGame = { active: false, id: '', game: '' };
+  else if (data.ok && ['obby', 'race', 'hide', 'riddle', 'carnival'].includes(id)) state.miniGame = { active: true, id, game: homeTab() };
+  render();
+  const note = document.getElementById('pack-note');
+  if (note) note.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 async function copyJoin() {
   try { await navigator.clipboard.writeText('localhost'); state.launchNote = L.home.copied; }

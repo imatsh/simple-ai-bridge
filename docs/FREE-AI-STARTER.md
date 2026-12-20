@@ -14,15 +14,19 @@ Start with `node server.mjs`, or double-click `start.bat` (it opens the page whe
 
 ## 2. The in-game buddy
 
-This is the fun mode. The buddy walks, turns, waves, and can fly. Mini-games (Tag, Hide and Seek, Obby, racing, and Carnival rides) work with `$0` shortcuts:
+This is the fun mode. The buddy walks, turns, waves, and can fly. Mini-games (Obby, racing, Hide and Seek, riddles, and Carnival rides) work with `$0` shortcuts:
 
-`!menu` `!build` `!race` `!game` `!fly` `!save` `!undo`
+`menu` `help` `games` `!menu` `!help` `!games` `!build house` `!play obby` `!play race` `!play hide` `!play riddle` `!play carnival` `!stop` `!undo`
 
-`!build` offers the carnival pack: a lit Ferris wheel and a minecart loop in Minecraft, and a smooth spinning wheel in Roblox. Vanilla Minecraft stays on a square grid. The smooth spin is the Roblox ride.
+Roblox starter builds are `house`, `tower`, `castle`, `bridge`, `arch`, and `ferris`. `!play carnival` shows the lit-up Minecraft ride and the spinning Roblox Ferris wheel. Vanilla Minecraft stays on a square grid. The smooth spin is the Roblox ride. Calm Home Starter Packs are clickable: each card has **Click to start** and a chat cue.
 
-## If you are an agent setting this up
+## AI-Agent Auto-Setup
+
+If you are an agent setting this up:
 
 1. Do not add a paid key unless the person asks.
 2. Leave voice off. It is optional and the app runs without it.
-3. Leave Check for Updates alone. It does nothing until a parent presses the button.
+3. Leave Check for Updates alone. It does nothing until a parent presses the button under **App & Updates**. Nothing updates in the background.
 4. Keep the public-server guard on. Home and private addresses are the default.
+5. After a game is connected, kids can type `menu`, `help`, `!games`, `!play obby`, `!stop`, and `!undo`, or use the Calm Home Starter Pack cards.
+6. Keep the work general, region-neutral, and safety-first. Do not add personal details.

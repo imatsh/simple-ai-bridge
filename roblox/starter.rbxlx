@@ -53,7 +53,12 @@ local httpNoticeShown = false
 local welcomePending = true
 local lastPathAt = 0
 local undoStacks = {}
+local miniGameModels = {}
 local PROTECTED_NAMES = { Baseplate = true, SpawnLocation = true, WelcomeSign = true, AIBuddy = true }
+local MINI_GAME_NAMES = { BuddyObby = true, BuddyRace = true, BuddyHide = true, BuddyCarnival = true }
+local spawnBuild
+local undoLastBuild
+local clearMiniGames
 
 local function showAiBadge(parent)
   local gui = Instance.new("BillboardGui")
@@ -396,11 +401,40 @@ local function postJson(path, payload)
   return HttpService:PostAsync(BRIDGE .. path, HttpService:JSONEncode(payload), Enum.HttpContentType.ApplicationJson)
 end
 
+local function applyPending(pending)
+  if type(pending) ~= "table" then
+    return
+  end
+  local player = Players:GetPlayers()[1]
+  for _, job in ipairs(pending) do
+    if type(job) == "table" then
+      if type(job.reply) == "string" and job.reply ~= "" then
+        notice(job.reply)
+      end
+      if job.action == "undo" and player then
+        undoLastBuild(player)
+      elseif job.action == "stop" then
+        clearMiniGames(player)
+      elseif job.action == "house" or job.action == "tower" or job.action == "castle" or job.action == "bridge" or job.action == "arch" or job.action == "ferris" or job.action == "obby" or job.action == "race" or job.action == "hide" or job.action == "carnival" then
+        if player then
+          spawnBuild(player, job.action)
+        end
+      end
+    end
+  end
+end
+
 local function pingBridge()
-  local ok, err = pcall(function()
-    postJson("/api/calm/roblox/ping", { place = "starter" })
+  local ok, raw = pcall(function()
+    return postJson("/api/calm/roblox/ping", { place = "starter" })
   end)
   if ok then
+    local decodedOk, data = pcall(function()
+      return HttpService:JSONDecode(raw)
+    end)
+    if decodedOk and type(data) == "table" then
+      applyPending(data.pending)
+    end
     pingWait = 4
     if httpNoticeShown or welcomePending then
       notice("Connected to Simple AI Bridge! Say hi in chat!")
@@ -409,7 +443,7 @@ local function pingBridge()
     welcomePending = false
     return true
   end
-  local reason = tostring(err or "")
+  local reason = tostring(raw or "")
   local line = "Turn on Allow HTTP Requests in Studio Game Settings -> Security"
   if reason ~= "" and not string.find(string.lower(reason), "http requests are not enabled", 1, true) then
     line = line .. " (" .. reason .. ")"
@@ -454,7 +488,7 @@ local function pushUndo(player, model)
   end
 end
 
-local function undoLastBuild(player)
+undoLastBuild = function(player)
   local stack = player and undoStacks[player.UserId]
   if stack == nil or #stack == 0 then
     return false
@@ -467,9 +501,78 @@ local function undoLastBuild(player)
   return false
 end
 
-local function spawnBuild(player, action)
+local function buildObby(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "BuddyObby"
+  model.Parent = parent
+  local pad = Color3.fromRGB(90, 170, 110)
+  brick(model, "StartPad", Vector3.new(6, 1, 6), origin + Vector3.new(0, 0.5, 0), pad)
+  brick(model, "Jump1", Vector3.new(4, 1, 4), origin + Vector3.new(8, 1.5, 0), pad)
+  brick(model, "Jump2", Vector3.new(4, 1, 4), origin + Vector3.new(14, 2.5, 2), pad)
+  brick(model, "Jump3", Vector3.new(4, 1, 4), origin + Vector3.new(20, 1.5, 0), pad)
+  brick(model, "FinishPad", Vector3.new(6, 1, 6), origin + Vector3.new(28, 0.5, 0), Color3.fromRGB(240, 200, 70))
+  return model
+end
+
+local function buildRace(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "BuddyRace"
+  model.Parent = parent
+  brick(model, "Track", Vector3.new(28, 1, 6), origin + Vector3.new(12, 0.5, 0), Color3.fromRGB(90, 90, 95))
+  brick(model, "StartMark", Vector3.new(1, 3, 6), origin + Vector3.new(0, 2, 0), Color3.fromRGB(240, 240, 240))
+  brick(model, "FinishMark", Vector3.new(1, 3, 6), origin + Vector3.new(24, 2, 0), Color3.fromRGB(80, 200, 90))
+  return model
+end
+
+local function buildHide(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "BuddyHide"
+  model.Parent = parent
+  local wall = Color3.fromRGB(168, 122, 72)
+  brick(model, "Floor", Vector3.new(18, 1, 18), origin + Vector3.new(0, 0.5, 0), Color3.fromRGB(120, 170, 90))
+  brick(model, "WallN", Vector3.new(18, 6, 1), origin + Vector3.new(0, 3.5, -9), wall)
+  brick(model, "WallS", Vector3.new(18, 6, 1), origin + Vector3.new(0, 3.5, 9), wall)
+  brick(model, "WallW", Vector3.new(1, 6, 18), origin + Vector3.new(-9, 3.5, 0), wall)
+  brick(model, "WallE", Vector3.new(1, 6, 18), origin + Vector3.new(9, 3.5, 0), wall)
+  brick(model, "HideCrate", Vector3.new(3, 3, 3), origin + Vector3.new(-5, 2, -5), Color3.fromRGB(196, 154, 98))
+  brick(model, "HideBush", Vector3.new(3, 3, 3), origin + Vector3.new(5, 2, 4), Color3.fromRGB(70, 140, 70))
+  brick(model, "HideWall", Vector3.new(1, 4, 6), origin + Vector3.new(0, 2.5, 3), wall)
+  return model
+end
+
+local function buildCarnival(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "BuddyCarnival"
+  model.Parent = parent
+  buildFerrisWheel(model)
+  brick(model, "BoothLeft", Vector3.new(4, 4, 3), origin + Vector3.new(-10, 2, 0), Color3.fromRGB(210, 70, 80))
+  brick(model, "BoothRight", Vector3.new(4, 4, 3), origin + Vector3.new(10, 2, 0), Color3.fromRGB(240, 190, 60))
+  brick(model, "CarnivalTrim", Vector3.new(24, 0.4, 1), origin + Vector3.new(0, 0.4, 8), Color3.fromRGB(240, 240, 240))
+  model:PivotTo(CFrame.new(origin + Vector3.new(0, 8, 0)))
+  return model
+end
+
+clearMiniGames = function(player)
+  if player then
+    local old = miniGameModels[player.UserId]
+    if old and old.Parent and not PROTECTED_NAMES[old.Name] then
+      old:Destroy()
+    end
+    miniGameModels[player.UserId] = nil
+  end
+  for _, child in ipairs(workspace:GetChildren()) do
+    if MINI_GAME_NAMES[child.Name] and not PROTECTED_NAMES[child.Name] then
+      child:Destroy()
+    end
+  end
+end
+
+spawnBuild = function(player, action)
   local origin = buildOrigin(player)
   local model = nil
+  if action == "obby" or action == "race" or action == "hide" or action == "carnival" then
+    clearMiniGames(player)
+  end
   if action == "house" then
     model = buildHouse(workspace, origin)
   elseif action == "tower" then
@@ -486,9 +589,20 @@ local function spawnBuild(player, action)
     model.Parent = workspace
     buildFerrisWheel(model)
     model:PivotTo(CFrame.new(origin + Vector3.new(0, 8, 0)))
+  elseif action == "obby" then
+    model = buildObby(workspace, origin)
+  elseif action == "race" then
+    model = buildRace(workspace, origin)
+  elseif action == "hide" then
+    model = buildHide(workspace, origin)
+  elseif action == "carnival" then
+    model = buildCarnival(workspace, origin)
   end
   if model then
     pushUndo(player, model)
+    if MINI_GAME_NAMES[model.Name] then
+      miniGameModels[player.UserId] = model
+    end
   end
   return model
 end
@@ -521,7 +635,9 @@ local function handleChat(player, text)
   sayAsNpc(nil, player, data.reply)
   if data.action == "undo" then
     undoLastBuild(player)
-  elseif data.action == "house" or data.action == "tower" or data.action == "castle" or data.action == "bridge" or data.action == "arch" or data.action == "ferris" then
+  elseif data.action == "stop" then
+    clearMiniGames(player)
+  elseif data.action == "house" or data.action == "tower" or data.action == "castle" or data.action == "bridge" or data.action == "arch" or data.action == "ferris" or data.action == "obby" or data.action == "race" or data.action == "hide" or data.action == "carnival" then
     spawnBuild(player, data.action)
   end
 end

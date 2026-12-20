@@ -8,6 +8,8 @@ import { spawn, execFile } from 'node:child_process';
 import { isLoopbackIp, isPrivateLanIp } from './lan-remote.mjs';
 import { RconClient } from './rcon.mjs';
 import { blockAllowed } from './features.mjs';
+import { minecraftCarnivalSkill } from './carnival.mjs';
+import { MINI_GAMES, WHOLE_MENU, isGameTalk, isStopRequest, minecraftMenuLines, parsePlayRequest, articleFor } from './mini-games.mjs';
 
 export const CHAT_LINE = /^\[[^\]]+\] \[Server thread\/INFO\]: <([A-Za-z0-9_.]{1,16})> (.+)$/;
 export const JOIN_LINE = /^\[[^\]]+\] \[Server thread\/INFO\]: ([A-Za-z0-9_]{1,16}) joined the game$/;
@@ -22,9 +24,11 @@ const SHAPE_WORDS = {
   castle: ['castle', 'fort', 'fortress'],
 };
 const UNDO_LINE = /^!?\s*undo(\s+(that|it|last|build))?[.!?]*$/i;
-const PLAY_COMMANDS = new Set(['menu', 'help', 'undo', 'build', 'day', 'clear', 'creative', 'survival']);
+const PLAY_COMMANDS = new Set(['menu', 'help', 'games', 'play', 'stop', 'undo', 'build', 'day', 'clear', 'creative', 'survival', 'hint']);
 const UNDO_PARK = { x: 10000, y: 200, z: 10000 };
 const MAX_SPAN = { w: 9, h: 8, d: 9 };
+const GAME_SPAN = { w: 24, h: 12, d: 16 };
+const UNDO_CAP = 5;
 
 export const MANIFEST_URL = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
 export const JAVA_DOWNLOAD = 'https://adoptium.net/temurin/releases/?version=21';
@@ -217,6 +221,11 @@ export function parsePlayCommand(text) {
   const raw = String(text || '').trim();
   if (!raw) return null;
   if (isUndoRequest(raw)) return { cmd: 'undo', rest: '' };
+  if (isStopRequest(raw)) return { cmd: 'stop', rest: '' };
+  const whole = raw.match(WHOLE_MENU);
+  if (whole) return { cmd: whole[1].toLowerCase(), rest: '' };
+  const play = parsePlayRequest(raw);
+  if (play && /^!/.test(raw)) return { cmd: 'play', rest: play.game };
   const hit = raw.match(/^!\s*([A-Za-z]+)(?:\s+(.*))?$/);
   if (!hit) return null;
   const cmd = hit[1].toLowerCase();
@@ -243,31 +252,31 @@ export function detectBuildShape(text, lastShape = '') {
 
 export function unknownBuildThing(text) {
   const raw = String(text || '').trim();
-  if (!raw || isHowToQuestion(raw) || detectBuildShape(raw) || isUndoRequest(raw)) return '';
+  if (!raw || isHowToQuestion(raw) || detectBuildShape(raw) || isUndoRequest(raw) || isGameTalk(raw)) return '';
   const parsed = parsePlayCommand(raw);
+  if (parsed && parsed.cmd !== 'build') return '';
   const bangBuild = !!(parsed && parsed.cmd === 'build');
-  if (!bangBuild && !hasBuildVerb(raw)) return '';
+  const words = tokensOf(raw);
+  const startsWithBuild = words.length > 0 && BUILD_VERBS.some((verb) => verb.length < 4 ? words[0] === verb : wordMatchesTarget(words[0], verb));
+  if (!bangBuild && !startsWithBuild) return '';
   const body = bangBuild ? parsed.rest : raw;
   if (bangBuild && !String(body || '').trim()) return '';
   const skip = new Set(['me', 'us', 'a', 'an', 'the', 'my', 'our', 'please', 'here', 'it', 'this', 'that', 'some', 'for']);
-  const words = tokensOf(body);
+  const bodyWords = tokensOf(body);
   let i = 0;
-  while (i < words.length && (skip.has(words[i]) || BUILD_VERBS.some((verb) => verb.length < 4 ? words[i] === verb : wordMatchesTarget(words[i], verb)))) i++;
-  const thing = String(words[i] || '').slice(0, 40);
-  if (!thing || findNamedShape(thing) || skip.has(thing)) return bangBuild ? 'that' : '';
+  while (i < bodyWords.length && (skip.has(bodyWords[i]) || BUILD_VERBS.some((verb) => verb.length < 4 ? bodyWords[i] === verb : wordMatchesTarget(bodyWords[i], verb)))) i++;
+  const thing = String(bodyWords[i] || '').slice(0, 40);
+  if (!thing || findNamedShape(thing) || skip.has(thing) || MINI_GAMES.includes(thing) || thing === 'game' || thing === 'games' || thing === 'play') return bangBuild ? 'that' : '';
   return thing;
 }
 
 export function unknownBuildReply(thing) {
   const clean = String(thing || 'that').replace(/[^a-z0-9 -]/gi, '').trim().slice(0, 40) || 'that';
-  return "I don't know how to build a " + clean + " yet! Right now I can build a house, tower, castle, bridge, or arch — type !menu to see everything I can do.";
+  return "I don't know how to build " + articleFor(clean) + ' ' + clean + " yet! Right now I can build a house, tower, castle, bridge, or arch — type !menu to see everything I can do.";
 }
 
 export function minecraftHelpLines() {
-  return [
-    'Commands: !menu  !help  !build tower  !build house  !build arch  !build bridge  !build castle  !undo  !creative  !survival  !day  !clear',
-    'Or say "build a tower here". Type !undo to put the last build back.',
-  ];
+  return minecraftMenuLines();
 }
 
 export function playHelpLines() {
@@ -322,6 +331,69 @@ export function shapeFills(shape, origin, { kids = true } = {}) {
     'fill ' + box.x1 + ' ' + box.y1 + ' ' + box.z1 + ' ' + box.x2 + ' ' + box.y2 + ' ' + box.z2 + ' ' + stone + ' hollow',
     'fill ' + (box.x1 + 3) + ' ' + box.y1 + ' ' + box.z1 + ' ' + (box.x1 + 3) + ' ' + (box.y1 + 2) + ' ' + box.z1 + ' air',
   ];
+}
+
+function gameBox(origin, span = GAME_SPAN) {
+  return {
+    x1: origin.x, y1: origin.y, z1: origin.z,
+    x2: origin.x + span.w - 1, y2: origin.y + span.h - 1, z2: origin.z + span.d - 1,
+  };
+}
+
+function fillCmd(x1, y1, z1, x2, y2, z2, block) {
+  return 'fill ' + x1 + ' ' + y1 + ' ' + z1 + ' ' + x2 + ' ' + y2 + ' ' + z2 + ' ' + block;
+}
+
+export function miniGamePlan(game, origin, { kids = true } = {}) {
+  const o = origin;
+  const box = gameBox(o);
+  const cmds = [];
+  const need = (block) => !kids || blockAllowed(block, { pg: true }) || ['powered_rail', 'rail', 'minecart'].includes(block);
+  if (game === 'obby') {
+    for (const block of ['oak_planks', 'lime_wool', 'gold_block']) if (!need(block) && kids && !blockAllowed(block, { pg: true })) return { box, cmds: [] };
+    cmds.push(fillCmd(o.x, o.y, o.z, o.x + 2, o.y, o.z + 2, 'oak_planks'));
+    cmds.push(fillCmd(o.x + 4, o.y + 1, o.z, o.x + 6, o.y + 1, o.z + 2, 'oak_planks'));
+    cmds.push(fillCmd(o.x + 8, o.y + 2, o.z + 1, o.x + 10, o.y + 2, o.z + 3, 'oak_planks'));
+    cmds.push(fillCmd(o.x + 12, o.y + 1, o.z, o.x + 14, o.y + 1, o.z + 2, 'oak_planks'));
+    cmds.push(fillCmd(o.x + 16, o.y, o.z, o.x + 18, o.y, o.z + 2, 'lime_wool'));
+    cmds.push('setblock ' + (o.x + 17) + ' ' + (o.y + 1) + ' ' + (o.z + 1) + ' gold_block');
+    return { box, cmds };
+  }
+  if (game === 'race') {
+    cmds.push(fillCmd(o.x, o.y, o.z, o.x + 18, o.y, o.z + 2, 'oak_planks'));
+    cmds.push(fillCmd(o.x, o.y + 1, o.z, o.x, o.y + 1, o.z + 2, 'white_wool'));
+    cmds.push(fillCmd(o.x + 18, o.y + 1, o.z, o.x + 18, o.y + 1, o.z + 2, 'lime_wool'));
+    cmds.push('setblock ' + o.x + ' ' + (o.y + 2) + ' ' + (o.z + 1) + ' oak_fence');
+    cmds.push('setblock ' + (o.x + 18) + ' ' + (o.y + 2) + ' ' + (o.z + 1) + ' oak_fence');
+    return { box, cmds };
+  }
+  if (game === 'hide') {
+    cmds.push(fillCmd(o.x, o.y, o.z, o.x + 10, o.y, o.z + 10, 'oak_planks'));
+    cmds.push(fillCmd(o.x, o.y + 1, o.z, o.x + 10, o.y + 3, o.z, 'oak_planks'));
+    cmds.push(fillCmd(o.x, o.y + 1, o.z + 10, o.x + 10, o.y + 3, o.z + 10, 'oak_planks'));
+    cmds.push(fillCmd(o.x, o.y + 1, o.z, o.x, o.y + 3, o.z + 10, 'oak_planks'));
+    cmds.push(fillCmd(o.x + 10, o.y + 1, o.z, o.x + 10, o.y + 3, o.z + 10, 'oak_planks'));
+    cmds.push(fillCmd(o.x + 2, o.y + 1, o.z + 2, o.x + 3, o.y + 2, o.z + 3, 'hay_block'));
+    cmds.push(fillCmd(o.x + 7, o.y + 1, o.z + 6, o.x + 8, o.y + 2, o.z + 8, 'oak_leaves'));
+    cmds.push(fillCmd(o.x + 4, o.y + 1, o.z + 7, o.x + 5, o.y + 2, o.z + 8, 'white_wool'));
+    return { box, cmds };
+  }
+  if (game === 'carnival') {
+    const skill = minecraftCarnivalSkill();
+    for (const step of skill.steps) {
+      const x = o.x + 4 + step.x;
+      const y = o.y + step.y;
+      const z = o.z + 4 + step.z;
+      if (step.block === 'minecart') cmds.push('summon minecart ' + x + ' ' + y + ' ' + z);
+      else cmds.push('setblock ' + x + ' ' + y + ' ' + z + ' ' + step.block);
+    }
+    cmds.push(fillCmd(o.x, o.y, o.z, o.x + 2, o.y + 2, o.z, 'red_wool'));
+    cmds.push('setblock ' + (o.x + 1) + ' ' + (o.y + 3) + ' ' + o.z + ' sea_lantern');
+    cmds.push(fillCmd(o.x, o.y, o.z + 8, o.x + 2, o.y + 2, o.z + 8, 'yellow_wool'));
+    cmds.push('setblock ' + (o.x + 1) + ' ' + (o.y + 3) + ' ' + (o.z + 8) + ' sea_lantern');
+    return { box, cmds };
+  }
+  return { box, cmds: [] };
 }
 
 export function plainWorldError(log) {
@@ -388,7 +460,7 @@ export function createLocalWorld({
   runningVersion = '',
 } = {}) {
   const worldDir = path.join(root, 'worlds', 'private');
-  const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false, runningClientVersion: runningVersion, lastUndo: null, feedbackOff: false };
+  const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false, runningClientVersion: runningVersion, lastUndo: null, undoStack: [], undoByPlayer: new Map(), activeGame: null, lastPlayer: '', feedbackOff: false };
   const chatCool = new Map();
   const gameDir = minecraftDir({ platform, env, home });
   const modeNow = () => (typeof gameMode === 'function' ? gameMode() : gameMode) === 'survival' ? 'survival' : 'creative';
@@ -601,21 +673,85 @@ export function createLocalWorld({
     const box = shapeBox(shape, origin);
     const fills = shapeFills(shape, origin, { kids });
     if (!fills.length) return { ok: false, error: 'That build uses a block that is not allowed.' };
-    await rcon('forceload add ' + UNDO_PARK.x + ' ' + UNDO_PARK.z + ' ' + (UNDO_PARK.x + 15) + ' ' + (UNDO_PARK.z + 15));
-    await rcon('clone ' + box.x1 + ' ' + box.y1 + ' ' + box.z1 + ' ' + box.x2 + ' ' + box.y2 + ' ' + box.z2 + ' ' + UNDO_PARK.x + ' ' + UNDO_PARK.y + ' ' + UNDO_PARK.z);
+    await snapshotBox(box);
     for (const cmd of fills) await rcon(cmd);
-    state.lastUndo = { box, park: { ...UNDO_PARK } };
+    rememberUndo(name, { box, park: { ...UNDO_PARK }, game: '' });
     return { ok: true, shape, origin, box };
   }
 
-  async function undoLast() {
-    const snap = state.lastUndo;
-    if (!snap) return { ok: false, error: 'There is no build to undo yet.' };
+  async function snapshotBox(box) {
+    await rcon('forceload add ' + UNDO_PARK.x + ' ' + UNDO_PARK.z + ' ' + (UNDO_PARK.x + 31) + ' ' + (UNDO_PARK.z + 31));
+    await rcon('clone ' + box.x1 + ' ' + box.y1 + ' ' + box.z1 + ' ' + box.x2 + ' ' + box.y2 + ' ' + box.z2 + ' ' + UNDO_PARK.x + ' ' + UNDO_PARK.y + ' ' + UNDO_PARK.z);
+  }
+
+  function rememberUndo(name, snap) {
+    state.lastUndo = snap;
+    state.undoStack.push(snap);
+    while (state.undoStack.length > UNDO_CAP) state.undoStack.shift();
+    if (PLAYER_NAME.test(String(name || ''))) {
+      const stack = state.undoByPlayer.get(name) || [];
+      stack.push(snap);
+      while (stack.length > UNDO_CAP) stack.shift();
+      state.undoByPlayer.set(name, stack);
+    }
+  }
+
+  async function restoreSnap(snap) {
+    if (!snap) return false;
     const box = snap.box;
     const park = snap.park;
     await rcon('clone ' + park.x + ' ' + park.y + ' ' + park.z + ' ' + (park.x + (box.x2 - box.x1)) + ' ' + (park.y + (box.y2 - box.y1)) + ' ' + (park.z + (box.z2 - box.z1)) + ' ' + box.x1 + ' ' + box.y1 + ' ' + box.z1);
-    state.lastUndo = null;
+    if (snap.game === 'carnival') {
+      await rcon('kill @e[type=minecart,x=' + box.x1 + ',y=' + box.y1 + ',z=' + box.z1 + ',dx=' + (box.x2 - box.x1) + ',dy=' + (box.y2 - box.y1) + ',dz=' + (box.z2 - box.z1) + ']');
+    }
+    return true;
+  }
+
+  async function clearActiveGame() {
+    if (!state.activeGame) return false;
+    await restoreSnap(state.activeGame);
+    state.activeGame = null;
+    return true;
+  }
+
+  async function spawnMiniGame(name, game, { kids = true } = {}) {
+    if (!MINI_GAMES.includes(game) || game === 'riddle') return { ok: false, error: 'Pick obby, race, hide, riddle, or carnival.' };
+    const who = PLAYER_NAME.test(String(name || '')) ? name : state.lastPlayer;
+    if (!PLAYER_NAME.test(String(who || ''))) return { ok: false, error: 'Join the private world first, then start a mini-game.' };
+    await clearActiveGame();
+    const pos = await playerPos(who);
+    const origin = buildOrigin(pos);
+    const plan = miniGamePlan(game, origin, { kids });
+    if (!plan.cmds.length) return { ok: false, error: 'That mini-game uses a block that is not allowed.' };
+    const box = plan.box;
+    if ((box.x2 - box.x1 + 1) > GAME_SPAN.w || (box.y2 - box.y1 + 1) > GAME_SPAN.h || (box.z2 - box.z1 + 1) > GAME_SPAN.d) {
+      return { ok: false, error: 'That mini-game is too big to spawn safely.' };
+    }
+    await snapshotBox(box);
+    for (const cmd of plan.cmds) await rcon(cmd);
+    const snap = { box, park: { ...UNDO_PARK }, game };
+    rememberUndo(who, snap);
+    state.activeGame = snap;
+    return { ok: true, game, origin, box };
+  }
+
+  async function undoLast(name = '') {
+    let snap = null;
+    if (PLAYER_NAME.test(String(name || ''))) {
+      const stack = state.undoByPlayer.get(name) || [];
+      snap = stack.pop() || null;
+      state.undoByPlayer.set(name, stack);
+    }
+    if (!snap) snap = state.undoStack.pop() || state.lastUndo;
+    if (!snap) return { ok: false, error: 'There is no build to undo yet.' };
+    await restoreSnap(snap);
+    if (state.activeGame && state.activeGame.box === snap.box) state.activeGame = null;
+    state.lastUndo = state.undoStack[state.undoStack.length - 1] || null;
     return { ok: true };
+  }
+
+  function gameView() {
+    return { active: !!(state.activeGame || false), game: state.activeGame ? state.activeGame.game : '', lastPlayer: state.lastPlayer };
   }
 
   function takeLines(chunk, carry) {
@@ -672,13 +808,19 @@ export function createLocalWorld({
           state.message = plainWorldError(line);
         }
         const joined = JOIN_LINE.exec(line);
-        if (joined) Promise.resolve(grantOp(joined[1])).catch(() => {});
+        if (joined) {
+          state.lastPlayer = joined[1];
+          Promise.resolve(grantOp(joined[1])).catch(() => {});
+        }
         const chat = CHAT_LINE.exec(line);
         if (!chat || typeof onChat !== 'function') return;
         const name = chat[1];
         const text = chat[2];
         if (text.startsWith('/')) return;
-        if (PLAYER_NAME.test(name)) Promise.resolve(grantOp(name)).catch(() => {});
+        if (PLAYER_NAME.test(name)) {
+          state.lastPlayer = name;
+          Promise.resolve(grantOp(name)).catch(() => {});
+        }
         const last = chatCool.get(name) || 0;
         if (now() - last < 2000) return;
         chatCool.set(name, now());
@@ -768,7 +910,7 @@ export function createLocalWorld({
   }
   detectRunningClient();
 
-  return { view, acceptEula, start, stop, deleteWorld, findJava, worldDir, readPassword, propsPath, probeRcon, say, rcon, grantOp, buildShape, undoLast, applyGameMode, runSafe, writeProps };
+  return { view, acceptEula, start, stop, deleteWorld, findJava, worldDir, readPassword, propsPath, probeRcon, say, rcon, grantOp, buildShape, undoLast, spawnMiniGame, clearActiveGame, gameView, applyGameMode, runSafe, writeProps };
 }
 
 export function createMateWorld({ now = () => Date.now() } = {}) {

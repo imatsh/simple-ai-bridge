@@ -24,6 +24,8 @@ PolyForm Small Business License 1.0.0 covers homes, families, and small business
 2. **Game Open.** For Minecraft, press **Start Private World (This PC only)** after you accept the Minecraft EULA. For Roblox, open `starter.rbxlx` in Roblox Studio.
 3. **Connected!** In Minecraft: Multiplayer → Direct Connection → type `localhost`. In Roblox Studio, press Play and say hi in chat.
 
+On Calm Home, **Starter Packs & Mini-Games** are clickable cards. Each card has **Click to start** and a chat cue such as `Try: !build house` or `Try: !play obby`. If no game is connected, the page asks you to start or connect a game first. In chat, type `menu` or `help` with or without `!`. Mini-games are `obby`, `race`, `hide`, `riddle`, and `carnival`. Roblox starter builds also include `!build ferris`.
+
 Tries to block unsafe chat and personal details. Filters help keep chat kids-friendly, though no automated filter is 100% perfect. Parent supervision is always recommended for young players.
 
 NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
@@ -45,7 +47,7 @@ Imagine playing Minecraft solo or with family and having an AI buddy right there
 ### Two ways to play / No surprise bills
 
 1. **Plug in your own AI agent.** Claude Desktop, Cursor, Grok Bot, or a free local AI on this PC can drive the bridge. No API key is required for the local one, and nothing is billed from here.
-2. **Ride with the in-game buddy.** That is the fun mode: a kids-friendly buddy that walks, flies, and plays mini-games with you, including carnival rides. Shortcuts such as `!menu` and `!build` work even at $0.
+2. **Ride with the in-game buddy.** That is the fun mode: a kids-friendly buddy that walks, flies, and plays mini-games with you, including carnival rides. Shortcuts such as `menu`, `help`, `!menu`, `!build`, `!games`, `!play obby`, `!stop`, and `!undo` work even at $0.
 
 Bills only happen if you later choose a paid key of your own. Safe $0 Mode never sends a paid call.
 

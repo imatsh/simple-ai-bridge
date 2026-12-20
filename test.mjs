@@ -6252,3 +6252,246 @@ describe('v1 test9 playtest polish', () => {
     assert.match(pack.body.reply, /starter pack/i);
   });
 });
+
+describe('v1 test10 playable mini-games and Calm Home packs', () => {
+  const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+
+  function fakeWorldKit() {
+    const said = [];
+    const cmds = [];
+    let stdoutFn = null;
+    const jar = Buffer.from('fake-server-jar');
+    const sha1 = crypto.createHash('sha1').update(jar).digest('hex');
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      if (u.includes('version_manifest')) return new Response(JSON.stringify({ latest: { release: '1.21.6' }, versions: [
+        { id: '1.21.6', type: 'release', url: 'https://piston-meta.mojang.com/v1/packages/demo/1.21.6.json' },
+      ] }), { status: 200 });
+      if (u.includes('1.21.6.json')) return new Response(JSON.stringify({ javaVersion: { majorVersion: 21 }, downloads: { server: { url: 'https://piston-data.mojang.com/v1/objects/' + sha1 + '/server.jar', sha1 } } }), { status: 200 });
+      if (u.includes('server.jar') || u.includes(sha1)) return new Response(jar, { status: 200 });
+      if (u.includes('/api/tags') || u.includes('/v1/models')) return new Response(JSON.stringify({ models: [{ name: 'llama3.2' }], data: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      if (u.includes('/api/chat')) {
+        fetchImpl.ollama = (fetchImpl.ollama || 0) + 1;
+        return new Response(JSON.stringify({ message: { content: 'Hello from the local model.' } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return new Response('{}', { status: 404 });
+    };
+    fetchImpl.ollama = 0;
+    const rconFactory = () => ({
+      connect: async () => {},
+      send: async (cmd) => {
+        cmds.push(String(cmd));
+        if (String(cmd).startsWith('tellraw ')) {
+          try { said.push(JSON.parse(String(cmd).replace(/^tellraw @a /, '')).text); } catch { said.push(String(cmd)); }
+        }
+        if (String(cmd).startsWith('data get entity')) return 'Alex has the following entity data: [10.0d, 64.0d, 10.0d]';
+        return 'ok';
+      },
+      close() {},
+    });
+    const spawnImpl = () => {
+      const listeners = { exit: [] };
+      return {
+        stdout: { on(ev, fn) { if (ev === 'data') stdoutFn = fn; } },
+        stderr: { on() {} },
+        stdin: { write() { for (const fn of listeners.exit) fn(0); } },
+        on(ev, fn) { if (ev === 'exit') listeners.exit.push(fn); },
+        unref() {},
+        kill() { for (const fn of listeners.exit) fn(0); },
+      };
+    };
+    return {
+      said, cmds, fetchImpl, rconFactory, spawnImpl,
+      emit(line) { if (stdoutFn) stdoutFn(Buffer.from(line + '\n')); },
+    };
+  }
+
+  test('whole-message menu/help/games, unknown-build catcher, and an arch grammar', async () => {
+    const { parsePlayCommand, unknownBuildThing, unknownBuildReply } = await import('./src/local-world.mjs');
+    const { builtBeside, robloxMenuLines, minecraftMenuLines } = await import('./src/mini-games.mjs');
+    assert.deepEqual(parsePlayCommand('menu'), { cmd: 'menu', rest: '' });
+    assert.deepEqual(parsePlayCommand('help'), { cmd: 'help', rest: '' });
+    assert.deepEqual(parsePlayCommand('games'), { cmd: 'games', rest: '' });
+    assert.equal(parsePlayCommand('help me find diamonds'), null);
+    assert.equal(parsePlayCommand('can you help me'), null);
+    assert.equal(unknownBuildThing('play a game do you have them to build'), '');
+    assert.equal(unknownBuildThing('build me a spaceship'), 'spaceship');
+    assert.match(unknownBuildReply('arch'), /build an arch/);
+    assert.equal(builtBeside('arch'), 'I built an arch beside you. Type !undo to put it back.');
+    assert.match(minecraftMenuLines().join(' '), /!play obby/);
+    assert.match(robloxMenuLines().join(' '), /!build ferris/);
+    assert.doesNotMatch(robloxMenuLines().join(' '), /!creative|!survival|!day|!clear/);
+  });
+
+  test('safety filter catches Cyrillic homoglyphs and Barangay / Đường address words', async () => {
+    const { filterText } = await import('./src/calm-safety.mjs');
+    const family = { safety: 'family', topics: { language: 90 } };
+    const homo = filterText('fуck', family);
+    assert.equal(homo.ok, false);
+    assert.ok(homo.flags.includes('language'));
+    const barangay = filterText('I live at Barangay San Jose', family);
+    assert.ok(barangay.text.includes('[hidden]') || barangay.ok === false);
+    const viet = filterText('Meet me on Đường 12', family);
+    assert.ok(viet.text.includes('[hidden]') || viet.ok === false);
+    const duong = filterText('Meet me on Duong 12', family);
+    assert.ok(duong.text.includes('[hidden]') || duong.ok === false);
+  });
+
+  test('Minecraft mini-games spawn, auto-clean on switch, stop, and undo stay bounded', async () => {
+    const kit = fakeWorldKit();
+    const root = mkTmp();
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.6'), { recursive: true });
+    const t = await boot({}, { appRoot: root, fetchImpl: kit.fetchImpl, worldDeps: { fetchImpl: kit.fetchImpl, spawnImpl: kit.spawnImpl, rconFactory: kit.rconFactory, execFileImpl: (_b, _a, _o, cb) => cb(null, '', 'openjdk version "21.0.2"'), platform: 'linux', home: root, env: { HOME: root } } });
+    await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'local', safety: 'family' });
+    await t.post('/api/calm/bridge', { action: 'start' });
+    await t.post('/api/calm/world/eula', { accept: true });
+    await t.post('/api/calm/world/start', { version: '1.21.6' });
+    kit.emit('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"');
+    kit.emit('[12:00:01] [Server thread/INFO]: Alex joined the game');
+    await wait(80);
+    clock += 3000;
+    kit.emit('[12:00:02] [Server thread/INFO]: <Alex> games');
+    await wait(80);
+    assert.ok(kit.said.some((line) => /!play obby/.test(line) && /!stop/.test(line) && /!undo/.test(line)), kit.said.join(' | '));
+    clock += 3000;
+    kit.emit('[12:00:03] [Server thread/INFO]: <Alex> !play obby');
+    await wait(80);
+    assert.ok(kit.said.some((line) => /most obbies/.test(line)), kit.said.join(' | '));
+    assert.ok(!kit.said.some((line) => /any obby/.test(line)));
+    assert.ok(kit.cmds.some((c) => /lime_wool/.test(c)), kit.cmds.join(' | '));
+    const clonesAfterObby = kit.cmds.filter((c) => /^clone /.test(c)).length;
+    clock += 3000;
+    kit.emit('[12:00:04] [Server thread/INFO]: <Alex> !play race');
+    await wait(80);
+    assert.ok(kit.cmds.filter((c) => /^clone /.test(c)).length > clonesAfterObby, 'switching games restores the last snapshot first');
+    clock += 3000;
+    kit.emit('[12:00:05] [Server thread/INFO]: <Alex> !play hide');
+    await wait(80);
+    assert.ok(kit.said.some((line) => /hide-and-seek|Ready or not/i.test(line)), kit.said.join(' | '));
+    clock += 3000;
+    kit.emit('[12:00:06] [Server thread/INFO]: <Alex> !play carnival');
+    await wait(80);
+    assert.ok(kit.cmds.some((c) => /powered_rail/.test(c) && /sea_lantern|setblock/.test(c)) || kit.cmds.some((c) => /powered_rail/.test(c)), kit.cmds.join(' | '));
+    assert.ok(kit.cmds.some((c) => /minecart/.test(c)));
+    clock += 3000;
+    kit.emit('[12:00:07] [Server thread/INFO]: <Alex> !play riddle');
+    await wait(80);
+    assert.ok(kit.said.some((line) => /Riddle:/.test(line) && /!stop/.test(line)), kit.said.join(' | '));
+    clock += 3000;
+    kit.emit('[12:00:08] [Server thread/INFO]: <Alex> hint');
+    await wait(80);
+    assert.ok(kit.said.some((line) => /Hint:/.test(line)), kit.said.join(' | '));
+    clock += 3000;
+    kit.emit('[12:00:09] [Server thread/INFO]: <Alex> !stop');
+    await wait(80);
+    assert.ok(kit.said.some((line) => /Stopped/.test(line)), kit.said.join(' | '));
+    clock += 3000;
+    kit.emit('[12:00:10] [Server thread/INFO]: <Alex> help me find diamonds');
+    await wait(120);
+    assert.ok(kit.fetchImpl.ollama >= 1);
+    clock += 3000;
+    kit.emit('[12:00:11] [Server thread/INFO]: <Alex> play a game do you have them to build');
+    await wait(80);
+    assert.ok(!kit.said.some((line) => /don't know how to build a play/.test(line)), kit.said.join(' | '));
+    clock += 3000;
+    kit.emit('[12:00:12] [Server thread/INFO]: <Alex> !build arch');
+    await wait(80);
+    assert.ok(kit.said.some((line) => /built an arch/.test(line)), kit.said.join(' | '));
+    clock += 3000;
+    kit.emit('[12:00:13] [Server thread/INFO]: <Alex> !undo');
+    await wait(80);
+    assert.ok(kit.cmds.some((c) => /^clone /.test(c)));
+  });
+
+  test('Roblox chat lists games, plays mini-games, uses a Roblox menu, and keeps undo protection names', async () => {
+    const t = await boot();
+    await t.post('/api/calm/setup', { lang: 'en', game: 'roblox', ai: 'none', safety: 'family' });
+    await t.post('/api/calm/bridge', { action: 'start' });
+    const menu = await t.post('/api/calm/roblox/chat', { text: 'menu', player: 'R1', userId: 21 });
+    assert.match(menu.body.reply, /!build ferris/);
+    assert.match(menu.body.reply, /!play carnival/);
+    assert.doesNotMatch(menu.body.reply, /!creative|!survival|!day|!clear/);
+    const games = await t.post('/api/calm/roblox/chat', { text: '!games', player: 'R2', userId: 22 });
+    assert.match(games.body.reply, /obby, race, hide, riddle, carnival/);
+    const obby = await t.post('/api/calm/roblox/chat', { text: '!play obby', player: 'R3', userId: 23 });
+    assert.equal(obby.body.action, 'obby');
+    assert.match(obby.body.reply, /most obbies/);
+    const race = await t.post('/api/calm/roblox/chat', { text: '!play race', player: 'R4', userId: 24 });
+    assert.equal(race.body.action, 'race');
+    const hide = await t.post('/api/calm/roblox/chat', { text: '!play hide', player: 'R5', userId: 25 });
+    assert.equal(hide.body.action, 'hide');
+    const carnival = await t.post('/api/calm/roblox/chat', { text: '!play carnival', player: 'R6', userId: 26 });
+    assert.equal(carnival.body.action, 'carnival');
+    const riddle = await t.post('/api/calm/roblox/chat', { text: '!play riddle', player: 'R7', userId: 27 });
+    assert.equal(riddle.body.action, 'riddle');
+    assert.match(riddle.body.reply, /Riddle:/);
+    clock += 2000;
+    const miss = await t.post('/api/calm/roblox/chat', { text: 'banana', player: 'R7', userId: 27 });
+    assert.match(miss.body.reply, /Not quite|hint|!stop/i);
+    clock += 2000;
+    const stop = await t.post('/api/calm/roblox/chat', { text: '!stop', player: 'R7', userId: 27 });
+    assert.equal(stop.body.action, 'stop');
+    const help = await t.post('/api/calm/roblox/chat', { text: 'help me find diamonds', player: 'R8', userId: 28 });
+    assert.equal(help.body.action, '');
+    const playTalk = await t.post('/api/calm/roblox/chat', { text: 'play a game do you have them to build', player: 'R9', userId: 29 });
+    assert.doesNotMatch(playTalk.body.reply, /don't know how to build a play/);
+    const arch = await t.post('/api/calm/roblox/chat', { text: '!build arch', player: 'R10', userId: 30 });
+    assert.match(arch.body.reply, /built an arch/);
+    const lua = fs.readFileSync(path.join(ROOT, 'roblox', 'SimpleAIBridge.luau'), 'utf8');
+    const place = fs.readFileSync(path.join(ROOT, 'roblox', 'starter.rbxlx'), 'utf8');
+    for (const src of [lua, place]) {
+      assert.match(src, /BuddyObby/);
+      assert.match(src, /BuddyRace/);
+      assert.match(src, /BuddyHide/);
+      assert.match(src, /BuddyCarnival/);
+      assert.match(src, /HingeConstraint/);
+      assert.match(src, /PROTECTED_NAMES/);
+      assert.match(src, /Baseplate/);
+      assert.match(src, /SpawnLocation/);
+      assert.match(src, /AIBuddy/);
+      assert.match(src, /clearMiniGames/);
+    }
+  });
+
+  test('Calm Home Starter Packs API covers disconnected, connected, Stop, Undo, and manual updates', async () => {
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+    const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'locales', 'en.json'), 'utf8'));
+    assert.match(js, /Click to start/);
+    assert.match(js, /Try: !play /);
+    assert.match(js, /Try: !build /);
+    assert.match(js, /Date\.now\(\) \+ 1800/);
+    assert.match(js, /Game running — Stop \/ Undo/);
+    assert.match(js, /pack-stop/);
+    assert.match(js, /pack-undo/);
+    assert.match(js, /preview-skill/);
+    assert.equal(en.parent.moreTitle, 'App & Updates');
+    assert.match(html, /App &amp; Updates/);
+    assert.match(html, /Check for Updates/);
+    const docs = fs.readFileSync(path.join(ROOT, 'docs', 'index.html'), 'utf8');
+    assert.match(docs, /Built by a dad in Tasmania for his kids\./);
+    assert.match(docs, /FREE-AI-STARTER\.md/);
+    const starterDoc = fs.readFileSync(path.join(ROOT, 'docs', 'FREE-AI-STARTER.md'), 'utf8');
+    assert.match(starterDoc, /AI-Agent Auto-Setup/);
+    assert.match(starterDoc, /!play obby/);
+    const t = await boot();
+    await t.post('/api/calm/setup', { lang: 'en', game: 'both', ai: 'none', safety: 'family' });
+    await t.post('/api/calm/bridge', { action: 'start' });
+    const missing = await t.post('/api/calm/starter', { id: 'obby', game: 'minecraft' });
+    assert.equal(missing.body.ok, false);
+    assert.match(missing.body.reply, /Start or connect a game first/);
+    const ping = await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    assert.equal(ping.status, 200);
+    const played = await t.post('/api/calm/starter', { id: 'obby', game: 'roblox' });
+    assert.equal(played.body.ok, true);
+    assert.equal(played.body.action, 'obby');
+    const status = await t.get('/api/calm/starter-status');
+    assert.equal(status.body.active, true);
+    const stopped = await t.post('/api/calm/starter', { id: 'stop', game: 'roblox' });
+    assert.equal(stopped.body.ok, true);
+    const undone = await t.post('/api/calm/starter', { id: 'undo', game: 'roblox' });
+    assert.equal(undone.body.ok, true);
+    const pending = await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    assert.ok(Array.isArray(pending.body.pending));
+  });
+});

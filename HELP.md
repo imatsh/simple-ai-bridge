@@ -1,5 +1,12 @@
 # Simple AI Bridge: Troubleshooting
 
+## In-game chat and Calm Home packs
+- Type `menu`, `help`, or `games` as the whole message, with or without `!`. A sentence such as `help me find diamonds` still goes to the buddy chat.
+- Starter builds: `!build house`, `tower`, `castle`, `bridge`, or `arch`. Roblox also has `!build ferris`.
+- Mini-games: `!games`, then `!play obby`, `!play race`, `!play hide`, `!play riddle`, or `!play carnival`. Type `!stop` to stop, or `!undo` to put the last spawn back.
+- Calm Home Starter Packs are clickable. If neither the Minecraft private world nor Roblox Studio is connected, the page asks you to start or connect a game first.
+- **Check for Updates** lives under **App & Updates**. It runs only when a parent presses the button.
+
 Start with `node setup.mjs --check`. It tells you what's wrong in plain words.
 
 ## The badge says "Not connected to Minecraft (retrying every 10 s)"
