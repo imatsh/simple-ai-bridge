@@ -197,10 +197,18 @@ function renderHome() {
     ${notice()}
   </main>${footer(true)}`;
 }
+function agentPort() {
+  return Number(state.port) > 0 ? Number(state.port) : 3850;
+}
+function agentMcpUrl() {
+  return 'http://127.0.0.1:' + agentPort() + '/mcp';
+}
+function agentHelpUrl() {
+  return 'http://127.0.0.1:' + agentPort() + '/api/help';
+}
 function agentUrlsBox() {
-  const port = Number(state.port) > 0 ? Number(state.port) : 3850;
-  const mcp = 'http://127.0.0.1:' + port + '/mcp';
-  const help = 'http://127.0.0.1:' + port + '/api/help';
+  const mcp = agentMcpUrl();
+  const help = agentHelpUrl();
   return `<section class="box agent-urls"><h2>${esc(L.step2.agentUrlsTitle || 'Copy these local URLs')}</h2>
     <p class="hint">${esc(L.step2.agentUrlsHint || 'The bridge chat AI stays off. Your agent uses these addresses on this computer.')}</p>
     <p><code id="agent-mcp-url">${esc(mcp)}</code> <button type="button" class="btn quiet" data-action="copy-agent-mcp">${esc(L.step2.copyUrl || 'Copy')}</button></p>
@@ -488,7 +496,7 @@ function botBox() {
 function activeProfileBox() {
   const people = [['young', 'profileYoung'], ['older', 'profileOlder'], ['guest', 'profileGuest'], ['adult', 'profileAdult']];
   const picks = people.map(([id, titleKey]) => `<button type="button" class="btn quiet" data-action="active-profile" data-value="${id}">${esc(L.parent[titleKey] || id)}</button>`).join('');
-  return `<section class="box"><h2>${esc(L.parent.activeProfile || 'Active profile')}</h2><p class="pair">${picks}</p><p class="hint">${esc(state.activeProfile || 'young')}</p></section>`;
+  return `<section class="box"><h2>${esc(L.parent.activeProfile || 'Active profile')}</h2><p class="pair">${picks}</p></section>`;
 }
 function settingValue(id, key) {
   const p = state.profiles[id] || {};
@@ -878,8 +886,8 @@ app.addEventListener('click', (e) => {
   if (action === 'world-stop') return stopWorld();
   if (action === 'world-mode') return setWorldMode(value);
   if (action === 'copy-join') return copyJoin();
-  if (action === 'copy-agent-mcp') return copyAgentLink('http://127.0.0.1:3850/mcp');
-  if (action === 'copy-agent-help') return copyAgentLink('http://127.0.0.1:3850/api/help');
+  if (action === 'copy-agent-mcp') return copyAgentLink(agentMcpUrl());
+  if (action === 'copy-agent-help') return copyAgentLink(agentHelpUrl());
   if (action === 'mate-join') return joinMate();
   if (action === 'safety') return pickSafety(value);
   if (action === 'back') { state.notice = ''; state.step = state.step === 3 ? 2 : 1; return render(); }

@@ -29,7 +29,7 @@ import { ROOT } from './config.mjs';
 import { launchTarget, maskSecret, readLocalModels, pickModel, STARTER_MODELS, detectMinecraftEditions, detectCloudProvider, CLOUD_DEFAULTS } from './launch.mjs';
 import { createLocalWorld, createMateWorld, detectBuildShape, findNamedShape, minecraftHelpLines, parsePlayCommand, unknownBuildThing, unknownBuildReply, PLAYER_NAME } from './local-world.mjs';
 import { articleFor, builtBeside, connectGamePrompt, createRiddleSession, gamesListLines, gamesListReply, isGameTalk, isHintRequest, playReply, riddlePrompt, robloxMenuLines, starterPacks, stopReply } from './mini-games.mjs';
-import { createRobloxQueue, isRobloxSpawnAction } from './roblox-starter.mjs';
+import { createRobloxQueue, isRobloxSpawnAction, ROBLOX_PACK_ACTIONS } from './roblox-starter.mjs';
 
 const LANG = /^[A-Za-z0-9_-]{1,40}$/;
 const GAMES = new Set(['', 'minecraft', 'roblox', 'both']);
@@ -454,7 +454,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const cat = catalog({ packs: [...starters, ...skills.list()], builds: builds.list(), games: STARTER_GAMES, kids: kidsWorld() });
     return { catalog: cat, chat: chatMenu(cat), roblox: robloxMenu(cat) };
   }
-  function shortcut(body, token) {
+  async function shortcut(body, token) {
     if (typeof body.text !== 'string') return { status: 400, body: { ok: false, error: 'Type a shortcut.' } };
     const parsed = parseShortcut(body.text);
     if (parsed && (parsed.cmd === 'undo' || parsed.cmd === 'save') && !guard(token)) return { status: 401, body: { ok: false, error: 'A parent PIN is required for undo or save.' } };
@@ -474,7 +474,18 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const liveGame = game && game.mode === 'rcon' && !game.demo;
     if (parsed.cmd === 'fly') {
       const plan = flyTo({ from: { x: 0, y: 64, z: 0 }, to: { x: 0, y: 70, z: 4 }, creative: true });
-      return { status: 200, body: { ok: true, cmd: 'fly', plan, sent: false, note: liveGame ? 'Flight plan is ready for the connected game.' : 'No game is connected, so nothing was sent.' } };
+      const live = gamesConnected();
+      if (live === 'minecraft' && world.view().ready) {
+        const who = world.gameView().lastPlayer;
+        if (!who) return { status: 200, body: { ok: false, cmd: 'fly', plan, sent: false, note: 'Join the private world first, then try again.' } };
+        await world.flyBuddy(who);
+        return { status: 200, body: { ok: true, cmd: 'fly', plan, sent: true, note: 'The buddy is flying beside you.' } };
+      }
+      if (live === 'roblox') {
+        robloxQueue.push({ action: 'fly', reply: 'The buddy is flying beside you.', game: '', player: lastRoblox.player, userId: lastRoblox.userId });
+        return { status: 200, body: { ok: true, cmd: 'fly', plan, sent: true, note: 'The buddy is flying beside you.' } };
+      }
+      return { status: 200, body: { ok: false, cmd: 'fly', plan, sent: false, note: 'No game is connected, so nothing was sent.' } };
     }
     if (parsed.cmd === 'race') {
       const match = createMatch('race', { now: now() });
@@ -929,6 +940,11 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       const loaded = await replaySaved(builds.find(command.rest), 'roblox', who);
       return robloxDeterministic(who, loaded.reply, loaded.ok ? loaded.action : '');
     }
+    if (command && command.cmd === 'fly') return robloxDeterministic(who, 'The buddy is flying beside you.', 'fly');
+    if (command && command.cmd === 'pack') {
+      const packed = await startWorldPack('roblox', command.rest, { queue: false });
+      return robloxDeterministic(who, packed.body.reply || packed.body.error, packed.body.ok ? packed.body.action : '');
+    }
     if (command && command.cmd === 'tag') return robloxDeterministic(who, tagLine(who));
     if (command && (command.cmd === 'done' || command.cmd === 'finish')) {
       return robloxDeterministic(who, finishLine(who));
@@ -951,7 +967,8 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       return robloxDeterministic(who, builtBeside('ferris'), 'ferris');
     }
     if (/\b(car|drive)\b/.test(line.toLowerCase())) return robloxDeterministic(who, 'The buddy is getting in the car.', 'car');
-    if (/\b(plane|fly)\b/.test(line.toLowerCase()) && !/\bfly to\b/.test(line.toLowerCase())) return robloxDeterministic(who, 'The buddy is getting in the plane.', 'plane');
+    if (/\bplane\b/.test(line.toLowerCase())) return robloxDeterministic(who, 'The buddy is getting in the plane.', 'plane');
+    if (/\bfly\b/.test(line.toLowerCase()) && !/\bfly to\b/.test(line.toLowerCase())) return robloxDeterministic(who, 'The buddy is flying beside you.', 'fly');
     if (isGameTalk(line) && !detectBuildShape(line)) return robloxDeterministic(who, gamesListReply());
     const unknown = unknownBuildThing(line);
     if (unknown) return robloxDeterministic(who, unknownBuildReply(unknown));
@@ -1336,9 +1353,9 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (publicServerBlocked(body.host, store.data.publicGuard !== false)) return { status: 403, body: { ok: false, error: 'That server is on the public internet. The home guard is on.' } };
     return { status: 200, body: { ok: true, host: body.host || 'localhost' } };
   }
-  async function startWorldPack(live, pack) {
-    const id = String(pack || '').trim().toLowerCase();
-    if (!['family_flat', 'fort_battle', 'streamer_stage', 'mega_collab'].includes(id)) {
+  async function startWorldPack(live, pack, { queue = true } = {}) {
+    const id = String(pack || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+    if (!ROBLOX_PACK_ACTIONS.includes(id)) {
       return { status: 400, body: { ok: false, error: 'Pick family_flat, fort_battle, streamer_stage, or mega_collab.', reply: 'Pick a world pack from the menu.' } };
     }
     if (live === 'minecraft' && world.view().ready) {
@@ -1349,8 +1366,10 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       return { status: built.ok ? 200 : 409, body: { ok: built.ok, game: 'minecraft', action: id, reply } };
     }
     if (live === 'roblox') {
-      robloxQueue.push({ action: 'village', reply: 'The starter village is ready.', game: '', player: lastRoblox.player, userId: lastRoblox.userId });
-      return { status: 200, body: { ok: true, game: 'roblox', action: id, reply: 'The ' + id.replace(/_/g, ' ') + ' pack is ready.' } };
+      const title = id.replace(/_/g, ' ');
+      const reply = 'The ' + title + ' pack was sent to Roblox and is being built.';
+      if (queue) robloxQueue.push({ action: id, reply, game: '', player: lastRoblox.player, userId: lastRoblox.userId });
+      return { status: 200, body: { ok: true, game: 'roblox', action: id, reply, building: true } };
     }
     return { status: 200, body: { ok: false, error: connectGamePrompt(), reply: connectGamePrompt() } };
   }

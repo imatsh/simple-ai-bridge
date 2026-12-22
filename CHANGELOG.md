@@ -34,6 +34,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Calm Home Starter Packs**: each starter build and mini-game is a card with **Click to start** and an exact chat cue. A click needs a connected Minecraft private world or Roblox Studio. If neither is connected, the page says to start or connect a game first. While a mini-game is running, Home shows **Game running — Stop / Undo**.
 - **Chat polish**: whole-message `menu`, `help`, and `games` work without `!`. Roblox `!menu` lists Roblox commands only. `"play a game do you have them to build"` no longer answers as an unknown build. Builds say **an arch**.
 - **Safety extras**: the family filter folds Cyrillic look-alike letters and hides `Barangay` and Vietnamese `Đường` / `Duong` address words. **App & Updates** keeps a manual **Check for Updates** button. Nothing updates in the background.
+- **Roblox starter village**: the starter place is a lived-in village with houses, rooms, furniture, paths, and named friends. It does not overwrite scenery or later builds, and undo does not rebuild it over player work.
+- **Roblox world packs**: Family Flat, Fort Battle, Streamer Stage, and Mega Collab each build their own world. The page says the pack was sent and is being built, then Roblox reports the real result.
+- **Roblox castle**: towers, the keep, and the side room are hollow, with openings and stairs.
+- **Agent links**: Copy uses the port the app is actually running on.
+- **Add-On Packs**: a private world uses everyone in that world, not only the last player, and does not fall back to practice names while that world is running.
+- **Fly**: `!fly` and the fly shortcut send the buddy flight to the connected game, or say plainly that no game is connected.
+- **Roblox binary place**: `roblox/starter.rbxl` ships beside `starter.rbxlx` with the same place content.
 
 ## [0.9.5] - 2026-12-13
 

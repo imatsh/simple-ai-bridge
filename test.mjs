@@ -7212,8 +7212,10 @@ describe('test14 release candidate: AI mode lock, agent card, buddy, and play co
     assert.equal(en.step2.agentTitle, 'Connect an AI Agent');
     assert.match(en.step2.agentHint, /Grok Bot, Claude Desktop, Cursor/);
     assert.match(js, /\['agent', L\.step2\.agentTitle/);
-    assert.match(js, /http:\/\/127\.0\.0\.1:3850\/mcp/);
-    assert.match(js, /http:\/\/127\.0\.0\.1:3850\/api\/help/);
+    assert.match(js, /function agentMcpUrl/);
+    assert.match(js, /copyAgentLink\(agentMcpUrl\(\)\)/);
+    assert.match(js, /copyAgentLink\(agentHelpUrl\(\)\)/);
+    assert.doesNotMatch(js, /copy-agent-mcp'\) return copyAgentLink\('http:\/\/127\.0\.0\.1:3850\/mcp'\)/);
     const agent = fs.readFileSync(path.join(ROOT, 'AGENT.md'), 'utf8');
     for (const s of ['http://127.0.0.1:3850/mcp', 'http://127.0.0.1:3850/api/help', 'play obby', '!save', '!load', '!undo', 'build a tower']) {
       assert.ok(agent.includes(s), s);
@@ -7351,6 +7353,85 @@ describe('test14 release candidate: AI mode lock, agent card, buddy, and play co
     const ai = await t.tool('ai_generate', { prompt: 'hello', task: 'chat' });
     assert.notEqual(ai.data && ai.data.provider, 'ollama');
     void gamesListReply;
+  });
+
+  test('remaining v1 gaps: Roblox village, packs, castle, agent port, players, fly, and binary starter', async () => {
+    const lua = fs.readFileSync(path.join(ROOT, 'roblox', 'SimpleAIBridge.luau'), 'utf8');
+    const place = fs.readFileSync(path.join(ROOT, 'roblox', 'starter.rbxlx'), 'utf8');
+    const startTag = '<ProtectedString name="Source"><![CDATA[';
+    const start = place.indexOf(startTag);
+    const embedded = place.slice(start + startTag.length, place.indexOf(']]></ProtectedString>', start));
+    const sameScript = (text) => String(text || '').replace(/\r\n/g, '\n').replace(/\n$/, '');
+    assert.equal(sameScript(lua), sameScript(embedded));
+    assert.ok(!lua.includes('\r\n') && !place.includes('\r\n'), 'Roblox starter files stay on LF');
+    for (const src of [lua, place]) {
+      assert.match(src, /StarterVillage/);
+      assert.match(src, /FarmerFern/);
+      assert.match(src, /VillageHouse2/);
+      assert.match(src, /hollowTower/);
+      assert.match(src, /KeepLintel/);
+      assert.match(src, /PackFamilyFlat/);
+      assert.match(src, /PackFortBattle/);
+      assert.match(src, /PackStreamerStage/);
+      assert.match(src, /PackMegaCollab/);
+      assert.match(src, /flyBuddyBeside/);
+      assert.match(src, /ensureStarterVillage/);
+    }
+    assert.match(place, /Name">StarterVillage</);
+    assert.match(place, /Name">FarmerFern</);
+    const bin = fs.readFileSync(path.join(ROOT, 'roblox', 'starter.rbxl'));
+    assert.equal(bin.subarray(0, 8).toString('utf8'), '<roblox!');
+    assert.equal(inRelease('roblox/starter.rbxl'), true);
+    assert.equal(inRelease('roblox/starter.rbxlx'), true);
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    assert.match(js, /copyAgentLink\(agentMcpUrl\(\)\)/);
+    const server = fs.readFileSync(path.join(ROOT, 'server.mjs'), 'utf8');
+    assert.match(server, /playersNow/);
+    assert.match(server, /if \(typeof calmApi\.world\.playersNow === 'function'\) return calmApi\.world\.playersNow\(\);/);
+    const ap = new AddonPacks({
+      conn: { command: async () => '' },
+      features: { lastPlayers: { real: ['DemoAlex', 'DemoSam'], bots: [] } },
+      triggers: { run: async () => ({}) },
+      packsDir: null,
+      livePlayers: () => ['Alex', 'Sam'],
+    });
+    assert.deepEqual(ap.realPlayers(), ['Alex', 'Sam']);
+    const emptyLive = new AddonPacks({
+      conn: { command: async () => '' },
+      features: { lastPlayers: { real: ['DemoAlex'], bots: [] } },
+      triggers: { run: async () => ({}) },
+      packsDir: null,
+      livePlayers: () => [],
+    });
+    assert.deepEqual(emptyLive.realPlayers(), []);
+    const t = await boot();
+    await t.post('/api/calm/setup', { lang: 'en', game: 'roblox', ai: 'none', safety: 'family' });
+    await t.post('/api/calm/bridge', { action: 'start' });
+    const flyOff = await t.post('/api/calm/shortcut', { text: '!fly' });
+    assert.equal(flyOff.body.sent, false);
+    assert.match(flyOff.body.note, /No game is connected/);
+    await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    const flyOn = await t.post('/api/calm/shortcut', { text: '!fly' });
+    assert.equal(flyOn.body.sent, true);
+    const pendingFly = await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    assert.ok(pendingFly.body.pending.some((j) => j.action === 'fly'));
+    const replies = [];
+    for (const id of ['family_flat', 'fort_battle', 'streamer_stage', 'mega_collab']) {
+      const pack = await t.post('/api/calm/starter', { id, game: 'roblox' });
+      assert.equal(pack.body.ok, true, id);
+      assert.match(pack.body.reply, /sent to Roblox and is being built/);
+      assert.doesNotMatch(pack.body.reply, /pack is ready/);
+      replies.push(pack.body.action);
+    }
+    assert.deepEqual(replies, ['family_flat', 'fort_battle', 'streamer_stage', 'mega_collab']);
+    const pendingPacks = await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    const actions = pendingPacks.body.pending.map((j) => j.action);
+    assert.deepEqual(actions, ['family_flat', 'fort_battle', 'streamer_stage', 'mega_collab']);
+    clock += 2000;
+    const chatFly = await t.post('/api/calm/roblox/chat', { text: '!fly', player: 'Pat', userId: 42 });
+    assert.equal(chatFly.body.action, 'fly');
+    const state = await t.get('/api/calm/state');
+    assert.equal(typeof state.body.port === 'number' || state.body.port === undefined, true);
   });
 });
 

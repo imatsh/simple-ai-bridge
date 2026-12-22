@@ -515,6 +515,7 @@ export async function createApp(opts = {}) {
     },
     livePlayers: () => {
       if (!(calmApi.world && calmApi.world.view && calmApi.world.view().ready)) return null;
+      if (typeof calmApi.world.playersNow === 'function') return calmApi.world.playersNow();
       const name = calmApi.world.gameView && calmApi.world.gameView().lastPlayer;
       return name ? [name] : [];
     } });

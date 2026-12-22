@@ -414,7 +414,7 @@ export function createLocalWorld({
   runningVersion = '',
 } = {}) {
   const worldDir = path.join(root, 'worlds', 'private');
-  const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false, runningClientVersion: runningVersion, lastUndo: null, undoStack: [], undoByPlayer: new Map(), activeGame: null, lastPlayer: '', feedbackOff: false, undoSlot: 0, starterPlaced: false, firstStart: false, buddyOn: false, hunt: null, gameWatch: null };
+  const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false, runningClientVersion: runningVersion, lastUndo: null, undoStack: [], undoByPlayer: new Map(), activeGame: null, lastPlayer: '', players: [], feedbackOff: false, undoSlot: 0, starterPlaced: false, firstStart: false, buddyOn: false, hunt: null, gameWatch: null, playerWatch: null };
   const chatCool = new Map();
   const gameDir = minecraftDir({ platform, env, home });
   const modeNow = () => (typeof gameMode === 'function' ? gameMode() : gameMode) === 'survival' ? 'survival' : 'creative';
@@ -882,6 +882,8 @@ export function createLocalWorld({
             Promise.resolve(rcon('gamerule sendCommandFeedback false')).catch(() => {});
           }
           Promise.resolve(afterReady()).catch(() => {});
+          Promise.resolve(listPlayers()).catch(() => {});
+          startPlayerWatch();
         }
         else if (/UnsupportedClassVersionError/i.test(line)) {
           state.ready = false;
@@ -891,8 +893,15 @@ export function createLocalWorld({
         const joined = JOIN_LINE.exec(line);
         if (joined) {
           state.lastPlayer = joined[1];
+          if (!state.players.includes(joined[1])) state.players.push(joined[1]);
           Promise.resolve(grantOp(joined[1])).catch(() => {});
           Promise.resolve(ensureBuddy(joined[1])).catch(() => {});
+          Promise.resolve(listPlayers()).catch(() => {});
+        }
+        const left = /^\[[^\]]+\] \[Server thread\/INFO\]: ([A-Za-z0-9_]{1,16}) left the game$/.exec(line);
+        if (left) {
+          state.players = state.players.filter((n) => n !== left[1]);
+          Promise.resolve(listPlayers()).catch(() => {});
         }
         const chat = CHAT_LINE.exec(line);
         if (!chat || typeof onChat !== 'function') return;
@@ -964,6 +973,8 @@ export function createLocalWorld({
     state.child = null;
     state.feedbackOff = false;
     stopGameWatch();
+    stopPlayerWatch();
+    state.players = [];
     state.message = 'The private world is stopped.';
     return { ok: true, ...view() };
   }
@@ -988,8 +999,23 @@ export function createLocalWorld({
   async function listPlayers() {
     const out = await rcon('list');
     const m = String(out || '').match(/:\s*(.*)$/);
-    if (!m) return state.lastPlayer ? [state.lastPlayer] : [];
-    return m[1].split(',').map((s) => s.trim()).filter((n) => PLAYER_NAME.test(n));
+    if (!m) return state.players.length ? state.players.slice() : (state.lastPlayer ? [state.lastPlayer] : []);
+    state.players = m[1].split(',').map((s) => s.trim()).filter((n) => PLAYER_NAME.test(n));
+    return state.players.slice();
+  }
+
+  function playersNow() {
+    return state.players.slice();
+  }
+
+  function startPlayerWatch() {
+    stopPlayerWatch();
+    state.playerWatch = setInterval(() => { Promise.resolve(listPlayers()).catch(() => {}); }, 2000);
+    state.playerWatch.unref?.();
+  }
+  function stopPlayerWatch() {
+    if (state.playerWatch) clearInterval(state.playerWatch);
+    state.playerWatch = null;
   }
 
   async function ensureBuddy(name) {
@@ -1054,7 +1080,7 @@ export function createLocalWorld({
   }
   detectRunningClient();
 
-  return { view, acceptEula, start, stop, deleteWorld, findJava, worldDir, readPassword, propsPath, probeRcon, say, rcon, grantOp, buildShape, undoLast, spawnMiniGame, clearActiveGame, gameView, applyGameMode, runSafe, writeProps, listPlayers, ensureBuddy, tickBuddy, waveBuddy, flyBuddy, huntHint, afterReady };
+  return { view, acceptEula, start, stop, deleteWorld, findJava, worldDir, readPassword, propsPath, probeRcon, say, rcon, grantOp, buildShape, undoLast, spawnMiniGame, clearActiveGame, gameView, applyGameMode, runSafe, writeProps, listPlayers, playersNow, ensureBuddy, tickBuddy, waveBuddy, flyBuddy, huntHint, afterReady };
 }
 
 export function createMateWorld({ now = () => Date.now() } = {}) {

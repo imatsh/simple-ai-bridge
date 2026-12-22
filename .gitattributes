@@ -10,6 +10,7 @@
 *.toml text eol=lf
 *.luau text eol=lf
 *.rbxlx text eol=lf
+*.rbxl binary
 *.bat text eol=crlf
 *.png binary
 *.jpg binary

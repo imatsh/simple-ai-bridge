@@ -19,7 +19,11 @@ local welcomePending = true
 local lastPathAt = 0
 local undoStacks = {}
 local miniGameModels = {}
-local PROTECTED_NAMES = { Baseplate = true, SpawnLocation = true, WelcomeSign = true, WelcomePad = true, AIBuddy = true, Tree1 = true, Tree2 = true, Tree3 = true, Tree4 = true, VillageHouse = true, VillageFriend = true, BuddyCar = true, BuddyPlane = true }
+local PROTECTED_NAMES = { Baseplate = true, SpawnLocation = true, WelcomeSign = true, WelcomePad = true, AIBuddy = true, Tree1 = true, Tree2 = true, Tree3 = true, Tree4 = true, VillageHouse = true, VillageFriend = true, StarterVillage = true, BuddyCar = true, BuddyPlane = true }
+local PACK_NAMES = { family_flat = "PackFamilyFlat", fort_battle = "PackFortBattle", streamer_stage = "PackStreamerStage", mega_collab = "PackMegaCollab" }
+local PACK_TITLES = { family_flat = "family flat", fort_battle = "fort battle", streamer_stage = "streamer stage", mega_collab = "mega collab" }
+local starterVillageTried = false
+local flyingUntil = 0
 local MINI_GAME_NAMES = { BuddyObby = true, BuddyRace = true, BuddyHide = true, BuddyCarnival = true, BuddyTag = true, BuddyRiddle = true }
 local activePlayer = nil
 local spawnBuild
@@ -27,6 +31,7 @@ local undoLastBuild
 local clearMiniGames
 local waveBuddy
 local buildTag
+local buddyRoot
 
 local function showAiBadge(parent)
   local gui = Instance.new("BillboardGui")
@@ -245,11 +250,31 @@ local function buildTower(parent, origin)
   return model
 end
 
+local function stoneStairs(model, origin, steps, color)
+  for i = 1, steps do
+    brick(model, "Stair", Vector3.new(3, 1, 1.4), origin + Vector3.new(0, i - 0.5, (i - 1) * 1.2), color)
+  end
+end
+
+local function hollowTower(model, origin, stone)
+  brick(model, "TowerFloor", Vector3.new(6, 1, 6), origin + Vector3.new(0, 0.5, 0), stone)
+  brick(model, "TowerBack", Vector3.new(6, 16, 1), origin + Vector3.new(0, 8.5, -2.5), stone)
+  brick(model, "TowerLeft", Vector3.new(1, 16, 6), origin + Vector3.new(-2.5, 8.5, 0), stone)
+  brick(model, "TowerRight", Vector3.new(1, 16, 6), origin + Vector3.new(2.5, 8.5, 0), stone)
+  brick(model, "TowerFrontLeft", Vector3.new(2, 16, 1), origin + Vector3.new(-2, 8.5, 2.5), stone)
+  brick(model, "TowerFrontRight", Vector3.new(2, 16, 1), origin + Vector3.new(2, 8.5, 2.5), stone)
+  brick(model, "TowerLintel", Vector3.new(2, 12, 1), origin + Vector3.new(0, 10.5, 2.5), stone)
+  brick(model, "TowerDeck", Vector3.new(6, 1, 6), origin + Vector3.new(0, 16.5, 0), stone)
+  brick(model, "TowerTop", Vector3.new(7, 1, 7), origin + Vector3.new(0, 17.5, 0), stone)
+  stoneStairs(model, origin + Vector3.new(0, 1, -1.4), 12, stone)
+end
+
 local function buildCastle(parent, origin)
   local model = Instance.new("Model")
   model.Name = "BuddyCastle"
   model.Parent = parent
   local stone = Color3.fromRGB(150, 150, 155)
+  local moss = Color3.fromRGB(120, 130, 120)
   brick(model, "Courtyard", Vector3.new(28, 1, 28), origin + Vector3.new(0, 0.5, 0), Color3.fromRGB(90, 140, 70))
   brick(model, "WallBack", Vector3.new(28, 10, 2), origin + Vector3.new(0, 5.5, -13), stone)
   brick(model, "WallLeft", Vector3.new(2, 10, 28), origin + Vector3.new(-13, 5.5, 0), stone)
@@ -258,12 +283,27 @@ local function buildCastle(parent, origin)
   brick(model, "WallFrontRight", Vector3.new(10, 10, 2), origin + Vector3.new(9, 5.5, 13), stone)
   brick(model, "GateTop", Vector3.new(8, 2, 2), origin + Vector3.new(0, 10, 13), stone)
   for _, pos in ipairs({ Vector3.new(-13, 0, -13), Vector3.new(13, 0, -13), Vector3.new(-13, 0, 13), Vector3.new(13, 0, 13) }) do
-    brick(model, "Tower", Vector3.new(6, 16, 6), origin + pos + Vector3.new(0, 8, 0), stone)
+    hollowTower(model, origin + pos, stone)
   end
-  brick(model, "Keep", Vector3.new(10, 16, 10), origin + Vector3.new(0, 8.5, 0), stone)
+  brick(model, "KeepFloor", Vector3.new(10, 1, 10), origin + Vector3.new(0, 1, 0), stone)
+  brick(model, "KeepBack", Vector3.new(10, 16, 1), origin + Vector3.new(0, 9, -4.5), stone)
+  brick(model, "KeepLeft", Vector3.new(1, 16, 10), origin + Vector3.new(-4.5, 9, 0), stone)
+  brick(model, "KeepRight", Vector3.new(1, 16, 10), origin + Vector3.new(4.5, 9, 0), stone)
+  brick(model, "KeepFrontLeft", Vector3.new(3.5, 16, 1), origin + Vector3.new(-3.25, 9, 4.5), stone)
+  brick(model, "KeepFrontRight", Vector3.new(3.5, 16, 1), origin + Vector3.new(3.25, 9, 4.5), stone)
+  brick(model, "KeepLintel", Vector3.new(3, 12, 1), origin + Vector3.new(0, 11, 4.5), stone)
   brick(model, "KeepRoom", Vector3.new(8, 1, 8), origin + Vector3.new(0, 8, 0), Color3.fromRGB(120, 90, 50))
-  brick(model, "Stairs", Vector3.new(3, 1, 6), origin + Vector3.new(4, 2, 4), stone)
-  brick(model, "SideRoom", Vector3.new(6, 6, 6), origin + Vector3.new(-8, 3.5, 6), stone)
+  brick(model, "KeepRoof", Vector3.new(11, 1, 11), origin + Vector3.new(0, 17.5, 0), moss)
+  stoneStairs(model, origin + Vector3.new(2.2, 1.5, -2.5), 7, stone)
+  brick(model, "SideFloor", Vector3.new(6, 1, 6), origin + Vector3.new(-8, 1, 6), stone)
+  brick(model, "SideBack", Vector3.new(6, 6, 1), origin + Vector3.new(-8, 4, 3.5), stone)
+  brick(model, "SideLeft", Vector3.new(1, 6, 6), origin + Vector3.new(-10.5, 4, 6), stone)
+  brick(model, "SideRight", Vector3.new(1, 6, 6), origin + Vector3.new(-5.5, 4, 6), stone)
+  brick(model, "SideFrontLeft", Vector3.new(2, 6, 1), origin + Vector3.new(-9.5, 4, 8.5), stone)
+  brick(model, "SideFrontRight", Vector3.new(2, 6, 1), origin + Vector3.new(-6.5, 4, 8.5), stone)
+  brick(model, "SideLintel", Vector3.new(2, 2, 1), origin + Vector3.new(-8, 6.5, 8.5), stone)
+  brick(model, "SideRoof", Vector3.new(7, 1, 7), origin + Vector3.new(-8, 7.5, 6), moss)
+  brick(model, "SideBed", Vector3.new(3, 1, 4), origin + Vector3.new(-8, 1.7, 5), Color3.fromRGB(180, 60, 70))
   for _, x in ipairs({ -10, -6, -2, 2, 6, 10 }) do
     brick(model, "Battlement", Vector3.new(1.6, 1.6, 1.6), origin + Vector3.new(x, 11.2, -13), stone)
     brick(model, "Battlement", Vector3.new(1.6, 1.6, 1.6), origin + Vector3.new(x, 11.2, 13), stone)
@@ -299,13 +339,203 @@ local function buildPlane(parent, origin)
   return model
 end
 
-local function buildVillage(parent, origin)
+local function spotClear(pos, size)
+  local ignore = {}
+  local base = workspace:FindFirstChild("Baseplate")
+  if base then
+    table.insert(ignore, base)
+  end
+  local params = OverlapParams.new()
+  params.FilterType = Enum.RaycastFilterType.Exclude
+  params.FilterDescendantsInstances = ignore
+  local hits = workspace:GetPartBoundsInBox(CFrame.new(pos), size, params)
+  for _, part in ipairs(hits) do
+    if part and part.Name ~= "Baseplate" then
+      return false
+    end
+  end
+  return true
+end
+
+local function villageHouse(parent, name, origin, wall, roof)
+  if not spotClear(origin + Vector3.new(0, 5, 0), Vector3.new(16, 10, 14)) then
+    return nil
+  end
   local model = Instance.new("Model")
-  model.Name = "VillageHouse"
+  model.Name = name
   model.Parent = parent
-  brick(model, "Cottage", Vector3.new(12, 8, 10), origin + Vector3.new(16, 4, 12), Color3.fromRGB(196, 154, 98))
-  brick(model, "Friend", Vector3.new(2, 5, 2), origin + Vector3.new(10, 2.5, 8), Color3.fromRGB(80, 140, 90))
+  brick(model, "Floor", Vector3.new(14, 1, 12), origin + Vector3.new(0, 0.5, 0), Color3.fromRGB(168, 122, 72))
+  brick(model, "WallBack", Vector3.new(14, 8, 1), origin + Vector3.new(0, 4.5, -5.5), wall)
+  brick(model, "WallLeft", Vector3.new(1, 8, 12), origin + Vector3.new(-6.5, 4.5, 0), wall)
+  brick(model, "WallRight", Vector3.new(1, 8, 12), origin + Vector3.new(6.5, 4.5, 0), wall)
+  brick(model, "WallFrontLeft", Vector3.new(5, 8, 1), origin + Vector3.new(-4.5, 4.5, 5.5), wall)
+  brick(model, "WallFrontRight", Vector3.new(5, 8, 1), origin + Vector3.new(4.5, 4.5, 5.5), wall)
+  brick(model, "DoorLintel", Vector3.new(4, 2, 1), origin + Vector3.new(0, 7.5, 5.5), wall)
+  brick(model, "InnerWall", Vector3.new(1, 8, 10), origin + Vector3.new(0, 4.5, -0.5), wall)
+  brick(model, "Window", Vector3.new(2, 2, 0.4), origin + Vector3.new(-6.5, 4.5, 0), Color3.fromRGB(170, 220, 240))
+  brick(model, "Window2", Vector3.new(2, 2, 0.4), origin + Vector3.new(6.5, 4.5, 0), Color3.fromRGB(170, 220, 240))
+  brick(model, "Bed", Vector3.new(4, 1, 6), origin + Vector3.new(-3.5, 1.2, -2), Color3.fromRGB(180, 60, 70))
+  brick(model, "Table", Vector3.new(3, 2, 3), origin + Vector3.new(3.5, 1.5, -2), Color3.fromRGB(120, 80, 40))
+  brick(model, "Chest", Vector3.new(3, 2, 2), origin + Vector3.new(3.5, 1.5, 3), Color3.fromRGB(150, 100, 40))
+  brick(model, "Roof", Vector3.new(16, 1, 14), origin + Vector3.new(0, 9, 0), roof)
   return model
+end
+
+local function friendFigure(parent, name, pos, shirt)
+  local model = Instance.new("Model")
+  model.Name = name
+  model.Parent = parent
+  local skin = Color3.fromRGB(232, 196, 160)
+  brick(model, "LeftLeg", Vector3.new(1, 2, 1), pos + Vector3.new(-0.5, 1, 0), Color3.fromRGB(50, 70, 110))
+  brick(model, "RightLeg", Vector3.new(1, 2, 1), pos + Vector3.new(0.5, 1, 0), Color3.fromRGB(50, 70, 110))
+  brick(model, "Torso", Vector3.new(2, 2, 1), pos + Vector3.new(0, 3, 0), shirt)
+  brick(model, "LeftArm", Vector3.new(1, 2, 1), pos + Vector3.new(-1.5, 3, 0), skin)
+  brick(model, "RightArm", Vector3.new(1, 2, 1), pos + Vector3.new(1.5, 3, 0), skin)
+  local head = brick(model, "Head", Vector3.new(1.4, 1.4, 1.4), pos + Vector3.new(0, 4.7, 0), skin)
+  local gui = Instance.new("BillboardGui")
+  gui.Name = "FriendName"
+  gui.Size = UDim2.fromOffset(140, 28)
+  gui.StudsOffsetWorldSpace = Vector3.new(0, 1.6, 0)
+  gui.AlwaysOnTop = true
+  local label = Instance.new("TextLabel")
+  label.Size = UDim2.fromScale(1, 1)
+  label.BackgroundTransparency = 0.25
+  label.TextScaled = true
+  label.Text = name
+  label.Parent = gui
+  gui.Parent = head
+  return model
+end
+
+local function buildVillage(parent, origin)
+  if parent:FindFirstChild("StarterVillage") then
+    return parent:FindFirstChild("StarterVillage")
+  end
+  local model = Instance.new("Model")
+  model.Name = "StarterVillage"
+  model.Parent = parent
+  local path = Color3.fromRGB(150, 120, 80)
+  brick(model, "PathX", Vector3.new(48, 0.4, 4), origin + Vector3.new(0, 0.2, 18), path)
+  brick(model, "PathZ", Vector3.new(4, 0.4, 36), origin + Vector3.new(0, 0.2, 8), path)
+  brick(model, "Plaza", Vector3.new(12, 0.5, 12), origin + Vector3.new(0, 0.25, 18), Color3.fromRGB(130, 130, 125))
+  villageHouse(model, "VillageHouse", origin + Vector3.new(18, 0, 18), Color3.fromRGB(196, 154, 98), Color3.fromRGB(150, 78, 54))
+  villageHouse(model, "VillageHouse2", origin + Vector3.new(-18, 0, 18), Color3.fromRGB(176, 140, 96), Color3.fromRGB(120, 70, 50))
+  villageHouse(model, "VillageHouse3", origin + Vector3.new(18, 0, -20), Color3.fromRGB(160, 150, 120), Color3.fromRGB(90, 90, 100))
+  friendFigure(model, "FarmerFern", origin + Vector3.new(4, 0, 16), Color3.fromRGB(80, 140, 90))
+  friendFigure(model, "BuilderBo", origin + Vector3.new(-4, 0, 16), Color3.fromRGB(70, 110, 170))
+  friendFigure(model, "LibrarianLumi", origin + Vector3.new(3, 0, 22), Color3.fromRGB(140, 90, 160))
+  friendFigure(model, "VillageFriend", origin + Vector3.new(-3, 0, 22), Color3.fromRGB(180, 120, 70))
+  return model
+end
+
+local function ensureStarterVillage()
+  if starterVillageTried then
+    return
+  end
+  starterVillageTried = true
+  if workspace:FindFirstChild("StarterVillage") then
+    return
+  end
+  buildVillage(workspace, Vector3.new(0, groundY(), 0))
+end
+
+local function packOrigin()
+  return Vector3.new(0, groundY(), 110)
+end
+
+local function buildFamilyFlat(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "PackFamilyFlat"
+  model.Parent = parent
+  brick(model, "Plaza", Vector3.new(28, 1, 28), origin + Vector3.new(0, 0.5, 0), Color3.fromRGB(150, 150, 145))
+  brick(model, "PathX", Vector3.new(80, 0.4, 6), origin + Vector3.new(0, 0.3, 0), Color3.fromRGB(150, 120, 80))
+  brick(model, "PathZ", Vector3.new(6, 0.4, 80), origin + Vector3.new(0, 0.3, 0), Color3.fromRGB(150, 120, 80))
+  for _, plot in ipairs({ Vector3.new(28, 0, 28), Vector3.new(-28, 0, 28), Vector3.new(-28, 0, -28), Vector3.new(28, 0, -28) }) do
+    brick(model, "Plot", Vector3.new(20, 0.4, 20), origin + plot + Vector3.new(0, 0.2, 0), Color3.fromRGB(90, 150, 70))
+    brick(model, "FenceN", Vector3.new(20, 2, 0.4), origin + plot + Vector3.new(0, 1.2, -10), Color3.fromRGB(120, 80, 40))
+    brick(model, "FenceS", Vector3.new(20, 2, 0.4), origin + plot + Vector3.new(0, 1.2, 10), Color3.fromRGB(120, 80, 40))
+    brick(model, "Chest", Vector3.new(3, 2, 2), origin + plot + Vector3.new(0, 1.4, 0), Color3.fromRGB(150, 100, 40))
+  end
+  brick(model, "Campfire", Vector3.new(3, 1, 3), origin + Vector3.new(0, 1.1, 0), Color3.fromRGB(180, 90, 40))
+  return model
+end
+
+local function buildFortBattle(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "PackFortBattle"
+  model.Parent = parent
+  local stone = Color3.fromRGB(140, 140, 145)
+  brick(model, "Bridge", Vector3.new(36, 1, 6), origin + Vector3.new(0, 1.2, 0), Color3.fromRGB(110, 80, 50))
+  brick(model, "Moat", Vector3.new(10, 0.4, 40), origin + Vector3.new(0, 0.2, 0), Color3.fromRGB(50, 90, 160))
+  for _, team in ipairs({ { x = -28, color = Color3.fromRGB(180, 50, 50) }, { x = 28, color = Color3.fromRGB(50, 80, 180) } }) do
+    local base = origin + Vector3.new(team.x, 0, 0)
+    brick(model, "FortFloor", Vector3.new(18, 1, 18), base + Vector3.new(0, 0.5, 0), stone)
+    brick(model, "FortBack", Vector3.new(18, 10, 1), base + Vector3.new(0, 5.5, -8.5), stone)
+    brick(model, "FortLeft", Vector3.new(1, 10, 18), base + Vector3.new(-8.5, 5.5, 0), stone)
+    brick(model, "FortRight", Vector3.new(1, 10, 18), base + Vector3.new(8.5, 5.5, 0), stone)
+    brick(model, "FortFrontL", Vector3.new(6, 10, 1), base + Vector3.new(-6, 5.5, 8.5), stone)
+    brick(model, "FortFrontR", Vector3.new(6, 10, 1), base + Vector3.new(6, 5.5, 8.5), stone)
+    brick(model, "Banner", Vector3.new(1, 6, 1), base + Vector3.new(0, 12, -8), team.color)
+    brick(model, "Pad", Vector3.new(4, 0.4, 4), base + Vector3.new(0, 1.2, 0), team.color)
+  end
+  return model
+end
+
+local function buildStreamerStage(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "PackStreamerStage"
+  model.Parent = parent
+  brick(model, "Stage", Vector3.new(24, 2, 12), origin + Vector3.new(0, 1.5, -16), Color3.fromRGB(40, 40, 48))
+  brick(model, "Screen", Vector3.new(20, 10, 1), origin + Vector3.new(0, 8, -22), Color3.fromRGB(20, 20, 24))
+  brick(model, "Podium", Vector3.new(3, 3, 3), origin + Vector3.new(0, 3.5, -14), Color3.fromRGB(180, 180, 190))
+  brick(model, "Carpet", Vector3.new(4, 0.3, 28), origin + Vector3.new(0, 0.3, 4), Color3.fromRGB(180, 30, 40))
+  for i = 1, 4 do
+    brick(model, "Seat", Vector3.new(28, 1, 2), origin + Vector3.new(0, i, 8 + i * 3), Color3.fromRGB(120, 80, 50))
+  end
+  brick(model, "JudgeA", Vector3.new(8, 2, 8), origin + Vector3.new(-16, 1.5, 0), Color3.fromRGB(230, 230, 235))
+  brick(model, "JudgeB", Vector3.new(8, 2, 8), origin + Vector3.new(16, 1.5, 0), Color3.fromRGB(230, 230, 235))
+  return model
+end
+
+local function buildMegaCollab(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "PackMegaCollab"
+  model.Parent = parent
+  brick(model, "Plaza", Vector3.new(32, 1, 32), origin + Vector3.new(0, 0.5, 0), Color3.fromRGB(140, 140, 135))
+  brick(model, "DomeFloor", Vector3.new(16, 1, 16), origin + Vector3.new(0, 1, 0), Color3.fromRGB(160, 160, 170))
+  brick(model, "DomeBack", Vector3.new(16, 8, 1), origin + Vector3.new(0, 5, -7.5), Color3.fromRGB(160, 160, 170))
+  brick(model, "DomeLeft", Vector3.new(1, 8, 16), origin + Vector3.new(-7.5, 5, 0), Color3.fromRGB(160, 160, 170))
+  brick(model, "DomeRight", Vector3.new(1, 8, 16), origin + Vector3.new(7.5, 5, 0), Color3.fromRGB(160, 160, 170))
+  brick(model, "DomeFrontL", Vector3.new(6, 8, 1), origin + Vector3.new(-5, 5, 7.5), Color3.fromRGB(160, 160, 170))
+  brick(model, "DomeFrontR", Vector3.new(6, 8, 1), origin + Vector3.new(5, 5, 7.5), Color3.fromRGB(160, 160, 170))
+  brick(model, "DomeRoof", Vector3.new(16, 1, 16), origin + Vector3.new(0, 9.5, 0), Color3.fromRGB(140, 140, 150))
+  local colors = {
+    Color3.fromRGB(180, 50, 50), Color3.fromRGB(50, 80, 180), Color3.fromRGB(50, 160, 70), Color3.fromRGB(220, 190, 50),
+    Color3.fromRGB(140, 70, 180), Color3.fromRGB(70, 180, 200), Color3.fromRGB(220, 120, 40), Color3.fromRGB(230, 230, 230),
+  }
+  for i, color in ipairs(colors) do
+    local angle = (i - 1) * math.pi / 4
+    local pos = origin + Vector3.new(math.cos(angle) * 28, 0, math.sin(angle) * 28)
+    brick(model, "Cabin", Vector3.new(8, 6, 8), pos + Vector3.new(0, 3.5, 0), Color3.fromRGB(176, 140, 96))
+    brick(model, "Banner", Vector3.new(1, 5, 1), pos + Vector3.new(5, 3, 0), color)
+  end
+  return model
+end
+
+local function flyBuddyBeside(player)
+  flyingUntil = os.clock() + 8
+  local buddy, root = buddyRoot()
+  local character = player and player.Character
+  local target = character and character:FindFirstChild("HumanoidRootPart")
+  if root and target then
+    root.CFrame = CFrame.new(target.Position + Vector3.new(4, 5, 0))
+  end
+  if buddy then
+    local humanoid = buddy:FindFirstChildOfClass("Humanoid")
+    if humanoid then
+      humanoid.PlatformStand = true
+    end
+  end
 end
 
 local function buildBridge(parent, origin)
@@ -456,9 +686,16 @@ local function applyPending(pending)
         if job.action == "riddle" and player then
           spawnBuild(player, "riddle")
         end
-      elseif job.action == "house" or job.action == "tower" or job.action == "castle" or job.action == "bridge" or job.action == "arch" or job.action == "ferris" or job.action == "obby" or job.action == "race" or job.action == "hide" or job.action == "carnival" or job.action == "tag" or job.action == "cottage" or job.action == "cabin" or job.action == "treasure" or job.action == "village" or job.action == "car" or job.action == "plane" then
-        if player then
-          spawnBuild(player, job.action)
+      elseif job.action == "fly" then
+        flyBuddyBeside(player)
+      elseif job.action == "house" or job.action == "tower" or job.action == "castle" or job.action == "bridge" or job.action == "arch" or job.action == "ferris" or job.action == "obby" or job.action == "race" or job.action == "hide" or job.action == "carnival" or job.action == "tag" or job.action == "cottage" or job.action == "cabin" or job.action == "treasure" or job.action == "village" or job.action == "car" or job.action == "plane" or job.action == "family_flat" or job.action == "fort_battle" or job.action == "streamer_stage" or job.action == "mega_collab" then
+        local model = spawnBuild(player, job.action)
+        if PACK_TITLES[job.action] then
+          if model then
+            notice("The " .. PACK_TITLES[job.action] .. " pack is ready.")
+          else
+            notice("The " .. PACK_TITLES[job.action] .. " pack did not finish.")
+          end
         end
       end
     end
@@ -743,6 +980,29 @@ spawnBuild = function(player, action)
     model = buildPlane(workspace, origin)
   elseif action == "village" then
     model = buildVillage(workspace, origin)
+  elseif action == "family_flat" then
+    if workspace:FindFirstChild("PackFamilyFlat") then
+      workspace.PackFamilyFlat:Destroy()
+    end
+    model = buildFamilyFlat(workspace, packOrigin())
+  elseif action == "fort_battle" then
+    if workspace:FindFirstChild("PackFortBattle") then
+      workspace.PackFortBattle:Destroy()
+    end
+    model = buildFortBattle(workspace, packOrigin())
+  elseif action == "streamer_stage" then
+    if workspace:FindFirstChild("PackStreamerStage") then
+      workspace.PackStreamerStage:Destroy()
+    end
+    model = buildStreamerStage(workspace, packOrigin())
+  elseif action == "mega_collab" then
+    if workspace:FindFirstChild("PackMegaCollab") then
+      workspace.PackMegaCollab:Destroy()
+    end
+    model = buildMegaCollab(workspace, packOrigin())
+  elseif action == "fly" then
+    flyBuddyBeside(player)
+    return nil
   elseif action == "treasure" then
     model = Instance.new("Model")
     model.Name = "BuddyTreasure"
@@ -819,8 +1079,15 @@ local function handleChat(player, text)
     if data.action == "riddle" then
       spawnBuild(player, "riddle")
     end
-  elseif data.action == "house" or data.action == "tower" or data.action == "castle" or data.action == "bridge" or data.action == "arch" or data.action == "ferris" or data.action == "obby" or data.action == "race" or data.action == "hide" or data.action == "carnival" or data.action == "tag" or data.action == "cottage" or data.action == "cabin" or data.action == "treasure" or data.action == "car" or data.action == "plane" or data.action == "village" then
-    spawnBuild(player, data.action)
+  elseif data.action == "house" or data.action == "tower" or data.action == "castle" or data.action == "bridge" or data.action == "arch" or data.action == "ferris" or data.action == "obby" or data.action == "race" or data.action == "hide" or data.action == "carnival" or data.action == "tag" or data.action == "cottage" or data.action == "cabin" or data.action == "treasure" or data.action == "car" or data.action == "plane" or data.action == "village" or data.action == "fly" or data.action == "family_flat" or data.action == "fort_battle" or data.action == "streamer_stage" or data.action == "mega_collab" then
+    local built = spawnBuild(player, data.action)
+    if PACK_TITLES[data.action] then
+      if built then
+        notice("The " .. PACK_TITLES[data.action] .. " pack is ready.")
+      else
+        notice("The " .. PACK_TITLES[data.action] .. " pack did not finish.")
+      end
+    end
     if data.action == "car" or data.action == "plane" then
       local buddy = workspace:FindFirstChild("AIBuddy")
       local humanoid = buddy and buddy:FindFirstChildOfClass("Humanoid")
@@ -850,7 +1117,7 @@ buildTag = function(parent, origin)
   return model
 end
 
-local function buddyRoot()
+buddyRoot = function()
   local buddy = workspace:FindFirstChild("AIBuddy")
   if buddy == nil then
     return nil, nil, nil
@@ -1070,6 +1337,15 @@ RunService.Heartbeat:Connect(function()
   local character = player and player.Character
   local target = character and character:FindFirstChild("HumanoidRootPart")
   local walking = false
+  if flyingUntil > os.clock() and target then
+    root.CFrame = CFrame.new(target.Position + Vector3.new(4, 5, 0), target.Position)
+    if humanoid then
+      humanoid.PlatformStand = true
+    end
+    return
+  elseif humanoid and humanoid.PlatformStand and flyingUntil <= os.clock() then
+    humanoid.PlatformStand = false
+  end
   if target then
     local offset = target.Position - root.Position
     local flat = Vector3.new(offset.X, 0, offset.Z)
@@ -1144,6 +1420,7 @@ task.spawn(function()
 end)
 
 bindChat()
+ensureStarterVillage()
 
 local buddy = workspace:FindFirstChild("AIBuddy")
 if buddy then

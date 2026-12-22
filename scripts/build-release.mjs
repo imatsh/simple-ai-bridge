@@ -50,7 +50,7 @@ export const PERSONAL_PATTERNS = [
 ];
 /** Problems in one file's text (secrets, personal details, old licence wording). Exported for the tests. */
 export function leakCheck(name, text) {
-  if (/\.(png|gif|jpe?g|webp|ico)$/i.test(name)) return [];
+  if (/\.(png|gif|jpe?g|webp|ico|rbxl)$/i.test(name)) return [];
   const out = [];
   for (const [what, re] of SECRET_PATTERNS) if (re.test(text)) out.push(name + ' looks like it contains ' + what);
   for (const [what, re, fine] of PERSONAL_PATTERNS) {
@@ -77,7 +77,7 @@ export const RELEASE_FILES = new Set([
   'companion/README.md', 'companion/package.json', 'companion/squad.cjs', 'docs/AI-PARKOUR-SKILL.md', 'docs/media/01-first-run-safe-mode.png', 'docs/media/02-peace-of-mind-safety.png', 'docs/media/03-verify-files-warning-check.png', 'docs/media/04-spend-cap-and-undo.png', 'docs/media/05-local-ai-lessons.png', 'docs/media/safety-and-warnings.gif', 'docs/media/in-game-chaos-stage.png', 'docs/media/in-game-floor-is-lava-squad.png', 'docs/media/in-game-family-flat-plots.png',
   'docs/FREE-AI-STARTER.md',
   'packs/arcade/carnival.json',
-  'roblox/SimpleAIBridge.luau', 'roblox/starter.rbxlx',
+  'roblox/SimpleAIBridge.luau', 'roblox/starter.rbxlx', 'roblox/starter.rbxl',
   'skills/wave-hello.json', 'skills/small-house.json', 'skills/roblox-block.json',
   'src/addon-packs.mjs', 'src/arcade.mjs', 'src/builds.mjs', 'src/calm-api.mjs', 'src/calm-safety.mjs', 'src/calm-store.mjs', 'src/carnival.mjs', 'src/catalog.mjs', 'src/roblox-blocks.mjs', 'src/capture-the-wool.mjs', 'src/home-guard.mjs', 'src/locales-pack.mjs', 'src/local-ai.mjs', 'src/launch.mjs', 'src/minecraft-lan.mjs', 'src/motion.mjs', 'src/referees.mjs', 'src/roblox-cloud.mjs', 'src/skills.mjs', 'src/updates.mjs', 'src/voice-offline.mjs', 'src/local-learning.mjs', 'src/ai-client.mjs', 'src/arenas.mjs', 'src/blocks.mjs', 'src/blueprints.mjs', 'src/npcs.mjs', 'src/signs.mjs', 'src/support-info.mjs', 'src/budget.mjs', 'src/cameraman.mjs', 'src/collab-smp.mjs',
   'src/compat.mjs', 'src/config-file.mjs', 'src/config.mjs', 'src/discord.mjs', 'src/features.mjs', 'src/fresh-start.mjs', 'src/judge.mjs', 'src/local-world.mjs', 'src/mini-games.mjs', 'src/roblox-starter.mjs',
