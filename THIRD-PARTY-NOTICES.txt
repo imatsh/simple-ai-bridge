@@ -1,5 +1,10 @@
 Third-party notices
 
+Controller mods are not bundled. A parent can opt in later.
+- Controllable by MrCrayfish is MIT licensed, so redistribution is allowed. It is the preferred controller option when Fabric, Forge, or NeoForge is already installed, because the licence is simple and the mod already handles controllers.
+- Controlify by isXander is LGPL-3.0-or-later, so redistribution is allowed with notices. It is the fallback controller option for Fabric or NeoForge.
+Simple AI Bridge does not include a homemade controller driver.
+
 Node.js v22.24.0
 https://nodejs.org
 

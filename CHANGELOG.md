@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [1.0.0] - 2026-12-18
 
+### Added
+- Fuller Simple builds: houses with rooms and furniture, and an old English stone castle with corner towers, a keep, a courtyard, and rooms. Minecraft levels the ground under a build, then `!undo` puts the hill back.
+- Bigger Minecraft mini-games, finish and tag checks, more riddles with rewards, treasure hunt from Simple view, and a Minecraft Ferris wheel.
+- Simple home dropdown and typing box, Guide Book, world packs, and a moving Minecraft buddy. Roblox starter scenery stays protected, and the buddy can sit in a car or plane.
+- Controller support stays off until a parent uses the Parent PIN. The launcher settings are backed up first. Controllable (MIT) is the preferred existing mod when a compatible loader is already installed.
+
 ### Fixed
 - **No AI Mode**: choosing No AI Mode or Connect an AI Agent keeps Ollama and cloud AI off, even if Ollama is already running on this computer. Free Local AI still uses Ollama only after that choice is saved.
 - **AI Agent setup**: Step 2 has a fourth card, **Connect an AI Agent**. It saves `agent` mode, keeps the local MCP and HTTP game endpoints on, and shows `http://127.0.0.1:3850/mcp` and `http://127.0.0.1:3850/api/help`. `GET /api/help` and `AGENT.md` give copy-paste examples.

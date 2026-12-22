@@ -190,14 +190,17 @@ function renderHome() {
     ${helperBox()}
     ${state.ai === 'agent' ? agentUrlsBox() : ''}
     ${starterPacksBox()}
+    ${playBox()}
+    ${guideBookBox()}
     ${playGuide()}
     <section class="box"><h2>${esc(L.home.timerTitle)}</h2><p>${esc(timerLine())}</p>${bonus}</section>
     ${notice()}
   </main>${footer(true)}`;
 }
 function agentUrlsBox() {
-  const mcp = 'http://127.0.0.1:3850/mcp';
-  const help = 'http://127.0.0.1:3850/api/help';
+  const port = Number(state.port) > 0 ? Number(state.port) : 3850;
+  const mcp = 'http://127.0.0.1:' + port + '/mcp';
+  const help = 'http://127.0.0.1:' + port + '/api/help';
   return `<section class="box agent-urls"><h2>${esc(L.step2.agentUrlsTitle || 'Copy these local URLs')}</h2>
     <p class="hint">${esc(L.step2.agentUrlsHint || 'The bridge chat AI stays off. Your agent uses these addresses on this computer.')}</p>
     <p><code id="agent-mcp-url">${esc(mcp)}</code> <button type="button" class="btn quiet" data-action="copy-agent-mcp">${esc(L.step2.copyUrl || 'Copy')}</button></p>
@@ -332,16 +335,46 @@ function helperBox() {
     ${state.helperReply ? `<p class="note helper-reply" role="status">${esc(state.helperReply)}</p>` : ''}
   </section>`;
 }
+function playBox() {
+  const choices = [
+    ['house', 'House'], ['cottage', 'Cosy Cottage'], ['cabin', 'Log Cabin'], ['tower', 'Lookout Tower'], ['castle', 'Castle'],
+    ['bridge', 'Bridge'], ['arch', 'Arch'], ['ferris', 'Ferris wheel'], ['treehouse', 'Treehouse'], ['fountain', 'Town Fountain'],
+    ['garden', 'Flower Garden'], ['statue', 'Hero Statue'], ['secret_base', 'Secret Base'], ['market_stall', 'Market Stall'],
+    ['village_square', 'Village Square'], ['family_flat', 'Family Flat pack'], ['fort_battle', 'Fort Battle pack'],
+    ['streamer_stage', 'Streamer Stage pack'], ['mega_collab', 'Mega Collab pack'], ['huge_flat', 'Huge flat world'],
+    ['obby', 'Obby'], ['race', 'Race'], ['hide', 'Hide and Seek'], ['riddle', 'Riddle'], ['carnival', 'Carnival'],
+    ['tag', 'Tag'], ['treasure', 'Treasure hunt'],
+  ];
+  return `<section class="box" id="play-box"><h2>Build or play</h2>
+    <p class="hint">Pick something, or type a line. This works in No AI Mode after a game is connected. Parent-only commands stay off here.</p>
+    <label class="field" for="play-choice"><span class="lbl">Things to build or play</span>
+      <select id="play-choice">${choices.map(([id, title]) => `<option value="${esc(id)}">${esc(title)}</option>`).join('')}</select>
+    </label>
+    <p>${btn('primary', 'play-choice-go', 'play', 'Go')}</p>
+    <label class="field" for="play-text"><span class="lbl">Type a play line</span><input id="play-text" type="text" maxlength="240" value="${esc(state.playDraft || '')}"></label>
+    <p>${btn('quiet', 'play-line-go', 'check', 'Send')}</p>
+    ${state.playNote ? `<p class="note" id="play-note" role="status">${esc(state.playNote)}</p>` : ''}
+  </section>`;
+}
+function guideBookBox() {
+  return `<section class="box" id="guide-book"><h2>Guide Book</h2>
+    <p class="hint">A short list of builds, packs, saved builds, and games. Type !guide in chat too.</p>
+    ${btn('quiet', 'guide-open', 'search', 'Open Guide Book')}
+    ${state.guideNote ? `<p class="note" role="status">${esc(state.guideNote)}</p>` : ''}
+  </section>`;
+}
 function starterPacksBox() {
   const roblox = homeTab() === 'roblox';
   const builds = [
     ['house', L.home.packHouse || 'House', 'build'],
+    ['cottage', 'Cosy Cottage', 'build'],
+    ['cabin', 'Log Cabin', 'build'],
     ['tower', L.home.packTower || 'Tower', 'build'],
     ['castle', L.home.packCastle || 'Castle', 'build'],
     ['bridge', L.home.packBridge || 'Bridge', 'build'],
     ['arch', L.home.packArch || 'Arch', 'build'],
+    ['ferris', L.home.packFerris || 'Ferris wheel', 'build'],
   ];
-  if (roblox) builds.push(['ferris', L.home.packFerris || 'Ferris wheel', 'build']);
   const games = [
     ['obby', L.home.packObby || 'Obby', 'game'],
     ['race', L.home.packRace || 'Race', 'game'],
@@ -349,6 +382,7 @@ function starterPacksBox() {
     ['riddle', L.home.packRiddle || 'Riddle', 'game'],
     ['carnival', L.home.packCarnival || 'Carnival', 'game'],
     ['tag', L.home.packTag || 'Tag', 'game'],
+    ['treasure', 'Treasure hunt', 'game'],
   ];
   const card = ([id, title, kind]) => {
     const cue = kind === 'game' ? ('Try: !play ' + id) : ('Try: !build ' + id);
@@ -650,6 +684,7 @@ function applyServer(data) {
   if (data.lang) state.lang = data.lang;
   if (typeof data.game === 'string') state.game = data.game;
   if (typeof data.ai === 'string') state.ai = data.ai;
+  if (typeof data.port === 'number' && data.port > 0) state.port = data.port;
   if (data.safety) state.safety = data.safety;
   state.pinSet = !!data.pinSet;
   state.setupDone = !!data.setupDone;
@@ -808,6 +843,8 @@ app.addEventListener('click', (e) => {
   if (action === 'pull-model') return startPull();
   if (action === 'pull-cancel') return cancelPull();
   if (action === 'try-pack') { const box = document.getElementById('starter-packs'); if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  if (action === 'play-choice-go' || action === 'play-line-go') return sendPlayLine(action === 'play-choice-go');
+  if (action === 'guide-open') return openGuide();
   if (action === 'pack-start' || action === 'pack-stop' || action === 'pack-undo') {
     const lockKey = action === 'pack-start' ? ('pack-' + value) : action;
     if (clickLocked(lockKey)) return;
@@ -1132,15 +1169,37 @@ async function setWorldMode(mode) {
   render();
 }
 async function startPack(id) {
+  state.packNote = 'Building…';
+  render();
   const res = await api('POST', '/api/calm/starter', { id, game: homeTab() });
   const data = res.data || {};
-  state.packNote = data.reply || data.error || L.home.connectFirst || 'Start or connect a game first.';
+  if (data.ok) state.packNote = 'Done. ' + (data.reply || '');
+  else state.packNote = data.reply || data.error || 'That build did not finish.';
   if (data.miniGame) state.miniGame = data.miniGame;
   else if (id === 'stop' || id === 'undo') state.miniGame = { active: false, id: '', game: '' };
   else if (data.ok && ['obby', 'race', 'hide', 'riddle', 'carnival', 'tag'].includes(id)) state.miniGame = { active: true, id, game: homeTab() };
   render();
   const note = document.getElementById('pack-note');
   if (note) note.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+async function sendPlayLine(fromChoice) {
+  const choice = document.getElementById('play-choice');
+  const typed = document.getElementById('play-text');
+  if (typed) state.playDraft = typed.value;
+  const id = fromChoice && choice ? choice.value : '';
+  const text = fromChoice ? '' : (state.playDraft || '');
+  state.playNote = 'Building…';
+  render();
+  const res = await api('POST', '/api/calm/play-line', { id, text, game: homeTab() });
+  const data = res.data || {};
+  state.playNote = data.ok ? ('Done. ' + (data.reply || '')) : (data.reply || data.error || 'That build did not finish.');
+  render();
+}
+async function openGuide() {
+  const res = await api('GET', '/api/calm/guide');
+  const pages = res.data && Array.isArray(res.data.pages) ? res.data.pages : [];
+  state.guideNote = pages.length ? pages.map((p) => p.text).join(' ') : 'The Guide Book is not ready yet.';
+  render();
 }
 async function copyJoin() {
   try { await navigator.clipboard.writeText('localhost'); state.launchNote = L.home.copied; }

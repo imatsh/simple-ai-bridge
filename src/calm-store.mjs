@@ -35,7 +35,7 @@ export function defaultCalm() {
     bots: { buddy: { filter: 80, scary: 80, gore: 90, violence: 80, language: 90, scheduleOn: false, scheduleStart: '08:00', scheduleEnd: '19:00', scheduleDays: ALL_DAYS.slice(), schoolNights: false } },
     sessionMinutes: 45, bonusMinutes: 0, quietPauseUntil: 0, playedMs: 0, dayKey: '', bridgeStartedAt: null, running: false,
     autoWipe: false, log: [], lowSpec: false, publicGuard: true, streamer: false, voiceOn: false, patient: true,
-    worldMode: 'creative', clockHigh: 0,
+    worldMode: 'creative', worldType: 'default', clockHigh: 0, controllerOn: false,
   };
 }
 
@@ -133,13 +133,16 @@ export class CalmStore {
     const d = this.data;
     return {
       ok: true, setupDone: !!d.setupDone, lang: d.lang, game: d.game, ai: d.ai === 'ollama' ? 'local' : d.ai, safety: d.safety,
-      agentUrls: d.ai === 'agent' ? { mcp: 'http://127.0.0.1:3850/mcp', help: 'http://127.0.0.1:3850/api/help' } : null,
+      agentUrls: d.ai === 'agent' ? { mcp: 'http://127.0.0.1:' + (this.listenPort || 3850) + '/mcp', help: 'http://127.0.0.1:' + (this.listenPort || 3850) + '/api/help' } : null,
+      port: this.listenPort || 3850,
       pinSet: this.pinSet(), proMode: !!d.proMode, toggles: { ...d.toggles }, blockText: d.blockText,
       profiles: d.profiles, bots: d.bots, running: !!d.running, minutesLeft: this.minutesLeft(),
       activeProfile: this.activeProfile(), activeBot: this.activeBot(),
       quiet: this.quietNow(this.activeProfile()), autoWipe: !!d.autoWipe, sessionMinutes: d.sessionMinutes, bonusMinutes: storedBonus(d.bonusMinutes),
       lowSpec: !!d.lowSpec, publicGuard: d.publicGuard !== false, streamer: !!d.streamer, voiceOn: !!d.voiceOn, patient: d.patient !== false,
       worldMode: d.worldMode === 'survival' ? 'survival' : 'creative',
+      worldType: d.worldType === 'flat' || d.worldType === 'huge_flat' ? 'flat' : 'default',
+      controllerOn: !!d.controllerOn,
     };
   }
   profile(profile) {

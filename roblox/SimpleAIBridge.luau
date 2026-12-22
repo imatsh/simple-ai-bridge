@@ -19,7 +19,7 @@ local welcomePending = true
 local lastPathAt = 0
 local undoStacks = {}
 local miniGameModels = {}
-local PROTECTED_NAMES = { Baseplate = true, SpawnLocation = true, WelcomeSign = true, WelcomePad = true, AIBuddy = true, Tree1 = true, Tree2 = true, Tree3 = true, Tree4 = true }
+local PROTECTED_NAMES = { Baseplate = true, SpawnLocation = true, WelcomeSign = true, WelcomePad = true, AIBuddy = true, Tree1 = true, Tree2 = true, Tree3 = true, Tree4 = true, VillageHouse = true, VillageFriend = true, BuddyCar = true, BuddyPlane = true }
 local MINI_GAME_NAMES = { BuddyObby = true, BuddyRace = true, BuddyHide = true, BuddyCarnival = true, BuddyTag = true, BuddyRiddle = true }
 local activePlayer = nil
 local spawnBuild
@@ -218,14 +218,20 @@ local function buildHouse(parent, origin)
   model.Parent = parent
   local wood = Color3.fromRGB(196, 154, 98)
   local roof = Color3.fromRGB(150, 78, 54)
-  brick(model, "WallBack", Vector3.new(10, 6, 1), origin + Vector3.new(0, 3, -4), wood)
-  brick(model, "WallLeft", Vector3.new(1, 6, 8), origin + Vector3.new(-5, 3, 0), wood)
-  brick(model, "WallRight", Vector3.new(1, 6, 8), origin + Vector3.new(5, 3, 0), wood)
-  brick(model, "WallFrontLeft", Vector3.new(3, 6, 1), origin + Vector3.new(-3.5, 3, 4), wood)
-  brick(model, "WallFrontRight", Vector3.new(3, 6, 1), origin + Vector3.new(3.5, 3, 4), wood)
-  brick(model, "DoorLintel", Vector3.new(4, 2, 1), origin + Vector3.new(0, 5, 4), wood)
-  brick(model, "Window", Vector3.new(2, 2, 0.4), origin + Vector3.new(-5, 3.5, 0), Color3.fromRGB(170, 220, 240))
-  brick(model, "Roof", Vector3.new(12, 1, 10), origin + Vector3.new(0, 6.5, 0), roof)
+  brick(model, "Floor", Vector3.new(18, 1, 14), origin + Vector3.new(0, 0.5, 0), wood)
+  brick(model, "WallBack", Vector3.new(18, 8, 1), origin + Vector3.new(0, 4.5, -7), wood)
+  brick(model, "WallLeft", Vector3.new(1, 8, 14), origin + Vector3.new(-9, 4.5, 0), wood)
+  brick(model, "WallRight", Vector3.new(1, 8, 14), origin + Vector3.new(9, 4.5, 0), wood)
+  brick(model, "WallFrontLeft", Vector3.new(6, 8, 1), origin + Vector3.new(-6, 4.5, 7), wood)
+  brick(model, "WallFrontRight", Vector3.new(6, 8, 1), origin + Vector3.new(6, 4.5, 7), wood)
+  brick(model, "DoorLintel", Vector3.new(6, 2, 1), origin + Vector3.new(0, 7.5, 7), wood)
+  brick(model, "InnerWall", Vector3.new(1, 8, 12), origin + Vector3.new(0, 4.5, 0), wood)
+  brick(model, "Window", Vector3.new(2, 2, 0.4), origin + Vector3.new(-9, 4.5, 0), Color3.fromRGB(170, 220, 240))
+  brick(model, "Window2", Vector3.new(2, 2, 0.4), origin + Vector3.new(9, 4.5, 0), Color3.fromRGB(170, 220, 240))
+  brick(model, "Bed", Vector3.new(4, 1, 6), origin + Vector3.new(-5, 1.2, -2), Color3.fromRGB(180, 60, 70))
+  brick(model, "Table", Vector3.new(3, 2, 3), origin + Vector3.new(5, 1.5, -3), Color3.fromRGB(120, 80, 40))
+  brick(model, "Chest", Vector3.new(3, 2, 2), origin + Vector3.new(5, 1.5, 3), Color3.fromRGB(150, 100, 40))
+  brick(model, "Roof", Vector3.new(20, 1, 16), origin + Vector3.new(0, 9, 0), roof)
   return model
 end
 
@@ -244,18 +250,61 @@ local function buildCastle(parent, origin)
   model.Name = "BuddyCastle"
   model.Parent = parent
   local stone = Color3.fromRGB(150, 150, 155)
-  brick(model, "WallBack", Vector3.new(14, 6, 1), origin + Vector3.new(0, 3, -6), stone)
-  brick(model, "WallLeft", Vector3.new(1, 6, 12), origin + Vector3.new(-7, 3, 0), stone)
-  brick(model, "WallRight", Vector3.new(1, 6, 12), origin + Vector3.new(7, 3, 0), stone)
-  brick(model, "WallFrontLeft", Vector3.new(5, 6, 1), origin + Vector3.new(-4.5, 3, 6), stone)
-  brick(model, "WallFrontRight", Vector3.new(5, 6, 1), origin + Vector3.new(4.5, 3, 6), stone)
-  brick(model, "GateLeft", Vector3.new(1, 5, 1), origin + Vector3.new(-1.5, 2.5, 6), stone)
-  brick(model, "GateRight", Vector3.new(1, 5, 1), origin + Vector3.new(1.5, 2.5, 6), stone)
-  brick(model, "GateTop", Vector3.new(4, 1, 1), origin + Vector3.new(0, 5.5, 6), stone)
-  for _, x in ipairs({ -6, -3, 0, 3, 6 }) do
-    brick(model, "Battlement", Vector3.new(1.4, 1.4, 1.4), origin + Vector3.new(x, 6.7, -6), stone)
-    brick(model, "Battlement", Vector3.new(1.4, 1.4, 1.4), origin + Vector3.new(x, 6.7, 6), stone)
+  brick(model, "Courtyard", Vector3.new(28, 1, 28), origin + Vector3.new(0, 0.5, 0), Color3.fromRGB(90, 140, 70))
+  brick(model, "WallBack", Vector3.new(28, 10, 2), origin + Vector3.new(0, 5.5, -13), stone)
+  brick(model, "WallLeft", Vector3.new(2, 10, 28), origin + Vector3.new(-13, 5.5, 0), stone)
+  brick(model, "WallRight", Vector3.new(2, 10, 28), origin + Vector3.new(13, 5.5, 0), stone)
+  brick(model, "WallFrontLeft", Vector3.new(10, 10, 2), origin + Vector3.new(-9, 5.5, 13), stone)
+  brick(model, "WallFrontRight", Vector3.new(10, 10, 2), origin + Vector3.new(9, 5.5, 13), stone)
+  brick(model, "GateTop", Vector3.new(8, 2, 2), origin + Vector3.new(0, 10, 13), stone)
+  for _, pos in ipairs({ Vector3.new(-13, 0, -13), Vector3.new(13, 0, -13), Vector3.new(-13, 0, 13), Vector3.new(13, 0, 13) }) do
+    brick(model, "Tower", Vector3.new(6, 16, 6), origin + pos + Vector3.new(0, 8, 0), stone)
   end
+  brick(model, "Keep", Vector3.new(10, 16, 10), origin + Vector3.new(0, 8.5, 0), stone)
+  brick(model, "KeepRoom", Vector3.new(8, 1, 8), origin + Vector3.new(0, 8, 0), Color3.fromRGB(120, 90, 50))
+  brick(model, "Stairs", Vector3.new(3, 1, 6), origin + Vector3.new(4, 2, 4), stone)
+  brick(model, "SideRoom", Vector3.new(6, 6, 6), origin + Vector3.new(-8, 3.5, 6), stone)
+  for _, x in ipairs({ -10, -6, -2, 2, 6, 10 }) do
+    brick(model, "Battlement", Vector3.new(1.6, 1.6, 1.6), origin + Vector3.new(x, 11.2, -13), stone)
+    brick(model, "Battlement", Vector3.new(1.6, 1.6, 1.6), origin + Vector3.new(x, 11.2, 13), stone)
+  end
+  return model
+end
+
+local function buildCar(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "BuddyCar"
+  model.Parent = parent
+  brick(model, "Body", Vector3.new(6, 2, 10), origin + Vector3.new(0, 2, 0), Color3.fromRGB(40, 110, 200))
+  local seat = Instance.new("VehicleSeat")
+  seat.Name = "DriveSeat"
+  seat.Size = Vector3.new(2, 1, 2)
+  seat.Anchored = false
+  seat.Parent = model
+  seat.CFrame = CFrame.new(origin + Vector3.new(0, 3.2, 0))
+  return model
+end
+
+local function buildPlane(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "BuddyPlane"
+  model.Parent = parent
+  brick(model, "Body", Vector3.new(4, 3, 12), origin + Vector3.new(0, 4, 0), Color3.fromRGB(230, 230, 235))
+  brick(model, "Wing", Vector3.new(16, 0.6, 4), origin + Vector3.new(0, 4, 0), Color3.fromRGB(200, 60, 60))
+  local seat = Instance.new("VehicleSeat")
+  seat.Name = "PilotSeat"
+  seat.Size = Vector3.new(2, 1, 2)
+  seat.Parent = model
+  seat.CFrame = CFrame.new(origin + Vector3.new(0, 5.2, 1))
+  return model
+end
+
+local function buildVillage(parent, origin)
+  local model = Instance.new("Model")
+  model.Name = "VillageHouse"
+  model.Parent = parent
+  brick(model, "Cottage", Vector3.new(12, 8, 10), origin + Vector3.new(16, 4, 12), Color3.fromRGB(196, 154, 98))
+  brick(model, "Friend", Vector3.new(2, 5, 2), origin + Vector3.new(10, 2.5, 8), Color3.fromRGB(80, 140, 90))
   return model
 end
 
@@ -407,7 +456,7 @@ local function applyPending(pending)
         if job.action == "riddle" and player then
           spawnBuild(player, "riddle")
         end
-      elseif job.action == "house" or job.action == "tower" or job.action == "castle" or job.action == "bridge" or job.action == "arch" or job.action == "ferris" or job.action == "obby" or job.action == "race" or job.action == "hide" or job.action == "carnival" or job.action == "tag" then
+      elseif job.action == "house" or job.action == "tower" or job.action == "castle" or job.action == "bridge" or job.action == "arch" or job.action == "ferris" or job.action == "obby" or job.action == "race" or job.action == "hide" or job.action == "carnival" or job.action == "tag" or job.action == "cottage" or job.action == "cabin" or job.action == "treasure" or job.action == "village" or job.action == "car" or job.action == "plane" then
         if player then
           spawnBuild(player, job.action)
         end
@@ -686,8 +735,19 @@ spawnBuild = function(player, action)
   if action == "obby" or action == "race" or action == "hide" or action == "carnival" or action == "tag" or action == "riddle" then
     clearMiniGames(player)
   end
-  if action == "house" then
+  if action == "house" or action == "cottage" or action == "cabin" then
     model = buildHouse(workspace, origin)
+  elseif action == "car" then
+    model = buildCar(workspace, origin)
+  elseif action == "plane" then
+    model = buildPlane(workspace, origin)
+  elseif action == "village" then
+    model = buildVillage(workspace, origin)
+  elseif action == "treasure" then
+    model = Instance.new("Model")
+    model.Name = "BuddyTreasure"
+    model.Parent = workspace
+    brick(model, "Chest", Vector3.new(3, 2, 2), origin + Vector3.new(12, 1, 8), Color3.fromRGB(180, 130, 40))
   elseif action == "tower" then
     model = buildTower(workspace, origin)
   elseif action == "castle" then
@@ -759,8 +819,16 @@ local function handleChat(player, text)
     if data.action == "riddle" then
       spawnBuild(player, "riddle")
     end
-  elseif data.action == "house" or data.action == "tower" or data.action == "castle" or data.action == "bridge" or data.action == "arch" or data.action == "ferris" or data.action == "obby" or data.action == "race" or data.action == "hide" or data.action == "carnival" or data.action == "tag" then
+  elseif data.action == "house" or data.action == "tower" or data.action == "castle" or data.action == "bridge" or data.action == "arch" or data.action == "ferris" or data.action == "obby" or data.action == "race" or data.action == "hide" or data.action == "carnival" or data.action == "tag" or data.action == "cottage" or data.action == "cabin" or data.action == "treasure" or data.action == "car" or data.action == "plane" or data.action == "village" then
     spawnBuild(player, data.action)
+    if data.action == "car" or data.action == "plane" then
+      local buddy = workspace:FindFirstChild("AIBuddy")
+      local humanoid = buddy and buddy:FindFirstChildOfClass("Humanoid")
+      local seat = workspace:FindFirstChild(data.action == "car" and "BuddyCar" or "BuddyPlane", true)
+      if humanoid and seat then
+        humanoid.Sit = true
+      end
+    end
   end
 end
 

@@ -99,6 +99,7 @@ export class AiClient {
     this.stats = { real: 0, demo: 0, errors: 0, blocked: 0, safeZeroFallbacks: 0, recoveries: 0, lastError: null, lastProvider: null };
     this.errorUntil = 0; this.errorKind = null; this.lastDetect = null; this.lastPillKey = null;
     this.forceSafeZero = false; // set by a vibe or the Go-Live Check: saved cloud keys stay saved but are not used, so nothing can cost money
+    this.blockOllama = false;
   }
   get opts() {
     const a = this.config.ai || {};
@@ -120,6 +121,7 @@ export class AiClient {
   resolve(model) {
     const r = this.#resolve(model);
     if (this.forceSafeZero && (r.provider === 'gemini' || (r.provider === 'openai' && r.flavor !== 'ollama'))) return { provider: 'demo', model: r.model, note: 'Safe $0 Mode is switched on: your saved key is kept but not used' };
+    if (this.blockOllama && r.flavor === 'ollama') return { provider: 'demo', model: r.model, note: 'No AI Mode is on: Ollama stays off' };
     return r;
   }
   #resolve(model) {

@@ -1,0 +1,12 @@
+{
+  "format": "simple-ai-bridge-skill",
+  "id": "home-treasure",
+  "title": "Home treasure helper",
+  "kind": "route",
+  "games": ["minecraft", "roblox"],
+  "steps": [
+    { "action": "goto", "x": 6, "y": 0, "z": 0 },
+    { "action": "wait" },
+    { "action": "wave" }
+  ]
+}

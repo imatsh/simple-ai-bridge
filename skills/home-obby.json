@@ -1,0 +1,13 @@
+{
+  "format": "simple-ai-bridge-skill",
+  "id": "home-obby",
+  "title": "Home obby helper",
+  "kind": "route",
+  "games": ["minecraft", "roblox"],
+  "steps": [
+    { "action": "goto", "x": 0, "y": 0, "z": 4 },
+    { "action": "jump" },
+    { "action": "goto", "x": 4, "y": 1, "z": 8 },
+    { "action": "idle" }
+  ]
+}

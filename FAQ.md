@@ -21,13 +21,12 @@ It plays a pretend stream highlight: a $5 tip fills the Hype bar, a Creeper and 
 ## Can console / Xbox players join?
 Not through RCON directly. Console players join a **Java** server through **Geyser + Floodgate**, and MCXboxBroadcast makes it show in their Friends list. Their names get a leading dot (`.Gamertag`), which the bridge understands.
 
-## Is it kid-safe?
-Turn on **PG / Sponsor-Safe** (on by default). It:
-- replaces bad words in names, labels, signs, voices and judge comments with ****;
-- refuses griefing blocks (TNT, lava, fire...);
-- swaps scary things: creeper becomes confetti, waves become bouncy slimes, thunder becomes rain, and a "traitor" buddy just acts silly;
-- applies to sabotage coming from another streamer too.
-No filter is perfect. Supervise young players, and use the big **PAUSE** button whenever you need it.
+## Does it try to keep chat suitable for kids?
+Filters and parent controls help. They are not a promise that every line is safe for every child.
+- Each child profile and each bot has its own sliders and play times. Controls are never one blanket setting for the whole family.
+- Hard content limits apply to kids' profiles. An adult profile behind the Parent PIN can unlock mature topics. Clearly illegal or harmful content stays off for everyone.
+- The filter tries to hide personal details and stop unsafe chat. No automated filter is perfect. A parent should still watch young players, and the **PAUSE** button is there when you need it.
+- Region rules can differ. Follow the rules that apply where you live.
 
 ## What happens when chat goes wild?
 Press **PAUSE EVERYTHING**. New chat, donation and sabotage actions wait in a queue, and nothing runs. **Resume** runs them, **Cancel queue** drops them, and **Emergency stop** does both and halts the AI.

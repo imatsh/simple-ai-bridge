@@ -8,9 +8,10 @@ On Windows, double-click `01 - DOUBLE CLICK TO START.bat`. For setup help, you c
 
 ## In-game chat and Calm Home packs
 - Type `menu`, `help`, or `games` as the whole message, with or without `!`. A sentence such as `help me find diamonds` still goes to the buddy chat.
-- Starter builds: `!build house`, `tower`, `castle`, `bridge`, or `arch`. Roblox also has `!build ferris`.
-- Mini-games: `!games`, then `!play obby`, `!play race`, `!play hide`, `!play riddle`, or `!play carnival`. Type `!stop` to stop, or `!undo` to put the last spawn back.
-- Calm Home Starter Packs are clickable. If neither the Minecraft private world nor Roblox Studio is connected, the page asks you to start or connect a game first.
+- Starter builds: `!build house`, `cottage`, `cabin`, `tower`, `castle`, `bridge`, `arch`, or `ferris`. Type `!menu` or `!guide` to see the fuller list.
+- Mini-games: `!games`, then `!play obby`, `!play race`, `!play hide`, `!play riddle`, `!play carnival`, `!play tag`, or `!play treasure`. Type `!done` at the finish, `!tag` in tag, `!stop` to stop, or `!undo` to put the last spawn back.
+- Calm Home Starter Packs are clickable. Under the cards there is a dropdown and a typing box. They work after a game is connected, including in No AI Mode. Parent-only commands do not work from that box.
+- If the page does not open, go to `http://localhost:3850`. Leave the small black window open while you play.
 - **Check for Updates** lives under **App & Updates**. It runs only when a parent presses the button.
 
 Start with `node setup.mjs --check`. It tells you what's wrong in plain words.

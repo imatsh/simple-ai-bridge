@@ -1,0 +1,331 @@
+// Fuller Minecraft builds for Simple chat, cards, the dropdown, the typing box, and !load.
+// What this file does: turns a named build into fill and setblock commands, with rooms, furniture, towers, and a keep.
+// What it never does: no network calls, no telemetry, no npm packages, no lava, fire, or TNT.
+
+export const MAX_SPAN = { w: 32, h: 24, d: 32 };
+export const GAME_SPAN = { w: 168, h: 24, d: 168 };
+export const UNDO_SLOT = 176;
+export const UNDO_CAP = 5;
+export const CLONE_LIMIT = 32768;
+
+export const STARTER_SHAPES = ['tower', 'house', 'arch', 'bridge', 'castle', 'ferris'];
+export const BLUEPRINT_SHAPES = ['cottage', 'cabin', 'treehouse', 'fountain', 'garden', 'statue', 'secret_base', 'market_stall', 'village_square'];
+export const ALL_BUILD_SHAPES = [...STARTER_SHAPES, ...BLUEPRINT_SHAPES];
+
+const SHAPE_ALIAS = {
+  tower: 'tower', lookout: 'tower',
+  house: 'house', hut: 'house',
+  cottage: 'cottage',
+  cabin: 'cabin',
+  castle: 'castle', fort: 'castle', fortress: 'castle', keep: 'castle',
+  bridge: 'bridge',
+  arch: 'arch',
+  ferris: 'ferris', wheel: 'ferris',
+  treehouse: 'treehouse',
+  fountain: 'fountain',
+  garden: 'garden',
+  statue: 'statue',
+  secret_base: 'secret_base', base: 'secret_base',
+  market_stall: 'market_stall', stall: 'market_stall', market: 'market_stall',
+  village_square: 'village_square', square: 'village_square', village: 'village_square',
+};
+
+export function resolveBuildShape(name) {
+  const key = String(name || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  return SHAPE_ALIAS[key] || (ALL_BUILD_SHAPES.includes(key) ? key : '');
+}
+
+function fill(x1, y1, z1, x2, y2, z2, block, mode = '') {
+  return 'fill ' + x1 + ' ' + y1 + ' ' + z1 + ' ' + x2 + ' ' + y2 + ' ' + z2 + ' ' + block + (mode ? ' ' + mode : '');
+}
+function setb(x, y, z, block) {
+  return 'setblock ' + x + ' ' + y + ' ' + z + ' ' + block;
+}
+
+export function shapeBox(shape, origin) {
+  const o = origin;
+  const id = resolveBuildShape(shape) || shape;
+  if (id === 'tower') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 6, y2: o.y + 16, z2: o.z + 6 };
+  if (id === 'house' || id === 'cottage') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 12, y2: o.y + 8, z2: o.z + 10 };
+  if (id === 'cabin') return { x1: o.x, y1: o.y, z1: o.z - 3, x2: o.x + 12, y2: o.y + 8, z2: o.z + 10 };
+  if (id === 'arch') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 10, y2: o.y + 8, z2: o.z + 4 };
+  if (id === 'bridge') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 20, y2: o.y + 5, z2: o.z + 4 };
+  if (id === 'ferris') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 12, y2: o.y + 14, z2: o.z + 6 };
+  if (id === 'treehouse') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 10, y2: o.y + 14, z2: o.z + 10 };
+  if (id === 'fountain') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 8, y2: o.y + 6, z2: o.z + 8 };
+  if (id === 'garden') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 12, y2: o.y + 4, z2: o.z + 10 };
+  if (id === 'statue') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 6, y2: o.y + 12, z2: o.z + 6 };
+  if (id === 'secret_base') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 10, y2: o.y + 7, z2: o.z + 10 };
+  if (id === 'market_stall') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 8, y2: o.y + 5, z2: o.z + 6 };
+  if (id === 'village_square') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 16, y2: o.y + 6, z2: o.z + 16 };
+  return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 20, y2: o.y + 16, z2: o.z + 20 };
+}
+
+function spanOk(box) {
+  const w = box.x2 - box.x1 + 1, h = box.y2 - box.y1 + 1, d = box.z2 - box.z1 + 1;
+  return w <= MAX_SPAN.w && h <= MAX_SPAN.h && d <= MAX_SPAN.d;
+}
+
+function houseFills(o, { cabin = false } = {}) {
+  const x = o.x, y = o.y, z = o.z, x2 = x + 12, z2 = z + 10, cx = x + 6;
+  const wall = cabin ? 'spruce_log' : 'oak_planks';
+  const floor = cabin ? 'oak_planks' : 'spruce_planks';
+  const roof = cabin ? 'dark_oak_stairs' : 'spruce_stairs';
+  const cmds = [
+    fill(x, y, z, x2, y, z2, floor),
+    fill(x, y + 1, z, x2, y + 5, z2, wall, 'hollow'),
+    fill(x + 1, y + 1, z + 1, x2 - 1, y + 5, z2 - 1, 'air'),
+    fill(x + 6, y + 1, z + 1, x + 6, y + 4, z2 - 1, wall),
+    setb(cx, y + 1, z, 'oak_door[half=lower,facing=south]'),
+    setb(cx, y + 2, z, 'oak_door[half=upper,facing=south]'),
+    setb(cx, y + 1, z + 6, 'air'),
+    setb(cx, y + 2, z + 6, 'air'),
+    setb(x + 2, y + 2, z, 'glass_pane'),
+    setb(x + 10, y + 2, z, 'glass_pane'),
+    setb(x + 2, y + 2, z2, 'glass_pane'),
+    setb(x + 10, y + 2, z2, 'glass_pane'),
+    setb(x, y + 2, z + 3, 'glass_pane'),
+    setb(x2, y + 2, z + 7, 'glass_pane'),
+    fill(x - 1, y + 6, z - 1, x2 + 1, y + 6, z2 + 1, roof.replace('_stairs', '_slab')),
+    fill(x, y + 7, z, x2, y + 7, z2, roof.replace('_stairs', '_slab')),
+    setb(x + 2, y + 1, z + 2, 'red_bed[facing=east,part=foot]'),
+    setb(x + 3, y + 1, z + 2, 'red_bed[facing=east,part=head]'),
+    setb(x + 2, y + 1, z + 8, 'chest[facing=north]'),
+    setb(x + 3, y + 1, z + 8, 'crafting_table'),
+    setb(x + 10, y + 1, z + 2, 'furnace[facing=west]'),
+    setb(x + 10, y + 1, z + 8, 'bookshelf'),
+    setb(cx, y + 4, z + 3, 'lantern[hanging=true]'),
+    setb(cx, y + 4, z + 8, 'lantern[hanging=true]'),
+    setb(x + 1, y + 1, z - 1, 'lantern'),
+    setb(x2 - 1, y + 1, z - 1, 'lantern'),
+  ];
+  if (cabin) {
+    cmds.push(fill(x, y, z - 3, x2, y, z - 1, 'spruce_planks'));
+    cmds.push(fill(x, y + 1, z - 3, x, y + 2, z - 1, 'spruce_fence'));
+    cmds.push(fill(x2, y + 1, z - 3, x2, y + 2, z - 1, 'spruce_fence'));
+  }
+  return cmds;
+}
+
+function castleFills(o) {
+  const x = o.x, y = o.y, z = o.z, x2 = x + 20, z2 = z + 20, cx = x + 10, cz = z + 10;
+  const stone = 'stone_bricks';
+  const accent = 'mossy_stone_bricks';
+  const cmds = [
+    fill(x, y, z, x2, y, z2, 'cobblestone'),
+    fill(x, y + 1, z, x2, y + 6, z2, stone, 'hollow'),
+    fill(x + 1, y + 1, z + 1, x2 - 1, y + 6, z2 - 1, 'air'),
+    fill(x + 1, y + 1, z + 1, x2 - 1, y + 1, z2 - 1, 'grass_block'),
+  ];
+  for (let i = x; i <= x2; i += 2) {
+    cmds.push(setb(i, y + 7, z, stone));
+    cmds.push(setb(i, y + 7, z2, stone));
+  }
+  for (let i = z; i <= z2; i += 2) {
+    cmds.push(setb(x, y + 7, i, stone));
+    cmds.push(setb(x2, y + 7, i, stone));
+  }
+  for (const [tx, tz] of [[x, z], [x2 - 4, z], [x, z2 - 4], [x2 - 4, z2 - 4]]) {
+    cmds.push(fill(tx, y + 1, tz, tx + 4, y + 12, tz + 4, accent, 'hollow'));
+    cmds.push(fill(tx + 1, y + 1, tz + 1, tx + 3, y + 11, tz + 3, 'air'));
+    cmds.push(fill(tx, y + 13, tz, tx + 4, y + 13, tz + 4, 'stone_brick_slab'));
+    cmds.push(setb(tx + 2, y + 14, tz + 2, 'lantern'));
+    cmds.push(setb(tx + 2, y + 1, tz, 'air'));
+    cmds.push(setb(tx + 2, y + 2, tz, 'air'));
+  }
+  cmds.push(fill(cx - 3, y + 1, cz - 3, cx + 3, y + 12, cz + 3, stone, 'hollow'));
+  cmds.push(fill(cx - 2, y + 1, cz - 2, cx + 2, y + 11, cz + 2, 'air'));
+  cmds.push(fill(cx - 2, y + 5, cz - 2, cx + 2, y + 5, cz + 2, 'oak_planks'));
+  cmds.push(fill(cx - 2, y + 9, cz - 2, cx + 2, y + 9, cz + 2, 'oak_planks'));
+  cmds.push(setb(cx, y + 1, cz - 3, 'oak_door[half=lower,facing=south]'));
+  cmds.push(setb(cx, y + 2, cz - 3, 'oak_door[half=upper,facing=south]'));
+  cmds.push(fill(cx + 2, y + 1, cz - 2, cx + 2, y + 9, cz - 2, 'ladder[facing=west]'));
+  cmds.push(setb(cx, y + 4, cz, 'lantern[hanging=true]'));
+  cmds.push(setb(cx, y + 8, cz, 'lantern[hanging=true]'));
+  cmds.push(setb(cx - 2, y + 6, cz, 'chest[facing=east]'));
+  cmds.push(setb(cx + 2, y + 6, cz, 'crafting_table'));
+  cmds.push(fill(cx - 1, y + 1, z, cx + 1, y + 3, z, 'air'));
+  cmds.push(setb(cx - 2, y + 4, z - 1, 'lantern'));
+  cmds.push(setb(cx + 2, y + 4, z - 1, 'lantern'));
+  cmds.push(fill(x + 2, y + 1, cz, x + 5, y + 4, cz + 4, 'oak_planks', 'hollow'));
+  cmds.push(setb(x + 3, y + 1, cz + 2, 'red_bed[facing=south,part=foot]'));
+  cmds.push(fill(x2 - 5, y + 1, cz, x2 - 2, y + 4, cz + 4, 'oak_planks', 'hollow'));
+  cmds.push(setb(x2 - 3, y + 1, cz + 2, 'chest[facing=west]'));
+  cmds.push(setb(cx, y + 1, cz + 6, 'oak_stairs[facing=north]'));
+  cmds.push(setb(cx, y + 2, cz + 7, 'oak_stairs[facing=north]'));
+  return cmds;
+}
+
+function towerFills(o) {
+  const x = o.x, y = o.y, z = o.z, x2 = x + 6, z2 = z + 6, cx = x + 3;
+  return [
+    fill(x, y, z, x2, y, z2, 'cobblestone'),
+    fill(x, y + 1, z, x2, y + 14, z2, 'stone_bricks', 'hollow'),
+    fill(x + 1, y + 1, z + 1, x2 - 1, y + 13, z2 - 1, 'air'),
+    setb(cx, y + 1, z, 'oak_door[half=lower,facing=south]'),
+    setb(cx, y + 2, z, 'oak_door[half=upper,facing=south]'),
+    fill(cx, y + 1, z2 - 1, cx, y + 14, z2 - 1, 'ladder[facing=north]'),
+    setb(cx, y + 5, z, 'glass_pane'),
+    setb(cx, y + 9, z, 'glass_pane'),
+    setb(x, y + 7, z + 3, 'glass_pane'),
+    setb(x2, y + 7, z + 3, 'glass_pane'),
+    fill(x - 1, y + 15, z - 1, x2 + 1, y + 15, z2 + 1, 'oak_planks'),
+    fill(x - 1, y + 16, z - 1, x2 + 1, y + 16, z - 1, 'oak_fence'),
+    fill(x - 1, y + 16, z2 + 1, x2 + 1, y + 16, z2 + 1, 'oak_fence'),
+    setb(cx, y + 16, z + 3, 'lantern'),
+  ];
+}
+
+function bridgeFills(o) {
+  const x = o.x, y = o.y, z = o.z, x2 = x + 20;
+  const cmds = [
+    fill(x, y + 2, z, x2, y + 2, z + 4, 'oak_planks'),
+    fill(x, y + 3, z, x2, y + 3, z, 'oak_fence'),
+    fill(x, y + 3, z + 4, x2, y + 3, z + 4, 'oak_fence'),
+  ];
+  for (let i = x + 4; i < x2 - 2; i += 6) {
+    cmds.push(fill(i, y, z, i, y + 1, z, 'cobblestone'));
+    cmds.push(fill(i, y, z + 4, i, y + 1, z + 4, 'cobblestone'));
+  }
+  for (let i = x; i <= x2; i += 5) {
+    cmds.push(setb(i, y + 4, z, 'lantern'));
+    cmds.push(setb(i, y + 4, z + 4, 'lantern'));
+  }
+  return cmds;
+}
+
+function archFills(o) {
+  const x = o.x, y = o.y, z = o.z + 2;
+  return [
+    fill(o.x, y, z, o.x + 1, y + 6, z + 1, 'stone_bricks'),
+    fill(o.x + 9, y, z, o.x + 10, y + 6, z + 1, 'stone_bricks'),
+    fill(o.x, y + 7, z, o.x + 10, y + 8, z + 1, 'stone_bricks'),
+    setb(o.x, y + 8, z, 'lantern'),
+    setb(o.x + 10, y + 8, z, 'lantern'),
+  ];
+}
+
+function ferrisFills(o) {
+  const cx = o.x + 6, y = o.y, cz = o.z + 3;
+  const cmds = [
+    fill(cx - 1, y, cz, cx + 1, y, cz, 'oak_planks'),
+    fill(cx, y + 1, cz, cx, y + 8, cz, 'oak_log'),
+    setb(cx, y + 8, cz, 'sea_lantern'),
+  ];
+  const ring = [[0, 5], [3, 4], [5, 0], [3, -4], [0, -5], [-3, -4], [-5, 0], [-3, 4]];
+  for (const [dx, dy] of ring) {
+    cmds.push(setb(cx + dx, y + 8 + dy, cz, 'white_wool'));
+    cmds.push(setb(cx + dx, y + 7 + dy, cz, 'oak_fence'));
+  }
+  cmds.push(fill(cx - 5, y, cz - 2, cx + 5, y, cz + 2, 'oak_planks'));
+  cmds.push(setb(cx, y + 1, cz + 2, 'oak_stairs[facing=north]'));
+  return cmds;
+}
+
+function simplePad(o, w, d, h, wall, floor) {
+  const x = o.x, y = o.y, z = o.z;
+  return [
+    fill(x, y, z, x + w - 1, y, z + d - 1, floor),
+    fill(x, y + 1, z, x + w - 1, y + h, z + d - 1, wall, 'hollow'),
+    fill(x + 1, y + 1, z + 1, x + w - 2, y + h, z + d - 2, 'air'),
+    setb(x + Math.floor(w / 2), y + 1, z, 'oak_door[half=lower,facing=south]'),
+    setb(x + Math.floor(w / 2), y + 2, z, 'oak_door[half=upper,facing=south]'),
+    setb(x + 1, y + 1, z + 1, 'lantern'),
+  ];
+}
+
+export function shapeFills(shape, origin, { kids = true } = {}) {
+  const id = resolveBuildShape(shape) || shape;
+  const box = shapeBox(id, origin);
+  if (!spanOk(box)) return [];
+  if (id === 'house') return houseFills(origin);
+  if (id === 'cottage') return houseFills(origin);
+  if (id === 'cabin') return houseFills(origin, { cabin: true });
+  if (id === 'castle') return castleFills(origin);
+  if (id === 'tower') return towerFills(origin);
+  if (id === 'bridge') return bridgeFills(origin);
+  if (id === 'arch') return archFills(origin);
+  if (id === 'ferris') return ferrisFills(origin);
+  if (id === 'treehouse') {
+    const x = origin.x + 5, y = origin.y, z = origin.z + 5;
+    return [
+      fill(x, y, z, x, y + 8, z, 'oak_log'),
+      fill(x, y, z - 1, x, y + 7, z - 1, 'ladder[facing=north]'),
+      fill(x - 4, y + 8, z - 4, x + 4, y + 8, z + 4, 'oak_planks'),
+      fill(x - 2, y + 9, z + 1, x + 2, y + 12, z + 4, 'oak_planks', 'hollow'),
+      setb(x, y + 10, z + 2, 'lantern[hanging=true]'),
+    ];
+  }
+  if (id === 'fountain') {
+    const cx = origin.x + 4, y = origin.y, cz = origin.z + 4;
+    return [
+      fill(cx - 4, y, cz - 4, cx + 4, y, cz + 4, 'stone_bricks'),
+      fill(cx - 3, y + 1, cz - 3, cx + 3, y + 1, cz + 3, 'light_blue_stained_glass'),
+      fill(cx, y + 1, cz, cx, y + 4, cz, 'stone_bricks'),
+      setb(cx, y + 5, cz, 'sea_lantern'),
+    ];
+  }
+  if (id === 'garden') {
+    return [
+      fill(origin.x, origin.y, origin.z, origin.x + 12, origin.y, origin.z + 10, 'grass_block'),
+      fill(origin.x + 5, origin.y, origin.z, origin.x + 7, origin.y, origin.z + 10, 'dirt_path'),
+      setb(origin.x + 2, origin.y + 1, origin.z + 2, 'poppy'),
+      setb(origin.x + 10, origin.y + 1, origin.z + 8, 'dandelion'),
+      setb(origin.x + 1, origin.y + 1, origin.z + 1, 'lantern'),
+    ];
+  }
+  if (id === 'statue') return simplePad(origin, 7, 7, 8, 'stone_bricks', 'cobblestone');
+  if (id === 'secret_base') {
+    return [
+      fill(origin.x, origin.y, origin.z, origin.x + 10, origin.y + 5, origin.z + 10, 'mossy_cobblestone', 'hollow'),
+      fill(origin.x + 1, origin.y + 1, origin.z + 1, origin.x + 9, origin.y + 4, origin.z + 9, 'air'),
+      fill(origin.x - 1, origin.y + 6, origin.z - 1, origin.x + 11, origin.y + 6, origin.z + 11, 'oak_leaves[persistent=true]'),
+      setb(origin.x + 5, origin.y + 1, origin.z, 'air'),
+      setb(origin.x + 2, origin.y + 1, origin.z + 8, 'chest[facing=north]'),
+      setb(origin.x + 5, origin.y + 4, origin.z + 5, 'glowstone'),
+    ];
+  }
+  if (id === 'market_stall') {
+    return [
+      fill(origin.x, origin.y, origin.z, origin.x + 8, origin.y, origin.z + 4, 'oak_planks'),
+      fill(origin.x, origin.y + 1, origin.z, origin.x, origin.y + 3, origin.z, 'oak_fence'),
+      fill(origin.x + 8, origin.y + 1, origin.z, origin.x + 8, origin.y + 3, origin.z, 'oak_fence'),
+      fill(origin.x, origin.y + 4, origin.z, origin.x + 8, origin.y + 4, origin.z + 4, 'red_wool'),
+      setb(origin.x + 4, origin.y + 1, origin.z + 2, 'barrel'),
+    ];
+  }
+  if (id === 'village_square') {
+    return [
+      fill(origin.x, origin.y, origin.z, origin.x + 16, origin.y, origin.z + 16, 'cobblestone'),
+      fill(origin.x + 6, origin.y + 1, origin.z + 6, origin.x + 10, origin.y + 1, origin.z + 10, 'stone_bricks'),
+      setb(origin.x + 8, origin.y + 2, origin.z + 8, 'lantern'),
+      setb(origin.x + 1, origin.y + 1, origin.z + 1, 'lantern'),
+      setb(origin.x + 15, origin.y + 1, origin.z + 15, 'lantern'),
+    ];
+  }
+  return [];
+}
+
+export function cloneChunks(box, limit = CLONE_LIMIT) {
+  const chunks = [];
+  const w = box.x2 - box.x1 + 1;
+  const d = box.z2 - box.z1 + 1;
+  const h = box.y2 - box.y1 + 1;
+  const maxH = Math.max(1, Math.floor(limit / Math.max(1, w * d)));
+  if (w * h * d <= limit) return [{ ...box }];
+  for (let y = box.y1; y <= box.y2; y += maxH) {
+    chunks.push({ x1: box.x1, y1: y, z1: box.z1, x2: box.x2, y2: Math.min(box.y2, y + maxH - 1), z2: box.z2 });
+  }
+  return chunks;
+}
+
+export function expandBox(box, margin = 0, down = 0, up = 0) {
+  return {
+    x1: box.x1 - margin,
+    y1: box.y1 - down,
+    z1: box.z1 - margin,
+    x2: box.x2 + margin,
+    y2: box.y2 + up,
+    z2: box.z2 + margin,
+  };
+}

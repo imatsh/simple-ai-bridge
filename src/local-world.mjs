@@ -10,26 +10,38 @@ import { RconClient } from './rcon.mjs';
 import { blockAllowed } from './features.mjs';
 import { minecraftCarnivalSkill } from './carnival.mjs';
 import { MINI_GAMES, WHOLE_MENU, isGameTalk, isStopRequest, minecraftMenuLines, parsePlayRequest, articleFor } from './mini-games.mjs';
+import { ALL_BUILD_SHAPES, MAX_SPAN, GAME_SPAN, UNDO_SLOT, UNDO_CAP, shapeBox as fullShapeBox, shapeFills as fullShapeFills, cloneChunks, expandBox, resolveBuildShape } from './full-builds.mjs';
+import { flattenBox, planFlatten, flattenCommands, parseExecuteHit, isAir, blockId } from './flatten.mjs';
+import { miniGamePlan as fullMiniGamePlan, nearPad, arcadeStartCommands, confettiCommands, treasureHidePlan, hotColdHint } from './mc-games.mjs';
+import { starterVillagePlan, hugeFlatCommands } from './starter-world.mjs';
+import { summonBuddyCommands, followCommands, waveCommands, flyAlongCommands, unstickCommands, parseEntityPos } from './buddy-mc.mjs';
 
 export const CHAT_LINE = /^\[[^\]]+\] \[Server thread\/INFO\]: <([A-Za-z0-9_.]{1,16})> (.+)$/;
 export const JOIN_LINE = /^\[[^\]]+\] \[Server thread\/INFO\]: ([A-Za-z0-9_]{1,16}) joined the game$/;
 export const PLAYER_NAME = /^[A-Za-z0-9_]{1,16}$/;
-export const BUILD_SHAPES = ['tower', 'house', 'arch', 'bridge', 'castle'];
+export const BUILD_SHAPES = ALL_BUILD_SHAPES;
 const BUILD_VERBS = ['build', 'make', 'create', 'place', 'spawn', 'put'];
 const SHAPE_WORDS = {
-  tower: ['tower'],
-  house: ['house', 'hut', 'cabin', 'cottage'],
+  tower: ['tower', 'lookout'],
+  house: ['house', 'hut'],
+  cottage: ['cottage'],
+  cabin: ['cabin'],
   arch: ['arch'],
   bridge: ['bridge'],
   castle: ['castle', 'fort', 'fortress'],
+  ferris: ['ferris'],
+  treehouse: ['treehouse'],
+  fountain: ['fountain'],
+  garden: ['garden'],
+  statue: ['statue'],
+  secret_base: ['secret_base'],
+  market_stall: ['stall', 'market'],
+  village_square: ['village', 'square'],
 };
 const UNDO_LINE = /^!?\s*undo(\s+(that|it|last|build))?[.!?]*$/i;
-const PLAY_COMMANDS = new Set(['menu', 'help', 'games', 'play', 'stop', 'undo', 'build', 'day', 'clear', 'creative', 'survival', 'hint', 'save', 'load', 'saved', 'done', 'finish', 'tag']);
+const PLAY_COMMANDS = new Set(['menu', 'help', 'games', 'play', 'stop', 'undo', 'build', 'day', 'clear', 'creative', 'survival', 'hint', 'save', 'load', 'saved', 'done', 'finish', 'tag', 'guide', 'fly', 'race', 'pack', 'flat', 'treasure', 'wave']);
 const UNDO_PARK = { x: 10000, y: 200, z: 10000 };
-const UNDO_SLOT = 32;
-const MAX_SPAN = { w: 9, h: 8, d: 9 };
-const GAME_SPAN = { w: 24, h: 12, d: 16 };
-const UNDO_CAP = 5;
+export { MAX_SPAN, GAME_SPAN, UNDO_SLOT, UNDO_CAP };
 
 export const MANIFEST_URL = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
 export const JAVA_DOWNLOAD = 'https://adoptium.net/temurin/releases/?version=21';
@@ -226,7 +238,7 @@ export function parsePlayCommand(text) {
   const whole = raw.match(WHOLE_MENU);
   if (whole) return { cmd: whole[1].toLowerCase(), rest: '' };
   const play = parsePlayRequest(raw);
-  if (play) return { cmd: 'play', rest: play.game };
+  if (play) return { cmd: 'play', rest: play.game || play.asked || '' };
   const hit = raw.match(/^!\s*([A-Za-z]+)(?:\s+(.*))?$/);
   if (!hit) return null;
   const cmd = hit[1].toLowerCase();
@@ -273,7 +285,7 @@ export function unknownBuildThing(text) {
 
 export function unknownBuildReply(thing) {
   const clean = String(thing || 'that').replace(/[^a-z0-9 -]/gi, '').trim().slice(0, 40) || 'that';
-  return "I don't know how to build " + articleFor(clean) + ' ' + clean + " yet! Right now I can build a house, tower, castle, bridge, or arch — type !menu to see everything I can do.";
+  return "I don't know how to build " + articleFor(clean) + ' ' + clean + " yet! Right now I can build a house, tower, castle, bridge, or arch, plus cottage, cabin, and a ferris wheel — type !menu to see everything I can do.";
 }
 
 export function minecraftHelpLines() {
@@ -297,41 +309,21 @@ export function buildOrigin(pos) {
 }
 
 export function shapeBox(shape, origin) {
-  const o = origin;
-  if (shape === 'tower') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 2, y2: o.y + 4, z2: o.z + 2 };
-  if (shape === 'house') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 4, y2: o.y + 3, z2: o.z + 4 };
-  if (shape === 'arch') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 6, y2: o.y + 4, z2: o.z + 2 };
-  if (shape === 'bridge') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 6, y2: o.y, z2: o.z + 2 };
-  return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 6, y2: o.y + 4, z2: o.z + 6 };
+  return fullShapeBox(shape, origin);
 }
 
 export function shapeFills(shape, origin, { kids = true } = {}) {
-  const oak = 'oak_planks';
-  const glass = 'glass';
-  const stone = 'stone';
-  for (const block of [oak, glass, stone]) {
-    if (!blockAllowed(block, { pg: kids })) return [];
+  const fills = fullShapeFills(shape, origin, { kids });
+  if (!fills.length) return [];
+  if (kids) {
+    for (const cmd of fills) {
+      const block = String(cmd).split(' ').pop().replace(/\[.*$/, '');
+      if (block && block !== 'air' && block !== 'hollow' && !blockAllowed(block.replace(/\[.*/, ''), { pg: true }) && !/door|bed|stairs|slab|fence|pane|sign|ladder|chest/.test(block)) {
+        if (!blockAllowed(block.split('[')[0], { pg: true })) return [];
+      }
+    }
   }
-  const o = origin;
-  const box = shapeBox(shape, o);
-  const w = box.x2 - box.x1 + 1, h = box.y2 - box.y1 + 1, d = box.z2 - box.z1 + 1;
-  if (w > MAX_SPAN.w || h > MAX_SPAN.h || d > MAX_SPAN.d) return [];
-  if (shape === 'tower') return ['fill ' + box.x1 + ' ' + box.y1 + ' ' + box.z1 + ' ' + box.x2 + ' ' + box.y2 + ' ' + box.z2 + ' ' + oak + ' hollow'];
-  if (shape === 'house') return [
-    'fill ' + box.x1 + ' ' + box.y1 + ' ' + box.z1 + ' ' + box.x2 + ' ' + box.y2 + ' ' + box.z2 + ' ' + oak + ' hollow',
-    'fill ' + (box.x1 + 1) + ' ' + (box.y1 + 1) + ' ' + box.z1 + ' ' + (box.x1 + 1) + ' ' + (box.y1 + 2) + ' ' + box.z1 + ' air',
-    'setblock ' + (box.x1 + 2) + ' ' + (box.y1 + 2) + ' ' + box.z1 + ' ' + glass,
-  ];
-  if (shape === 'arch') return [
-    'fill ' + box.x1 + ' ' + box.y1 + ' ' + (box.z1 + 1) + ' ' + box.x1 + ' ' + (box.y2 - 1) + ' ' + (box.z1 + 1) + ' ' + stone,
-    'fill ' + box.x2 + ' ' + box.y1 + ' ' + (box.z1 + 1) + ' ' + box.x2 + ' ' + (box.y2 - 1) + ' ' + (box.z1 + 1) + ' ' + stone,
-    'fill ' + box.x1 + ' ' + box.y2 + ' ' + (box.z1 + 1) + ' ' + box.x2 + ' ' + box.y2 + ' ' + (box.z1 + 1) + ' ' + stone,
-  ];
-  if (shape === 'bridge') return ['fill ' + box.x1 + ' ' + box.y1 + ' ' + box.z1 + ' ' + box.x2 + ' ' + box.y2 + ' ' + box.z2 + ' ' + oak];
-  return [
-    'fill ' + box.x1 + ' ' + box.y1 + ' ' + box.z1 + ' ' + box.x2 + ' ' + box.y2 + ' ' + box.z2 + ' ' + stone + ' hollow',
-    'fill ' + (box.x1 + 3) + ' ' + box.y1 + ' ' + box.z1 + ' ' + (box.x1 + 3) + ' ' + (box.y1 + 2) + ' ' + box.z1 + ' air',
-  ];
+  return fills;
 }
 
 function gameBox(origin, span = GAME_SPAN) {
@@ -346,62 +338,13 @@ function fillCmd(x1, y1, z1, x2, y2, z2, block) {
 }
 
 export function miniGamePlan(game, origin, { kids = true } = {}) {
-  const o = origin;
-  const box = gameBox(o);
-  const cmds = [];
-  const need = (block) => !kids || blockAllowed(block, { pg: true }) || ['powered_rail', 'rail', 'minecart'].includes(block);
-  if (game === 'obby') {
-    for (const block of ['oak_planks', 'lime_wool', 'gold_block']) if (!need(block) && kids && !blockAllowed(block, { pg: true })) return { box, cmds: [] };
-    cmds.push(fillCmd(o.x, o.y, o.z, o.x + 2, o.y, o.z + 2, 'oak_planks'));
-    cmds.push(fillCmd(o.x + 4, o.y + 1, o.z, o.x + 6, o.y + 1, o.z + 2, 'oak_planks'));
-    cmds.push(fillCmd(o.x + 8, o.y + 2, o.z + 1, o.x + 10, o.y + 2, o.z + 3, 'oak_planks'));
-    cmds.push(fillCmd(o.x + 12, o.y + 1, o.z, o.x + 14, o.y + 1, o.z + 2, 'oak_planks'));
-    cmds.push(fillCmd(o.x + 16, o.y, o.z, o.x + 18, o.y, o.z + 2, 'lime_wool'));
-    cmds.push('setblock ' + (o.x + 17) + ' ' + (o.y + 1) + ' ' + (o.z + 1) + ' gold_block');
-    return { box, cmds };
-  }
-  if (game === 'race') {
-    cmds.push(fillCmd(o.x, o.y, o.z, o.x + 18, o.y, o.z + 2, 'oak_planks'));
-    cmds.push(fillCmd(o.x, o.y + 1, o.z, o.x, o.y + 1, o.z + 2, 'white_wool'));
-    cmds.push(fillCmd(o.x + 18, o.y + 1, o.z, o.x + 18, o.y + 1, o.z + 2, 'lime_wool'));
-    cmds.push('setblock ' + o.x + ' ' + (o.y + 2) + ' ' + (o.z + 1) + ' oak_fence');
-    cmds.push('setblock ' + (o.x + 18) + ' ' + (o.y + 2) + ' ' + (o.z + 1) + ' oak_fence');
-    return { box, cmds };
-  }
-  if (game === 'hide') {
-    cmds.push(fillCmd(o.x, o.y, o.z, o.x + 10, o.y, o.z + 10, 'oak_planks'));
-    cmds.push(fillCmd(o.x, o.y + 1, o.z, o.x + 10, o.y + 3, o.z, 'oak_planks'));
-    cmds.push(fillCmd(o.x, o.y + 1, o.z + 10, o.x + 10, o.y + 3, o.z + 10, 'oak_planks'));
-    cmds.push(fillCmd(o.x, o.y + 1, o.z, o.x, o.y + 3, o.z + 10, 'oak_planks'));
-    cmds.push(fillCmd(o.x + 10, o.y + 1, o.z, o.x + 10, o.y + 3, o.z + 10, 'oak_planks'));
-    cmds.push(fillCmd(o.x + 2, o.y + 1, o.z + 2, o.x + 3, o.y + 2, o.z + 3, 'hay_block'));
-    cmds.push(fillCmd(o.x + 7, o.y + 1, o.z + 6, o.x + 8, o.y + 2, o.z + 8, 'oak_leaves'));
-    cmds.push(fillCmd(o.x + 4, o.y + 1, o.z + 7, o.x + 5, o.y + 2, o.z + 8, 'white_wool'));
-    return { box, cmds };
-  }
-  if (game === 'carnival') {
-    const skill = minecraftCarnivalSkill();
-    for (const step of skill.steps) {
-      const x = o.x + 4 + step.x;
-      const y = o.y + step.y;
-      const z = o.z + 4 + step.z;
-      if (step.block === 'minecart') cmds.push('summon minecart ' + x + ' ' + y + ' ' + z);
-      else cmds.push('setblock ' + x + ' ' + y + ' ' + z + ' ' + step.block);
+  const plan = fullMiniGamePlan(game, origin);
+  if (kids) {
+    for (const cmd of plan.cmds) {
+      if (/lava|tnt|fire/.test(cmd)) return { box: plan.box, cmds: [], finish: plan.finish };
     }
-    cmds.push(fillCmd(o.x, o.y, o.z, o.x + 2, o.y + 2, o.z, 'red_wool'));
-    cmds.push('setblock ' + (o.x + 1) + ' ' + (o.y + 3) + ' ' + o.z + ' sea_lantern');
-    cmds.push(fillCmd(o.x, o.y, o.z + 8, o.x + 2, o.y + 2, o.z + 8, 'yellow_wool'));
-    cmds.push('setblock ' + (o.x + 1) + ' ' + (o.y + 3) + ' ' + (o.z + 8) + ' sea_lantern');
-    return { box, cmds };
   }
-  if (game === 'tag') {
-    cmds.push(fillCmd(o.x, o.y, o.z, o.x + 12, o.y, o.z + 12, 'oak_planks'));
-    cmds.push(fillCmd(o.x, o.y + 1, o.z, o.x, o.y + 1, o.z + 12, 'white_wool'));
-    cmds.push(fillCmd(o.x + 12, o.y + 1, o.z, o.x + 12, o.y + 1, o.z + 12, 'lime_wool'));
-    cmds.push('setblock ' + (o.x + 6) + ' ' + (o.y + 1) + ' ' + (o.z + 6) + ' gold_block');
-    return { box, cmds };
-  }
-  return { box, cmds: [] };
+  return plan;
 }
 
 export function plainWorldError(log) {
@@ -425,9 +368,9 @@ export function worldFolderName(version) {
   return clean ? 'world-' + clean : 'world';
 }
 
-export function serverPropertiesText(password, version, mode = 'creative') {
+export function serverPropertiesText(password, version, mode = 'creative', worldType = 'default') {
   const gamemode = mode === 'survival' ? 'survival' : 'creative';
-  return [
+  const lines = [
     'server-ip=127.0.0.1',
     'server-port=25565',
     'enable-rcon=true',
@@ -440,8 +383,10 @@ export function serverPropertiesText(password, version, mode = 'creative') {
     'max-players=8',
     'gamemode=' + gamemode,
     'force-gamemode=true',
-    '',
-  ].join('\n');
+  ];
+  if (worldType === 'flat' || worldType === 'huge_flat') lines.push('level-type=minecraft:flat');
+  lines.push('');
+  return lines.join('\n');
 }
 
 function mojangUrl(raw) {
@@ -465,13 +410,22 @@ export function createLocalWorld({
   onChat = null,
   rconFactory = null,
   gameMode = () => 'creative',
+  worldType = () => 'default',
   runningVersion = '',
 } = {}) {
   const worldDir = path.join(root, 'worlds', 'private');
-  const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false, runningClientVersion: runningVersion, lastUndo: null, undoStack: [], undoByPlayer: new Map(), activeGame: null, lastPlayer: '', feedbackOff: false, undoSlot: 0 };
+  const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false, runningClientVersion: runningVersion, lastUndo: null, undoStack: [], undoByPlayer: new Map(), activeGame: null, lastPlayer: '', feedbackOff: false, undoSlot: 0, starterPlaced: false, firstStart: false, buddyOn: false, hunt: null, gameWatch: null };
   const chatCool = new Map();
   const gameDir = minecraftDir({ platform, env, home });
   const modeNow = () => (typeof gameMode === 'function' ? gameMode() : gameMode) === 'survival' ? 'survival' : 'creative';
+  const typeNow = () => {
+    const t = typeof worldType === 'function' ? worldType() : worldType;
+    return t === 'flat' || t === 'huge_flat' ? 'flat' : 'default';
+  };
+  function savedWorldExists(version = state.version) {
+    const names = [worldFolderName(version), 'world'];
+    return names.some((name) => exists(path.join(worldDir, name)));
+  }
 
   function secretPath() { return path.join(worldDir, 'rcon.secret'); }
   function propsPath() { return path.join(worldDir, 'server.properties'); }
@@ -502,8 +456,9 @@ export function createLocalWorld({
       join: 'localhost',
       message: state.message,
       javaDownload: JAVA_DOWNLOAD,
-      worldKept: exists(path.join(worldDir, 'world')),
+      worldKept: savedWorldExists(),
       gameMode: modeNow(),
+      worldType: typeNow(),
     };
   }
 
@@ -590,7 +545,7 @@ export function createLocalWorld({
     state.eula = true;
     const password = readPassword();
     fs.writeFileSync(secretPath(), password + '\n', { mode: 0o600 });
-    fs.writeFileSync(propsPath(), serverPropertiesText(password, state.version, modeNow()), { mode: 0o600 });
+    fs.writeFileSync(propsPath(), serverPropertiesText(password, state.version, modeNow(), typeNow()), { mode: 0o600 });
     if (!exists(jarPath())) {
       const got = await downloadJar();
       if (!got.ok) return got;
@@ -653,7 +608,7 @@ export function createLocalWorld({
   function writeProps() {
     const password = readPassword();
     fs.mkdirSync(worldDir, { recursive: true });
-    fs.writeFileSync(propsPath(), serverPropertiesText(password, state.version, modeNow()), { mode: 0o600 });
+    fs.writeFileSync(propsPath(), serverPropertiesText(password, state.version, modeNow(), typeNow()), { mode: 0o600 });
   }
 
   async function applyGameMode(mode) {
@@ -672,20 +627,60 @@ export function createLocalWorld({
     return false;
   }
 
+  async function sampleColumn(x, z, floorY) {
+    const column = [];
+    let groundY = floorY;
+    let found = false;
+    for (let y = floorY + 8; y >= floorY - 8; y--) {
+      const air = await rcon('execute if block ' + x + ' ' + y + ' ' + z + ' minecraft:air');
+      if (!parseExecuteHit(air) && String(air || '') !== 'ok' && String(air || '') !== '') {
+        found = true;
+        groundY = y;
+        column.push({ y, id: 'stone' });
+        break;
+      }
+      if (String(air || '') === 'ok' || String(air || '') === '') {
+        return { x, z, groundY: floorY, column: [{ y: floorY, id: 'grass_block' }], unknown: true };
+      }
+      column.push({ y, id: parseExecuteHit(air) ? 'air' : 'stone' });
+    }
+    if (!found) groundY = floorY;
+    const built = await rcon('execute if block ' + x + ' ' + (floorY + 1) + ' ' + z + ' minecraft:oak_planks');
+    if (parseExecuteHit(built)) column.push({ y: floorY + 1, id: 'oak_planks' });
+    return { x, z, groundY, column };
+  }
+
+  async function flattenForBuild(box, floorY) {
+    const area = flattenBox(box);
+    const samples = [];
+    for (let x = area.x1; x <= area.x2; x += 2) {
+      for (let z = area.z1; z <= area.z2; z += 2) {
+        samples.push(await sampleColumn(x, z, floorY));
+      }
+    }
+    if (samples.some((s) => s.unknown)) return { ok: true, skipped: true, cmds: [] };
+    const plan = planFlatten({ samples, floorY, cap: 6 });
+    return { ok: true, plan, cmds: flattenCommands(plan), box: area };
+  }
+
   async function buildShape(name, shape, { kids = true } = {}) {
     if (!PLAYER_NAME.test(String(name || ''))) return { ok: false, error: 'That player name is not allowed.' };
-    if (!BUILD_SHAPES.includes(shape)) return { ok: false, error: 'Pick tower, house, arch, bridge, or castle.' };
+    const id = resolveBuildShape(shape) || shape;
+    if (!BUILD_SHAPES.includes(id)) return { ok: false, error: 'Pick a build from the menu, such as house, castle, cottage, or ferris.' };
     const pos = await playerPos(name);
     const origin = buildOrigin(pos);
     if (Math.abs(origin.x - pos.x) + Math.abs(origin.z - pos.z) < 3) origin.x = pos.x + 4;
-    const box = shapeBox(shape, origin);
-    const fills = shapeFills(shape, origin, { kids });
+    const box = shapeBox(id, origin);
+    const fills = shapeFills(id, origin, { kids });
     if (!fills.length) return { ok: false, error: 'That build uses a block that is not allowed.' };
+    const snapBox = expandBox(flattenBox(box), 0, 0, 0);
     const park = nextPark();
-    await snapshotBox(box, park);
+    await snapshotBox(snapBox, park);
+    const flat = await flattenForBuild(box, origin.y);
+    for (const cmd of flat.cmds || []) await rcon(cmd);
     for (const cmd of fills) await rcon(cmd);
-    rememberUndo(name, { box, park, game: '' });
-    return { ok: true, shape, origin, box };
+    rememberUndo(name, { box: snapBox, park, game: '' });
+    return { ok: true, shape: id, origin, box };
   }
 
   function nextPark() {
@@ -694,8 +689,12 @@ export function createLocalWorld({
   }
 
   async function snapshotBox(box, park) {
-    await rcon('forceload add ' + park.x + ' ' + park.z + ' ' + (park.x + 31) + ' ' + (park.z + 31));
-    await rcon('clone ' + box.x1 + ' ' + box.y1 + ' ' + box.z1 + ' ' + box.x2 + ' ' + box.y2 + ' ' + box.z2 + ' ' + park.x + ' ' + park.y + ' ' + park.z);
+    const spanX = Math.max(31, box.x2 - box.x1);
+    const spanZ = Math.max(31, box.z2 - box.z1);
+    await rcon('forceload add ' + park.x + ' ' + park.z + ' ' + (park.x + spanX) + ' ' + (park.z + spanZ));
+    for (const part of cloneChunks(box)) {
+      await rcon('clone ' + part.x1 + ' ' + part.y1 + ' ' + part.z1 + ' ' + part.x2 + ' ' + part.y2 + ' ' + part.z2 + ' ' + (park.x + (part.x1 - box.x1)) + ' ' + (park.y + (part.y1 - box.y1)) + ' ' + (park.z + (part.z1 - box.z1)));
+    }
   }
 
   async function releasePark(park) {
@@ -725,7 +724,9 @@ export function createLocalWorld({
     if (!snap) return false;
     const box = snap.box;
     const park = snap.park;
-    await rcon('clone ' + park.x + ' ' + park.y + ' ' + park.z + ' ' + (park.x + (box.x2 - box.x1)) + ' ' + (park.y + (box.y2 - box.y1)) + ' ' + (park.z + (box.z2 - box.z1)) + ' ' + box.x1 + ' ' + box.y1 + ' ' + box.z1);
+    for (const part of cloneChunks(box)) {
+      await rcon('clone ' + (park.x + (part.x1 - box.x1)) + ' ' + (park.y + (part.y1 - box.y1)) + ' ' + (park.z + (part.z1 - box.z1)) + ' ' + (park.x + (part.x2 - box.x1)) + ' ' + (park.y + (part.y2 - box.y1)) + ' ' + (park.z + (part.z2 - box.z1)) + ' ' + part.x1 + ' ' + part.y1 + ' ' + part.z1);
+    }
     if (snap.game === 'carnival') {
       await rcon('kill @e[type=minecart,x=' + box.x1 + ',y=' + box.y1 + ',z=' + box.z1 + ',dx=' + (box.x2 - box.x1) + ',dy=' + (box.y2 - box.y1) + ',dz=' + (box.z2 - box.z1) + ']');
     }
@@ -752,7 +753,7 @@ export function createLocalWorld({
   }
 
   async function spawnMiniGame(name, game, { kids = true } = {}) {
-    if (!MINI_GAMES.includes(game) || game === 'riddle') return { ok: false, error: 'Pick obby, race, hide, riddle, tag, or carnival.' };
+    if ((!MINI_GAMES.includes(game) && game !== 'treasure') || game === 'riddle') return { ok: false, error: 'Pick obby, race, hide, riddle, tag, carnival, or treasure.' };
     const who = PLAYER_NAME.test(String(name || '')) ? name : state.lastPlayer;
     if (!PLAYER_NAME.test(String(who || ''))) return { ok: false, error: 'Join the private world first, then start a mini-game.' };
     await clearActiveGame();
@@ -767,10 +768,49 @@ export function createLocalWorld({
     const park = nextPark();
     await snapshotBox(box, park);
     for (const cmd of plan.cmds) await rcon(cmd);
-    const snap = { box, park, game };
+    for (const cmd of arcadeStartCommands(game)) await rcon(cmd);
+    const snap = { box, park, game, origin, finish: plan.finish };
     rememberUndo(who, snap);
     state.activeGame = snap;
-    return { ok: true, game, origin, box };
+    if (game === 'treasure') {
+      const hide = treasureHidePlan(origin, { buried: true, mountain: (origin.x + origin.z) % 2 === 0, seed: origin.x + 3 });
+      state.hunt = { chest: hide, last: hide.dist };
+    }
+    startGameWatch(who);
+    return { ok: true, game, origin, box, finish: plan.finish };
+  }
+
+  function startGameWatch(name) {
+    stopGameWatch();
+    state.gameWatch = setInterval(() => { Promise.resolve(tickGame(name)).catch(() => {}); }, 1500);
+    state.gameWatch.unref?.();
+  }
+  function stopGameWatch() {
+    if (state.gameWatch) clearInterval(state.gameWatch);
+    state.gameWatch = null;
+  }
+  async function tickGame(name) {
+    if (!state.activeGame) return;
+    const pos = await playerPos(name);
+    if (state.activeGame.game === 'treasure' && state.hunt) {
+      const d = Math.round(Math.hypot(pos.x - state.hunt.chest.x, pos.z - state.hunt.chest.z));
+      const hint = hotColdHint(d, state.hunt.last);
+      state.hunt.last = d;
+      await rcon('title ' + name + ' actionbar {"text":"' + hint.replace(/"/g, '') + '","color":"gold"}');
+      if (d <= 3) {
+        for (const cmd of confettiCommands()) await rcon(cmd);
+        await say('[AI Buddy] You found the treasure!');
+        state.hunt = null;
+      }
+      return;
+    }
+    if (state.activeGame.finish && nearPad(pos, state.activeGame.finish)) {
+      for (const cmd of confettiCommands()) await rcon(cmd);
+      await say('[AI Buddy] You reached the finish!');
+    }
+    if (state.activeGame.game === 'tag') {
+      await rcon('effect give ' + name + ' glowing 2 0 true');
+    }
   }
 
   async function undoLast(name = '') {
@@ -820,7 +860,8 @@ export function createLocalWorld({
         if (!got.ok) return got;
       }
       const password = readPassword();
-      fs.writeFileSync(propsPath(), serverPropertiesText(password, state.version || wanted, modeNow()), { mode: 0o600 });
+      state.firstStart = !savedWorldExists(state.version || wanted);
+      fs.writeFileSync(propsPath(), serverPropertiesText(password, state.version || wanted, modeNow(), typeNow()), { mode: 0o600 });
       state.message = 'Starting ' + (state.version || label) + ' private world...';
       const mem = lowSpec() ? '-Xmx1G' : '-Xmx2G';
       const child = spawnImpl(java.bin, ['-Xms512M', mem, '-jar', 'server.jar', 'nogui'], { cwd: worldDir, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -840,6 +881,7 @@ export function createLocalWorld({
             state.feedbackOff = true;
             Promise.resolve(rcon('gamerule sendCommandFeedback false')).catch(() => {});
           }
+          Promise.resolve(afterReady()).catch(() => {});
         }
         else if (/UnsupportedClassVersionError/i.test(line)) {
           state.ready = false;
@@ -850,6 +892,7 @@ export function createLocalWorld({
         if (joined) {
           state.lastPlayer = joined[1];
           Promise.resolve(grantOp(joined[1])).catch(() => {});
+          Promise.resolve(ensureBuddy(joined[1])).catch(() => {});
         }
         const chat = CHAT_LINE.exec(line);
         if (!chat || typeof onChat !== 'function') return;
@@ -920,8 +963,70 @@ export function createLocalWorld({
     state.ready = false;
     state.child = null;
     state.feedbackOff = false;
+    stopGameWatch();
     state.message = 'The private world is stopped.';
     return { ok: true, ...view() };
+  }
+
+  async function afterReady() {
+    if (state.starterPlaced) return;
+    const marker = path.join(worldDir, 'starter-placed.txt');
+    if (exists(marker) || !state.firstStart) {
+      state.starterPlaced = true;
+      return;
+    }
+    const origin = { x: 0, y: 64, z: 0 };
+    if (typeNow() === 'flat') {
+      for (const cmd of hugeFlatCommands(origin)) await rcon(cmd);
+    }
+    const village = starterVillagePlan(origin);
+    for (const cmd of village.cmds) await rcon(cmd);
+    try { fs.writeFileSync(marker, 'placed\n'); } catch { /* the next start can try again */ }
+    state.starterPlaced = true;
+  }
+
+  async function listPlayers() {
+    const out = await rcon('list');
+    const m = String(out || '').match(/:\s*(.*)$/);
+    if (!m) return state.lastPlayer ? [state.lastPlayer] : [];
+    return m[1].split(',').map((s) => s.trim()).filter((n) => PLAYER_NAME.test(n));
+  }
+
+  async function ensureBuddy(name) {
+    const pos = await playerPos(name);
+    for (const cmd of summonBuddyCommands(pos)) await rcon(cmd);
+    state.buddyOn = true;
+    return tickBuddy(name);
+  }
+
+  async function tickBuddy(name) {
+    if (!PLAYER_NAME.test(String(name || state.lastPlayer || ''))) return { ok: false };
+    const who = PLAYER_NAME.test(String(name || '')) ? name : state.lastPlayer;
+    const player = await playerPos(who);
+    const buddy = parseEntityPos(await rcon('data get entity @e[tag=sab_buddy,limit=1] Pos'));
+    for (const cmd of unstickCommands(player, buddy)) await rcon(cmd);
+    for (const cmd of followCommands(who, buddy, player)) await rcon(cmd);
+    return { ok: true };
+  }
+
+  async function waveBuddy() {
+    for (const cmd of waveCommands()) await rcon(cmd);
+    return { ok: true };
+  }
+
+  async function flyBuddy(name) {
+    const pos = await playerPos(name || state.lastPlayer);
+    for (const cmd of flyAlongCommands(pos)) await rcon(cmd);
+    return { ok: true };
+  }
+
+  async function huntHint(name) {
+    if (!state.hunt) return { ok: false, hint: 'There is no treasure hunt running.' };
+    const pos = await playerPos(name || state.lastPlayer);
+    const d = Math.round(Math.hypot(pos.x - state.hunt.chest.x, pos.z - state.hunt.chest.z));
+    const hint = hotColdHint(d, state.hunt.last);
+    state.hunt.last = d;
+    return { ok: true, hint, distance: d };
   }
 
   function deleteWorld(confirm) {
@@ -949,7 +1054,7 @@ export function createLocalWorld({
   }
   detectRunningClient();
 
-  return { view, acceptEula, start, stop, deleteWorld, findJava, worldDir, readPassword, propsPath, probeRcon, say, rcon, grantOp, buildShape, undoLast, spawnMiniGame, clearActiveGame, gameView, applyGameMode, runSafe, writeProps };
+  return { view, acceptEula, start, stop, deleteWorld, findJava, worldDir, readPassword, propsPath, probeRcon, say, rcon, grantOp, buildShape, undoLast, spawnMiniGame, clearActiveGame, gameView, applyGameMode, runSafe, writeProps, listPlayers, ensureBuddy, tickBuddy, waveBuddy, flyBuddy, huntHint, afterReady };
 }
 
 export function createMateWorld({ now = () => Date.now() } = {}) {

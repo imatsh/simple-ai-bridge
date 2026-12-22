@@ -86,7 +86,7 @@ export async function createApp(opts = {}) {
   wipeSavedAppData(dataDir, appRoot);
   fs.mkdirSync(dataDir, { recursive: true });
   const publicDir = path.join(ROOT, 'public');
-  const calmApi = createCalmApi({ dataDir, now, fetchImpl: appFetch, updateFetch: opts.updateFetch || globalThis.fetch, conn: null, appRoot, config, saveConfig: (patch) => configFile.update(patch), launchDeps: opts.launchDeps || null, worldDeps: opts.worldDeps || null });
+  const calmApi = createCalmApi({ dataDir, now, fetchImpl: appFetch, updateFetch: opts.updateFetch || globalThis.fetch, conn: null, appRoot, config, saveConfig: (patch) => configFile.update(patch), launchDeps: opts.launchDeps || null, worldDeps: opts.worldDeps || null, port: config.port });
 
   const settings = new JsonStore(path.join(dataDir, 'settings.json'), { uiMode: config.uiMode, pgSafe: config.pgSafe, secretsHidden: true, safeZero: false, dryRun: false, vibe: null });
   // v0.8 lanes: "home" (Home & Mates, free) or "streamer" (Streamer Pro), saved as "lane" in config.json.
@@ -512,6 +512,11 @@ export async function createApp(opts = {}) {
     liveCommand: async (c) => {
       if (calmApi.world && calmApi.world.view && calmApi.world.view().ready && typeof calmApi.world.rcon === 'function') return calmApi.world.rcon(c);
       return null;
+    },
+    livePlayers: () => {
+      if (!(calmApi.world && calmApi.world.view && calmApi.world.view().ready)) return null;
+      const name = calmApi.world.gameView && calmApi.world.gameView().lastPlayer;
+      return name ? [name] : [];
     } });
   // ------------------------------------------------------------------ v0.9.0 Lived-In worlds, blueprints, arenas, UX gems
   const parentTok = { value: '' };
@@ -832,6 +837,7 @@ export async function createApp(opts = {}) {
     try {
       let url; try { url = new URL(req.url, 'http://' + (req.headers.host || 'localhost')); } catch { return json(res, 400, { ok: false, error: 'Bad address' }); }
       const pathname = url.pathname;
+      if (s23 && s23.ai) s23.ai.blockOllama = typeof calmApi.blocksOllama === 'function' && calmApi.blocksOllama();
       // Phone / Tablet Remote guard: anything that isn't this computer is refused, unless the remote is switched on
       // AND the device is on a private home network (10.x, 172.16-31.x, 192.168.x, IPv6 fc00::/7 or fe80::/10). Even
       // then it only reaches /remote and /api/remote/*. v0.8.1: this guard ALWAYS applies, even if someone starts the
@@ -1045,6 +1051,7 @@ export async function createApp(opts = {}) {
       await conn.init(); await features.pollPlayers();
       await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); });
       app.port = server.address().port; app.host = host;
+      if (typeof calmApi.setListenPort === 'function') calmApi.setListenPort(app.port);
       app.url = 'http://' + (host === '0.0.0.0' || host === '::' ? 'localhost' : host) + ':' + app.port;
       if (host === '127.0.0.1' || host === 'localhost') {
         ipv6Server = http.createServer(onRequest);

@@ -134,6 +134,13 @@ export const RIDDLES = [
   { q: 'I am green, I hiss, and I hate hugs.', a: ['creeper'], reward: 'golden_apple' },
   { q: 'What has a face and two hands but no arms?', a: ['clock'], reward: 'gold_ingot' },
   { q: 'I go up but never come down.', a: ['age', 'your age'], reward: 'experience_bottle' },
+  { q: 'What has to be broken before you can use it?', a: ['egg', 'an egg'], reward: 'cookie' },
+  { q: 'I am tall when I am young, and short when I am old. What am I?', a: ['candle', 'a candle'], reward: 'torch' },
+  { q: 'What gets wetter the more it dries?', a: ['towel', 'a towel'], reward: 'bread' },
+  { q: 'What has a neck but no head?', a: ['bottle', 'a bottle'], reward: 'apple' },
+  { q: 'The more you take away, the bigger I become. What am I?', a: ['hole', 'a hole'], reward: 'emerald' },
+  { q: 'What can you catch but not throw?', a: ['cold', 'a cold'], reward: 'cookie' },
+  { q: 'I have cities but no houses, forests but no trees, and water but no fish. What am I?', a: ['map', 'a map'], reward: 'compass' },
 ];
 export class DungeonMaster {
   constructor({ features, conn, emit = () => {}, now = () => Date.now() }) { Object.assign(this, { features, conn, emit, now }); this.level = 0; this.riddle = null; this.lastBeat = now(); this.lastWave = 0; this.solved = 0; }

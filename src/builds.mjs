@@ -20,7 +20,7 @@ function cleanSteps(steps, fallback) {
     const x = Number(step.x), y = Number(step.y), z = Number(step.z);
     if (![x, y, z].every((n) => Number.isFinite(n))) continue;
     out.push({ action: 'place', x, y, z, block });
-    if (out.length >= 40) break;
+    if (out.length >= 2000) break;
   }
   if (out.length) return out;
   const at = fallback.at || { x: 0, y: 64, z: 0 };
@@ -32,32 +32,43 @@ export function shapeSteps(shape, origin, block) {
   const mat = block || (shape === 'castle' || shape === 'arch' ? 'stone' : 'oak_planks');
   const steps = [];
   const add = (x, y, z, b = mat) => { if (steps.length < 40) steps.push({ action: 'place', x, y, z, block: b }); };
+  const cap = 400;
+  const addMany = (x, y, z, b = mat) => { if (steps.length < cap) steps.push({ action: 'place', x, y, z, block: b }); };
   if (shape === 'tower') {
-    for (let y = 0; y < 5; y++) add(o.x, o.y + y, o.z);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 7; x++) for (let z = 0; z < 7; z++) if (x === 0 || z === 0 || x === 6 || z === 6) addMany(o.x + x, o.y + y, o.z + z, y === 0 ? 'oak_planks' : 'stone_bricks');
     return steps;
   }
-  if (shape === 'house') {
-    for (let x = 0; x < 5; x++) for (let z = 0; z < 5; z++) if (x === 0 || z === 0 || x === 4 || z === 4) add(o.x + x, o.y, o.z + z);
-    add(o.x + 2, o.y + 2, o.z, 'glass');
+  if (shape === 'house' || shape === 'cottage' || shape === 'cabin') {
+    for (let x = 0; x < 13; x++) for (let z = 0; z < 11; z++) addMany(o.x + x, o.y, o.z + z, 'oak_planks');
+    for (let y = 1; y < 6; y++) for (let x = 0; x < 13; x++) for (let z = 0; z < 11; z++) if (x === 0 || z === 0 || x === 12 || z === 10) addMany(o.x + x, o.y + y, o.z + z);
+    addMany(o.x + 2, o.y + 1, o.z + 2, 'red_bed');
+    addMany(o.x + 10, o.y + 1, o.z + 8, 'chest');
     return steps;
   }
   if (shape === 'arch') {
-    for (let y = 0; y < 4; y++) { add(o.x, o.y + y, o.z + 1); add(o.x + 6, o.y + y, o.z + 1); }
-    for (let x = 0; x < 7; x++) add(o.x + x, o.y + 4, o.z + 1);
+    for (let y = 0; y < 7; y++) { addMany(o.x, o.y + y, o.z + 1, 'stone_bricks'); addMany(o.x + 10, o.y + y, o.z + 1, 'stone_bricks'); }
+    for (let x = 0; x < 11; x++) addMany(o.x + x, o.y + 7, o.z + 1, 'stone_bricks');
     return steps;
   }
   if (shape === 'bridge') {
-    for (let x = 0; x < 7; x++) for (let z = 0; z < 3; z++) add(o.x + x, o.y, o.z + z);
+    for (let x = 0; x < 21; x++) for (let z = 0; z < 5; z++) addMany(o.x + x, o.y + 2, o.z + z);
     return steps;
   }
   if (shape === 'castle') {
-    for (let x = 0; x < 7; x++) for (let z = 0; z < 7; z++) if (x === 0 || z === 0 || x === 6 || z === 6) add(o.x + x, o.y, o.z + z);
+    for (let x = 0; x < 21; x++) for (let z = 0; z < 21; z++) if (x === 0 || z === 0 || x === 20 || z === 20) {
+      for (let y = 0; y < 7; y++) addMany(o.x + x, o.y + y, o.z + z, 'stone_bricks');
+    }
+    for (const [tx, tz] of [[0, 0], [16, 0], [0, 16], [16, 16]]) {
+      for (let y = 0; y < 13; y++) addMany(o.x + tx + 2, o.y + y, o.z + tz + 2, 'mossy_stone_bricks');
+    }
+    for (let y = 0; y < 12; y++) addMany(o.x + 10, o.y + y, o.z + 10, 'stone_bricks');
     return steps;
   }
   if (shape === 'ferris') {
-    add(o.x, o.y, o.z, 'oak_planks');
-    add(o.x, o.y + 1, o.z, 'oak_log');
-    add(o.x, o.y + 2, o.z, 'glass');
+    addMany(o.x + 6, o.y, o.z + 3, 'oak_planks');
+    for (let y = 1; y < 9; y++) addMany(o.x + 6, o.y + y, o.z + 3, 'oak_log');
+    addMany(o.x + 6, o.y + 13, o.z + 3, 'white_wool');
+    addMany(o.x + 11, o.y + 8, o.z + 3, 'white_wool');
     return steps;
   }
   add(o.x, o.y, o.z, mat);

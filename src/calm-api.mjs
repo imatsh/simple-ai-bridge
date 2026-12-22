@@ -12,7 +12,10 @@ import { listLocaleFiles, safeLocalePath } from './locales-pack.mjs';
 import { checkForUpdates } from './updates.mjs';
 import { createSkillGate, loadStarterSkills } from './skills.mjs';
 import { createBuildLog, shapeSteps } from './builds.mjs';
-import { catalog, chatMenu, parseShortcut, robloxMenu } from './catalog.mjs';
+import { catalog, chatMenu, parseShortcut, robloxMenu, guideBook } from './catalog.mjs';
+import { PLAY_CHOICES, parentOnlyLine, progressWords, choiceToLine } from './home-play.mjs';
+import { controllerPlan, backupOptions, detectLoader, optionsPath } from './controller.mjs';
+import { minecraftDir } from './local-world.mjs';
 import { STARTER_GAMES, createMatch } from './arcade.mjs';
 import { flyTo } from './motion.mjs';
 import { minecraftCarnivalSkill } from './carnival.mjs';
@@ -31,12 +34,14 @@ import { createRobloxQueue, isRobloxSpawnAction } from './roblox-starter.mjs';
 const LANG = /^[A-Za-z0-9_-]{1,40}$/;
 const GAMES = new Set(['', 'minecraft', 'roblox', 'both']);
 const AIS = new Set(['', 'local', 'cloud', 'none', 'agent', 'ollama']);
-const AGENT_MCP_URL = 'http://127.0.0.1:3850/mcp';
-const AGENT_HELP_URL = 'http://127.0.0.1:3850/api/help';
+let listenPort = 3850;
+function agentMcpUrl() { return 'http://127.0.0.1:' + listenPort + '/mcp'; }
+function agentHelpUrl() { return 'http://127.0.0.1:' + listenPort + '/api/help'; }
 
 function tokenHash(token) { return createHash('sha256').update(token).digest('hex'); }
 
-export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = globalThis.fetch, updateFetch = null, discover = discoverLan, localesDir = path.join(ROOT, 'locales'), conn = null, setLane = null, appRoot = ROOT, config = null, saveConfig = null, launchDeps = null, worldDeps = null } = {}) {
+export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = globalThis.fetch, updateFetch = null, discover = discoverLan, localesDir = path.join(ROOT, 'locales'), conn = null, setLane = null, appRoot = ROOT, config = null, saveConfig = null, launchDeps = null, worldDeps = null, port = 3850 } = {}) {
+  listenPort = Number(port) > 0 ? Number(port) : 3850;
   const link = { conn, setLane };
   const store = new CalmStore(path.join(dataDir, 'calm.json'), now);
   const tokens = new Map();
@@ -49,7 +54,9 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   const launchCool = new Map();
   let launcherOpened = false;
   const lanWatch = createLanWatch({ now });
-  const world = createLocalWorld({ root: appRoot, now, fetchImpl, lowSpec: () => !!store.data.lowSpec, gameMode: () => store.data.worldMode === 'survival' ? 'survival' : 'creative', onChat: (name, text) => { worldChat(name, text); }, ...(worldDeps || {}) });
+  store.listenPort = listenPort;
+  const world = createLocalWorld({ root: appRoot, now, fetchImpl, lowSpec: () => !!store.data.lowSpec, gameMode: () => store.data.worldMode === 'survival' ? 'survival' : 'creative', worldType: () => store.data.worldType === 'flat' || store.data.worldType === 'huge_flat' ? 'flat' : 'default', onChat: (name, text) => { worldChat(name, text); }, ...(worldDeps || {}) });
+  let gameMasterAt = 0;
   const lastBuildHint = new Map();
   const mate = createMateWorld({ now });
   let robloxPingAt = 0;
@@ -131,7 +138,12 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     return readLocalModels({ fetchImpl });
   }
   function agentUrls() {
-    return { mcp: AGENT_MCP_URL, help: AGENT_HELP_URL };
+    store.listenPort = listenPort;
+    return { mcp: agentMcpUrl(), help: agentHelpUrl() };
+  }
+  function setListenPort(port) {
+    if (Number(port) > 0) listenPort = Number(port);
+    store.listenPort = listenPort;
   }
 
   async function handle({ method, pathname, body = {}, token, query = null }) {
@@ -166,6 +178,12 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'POST' && sub === 'save-build') return saveBuild(token);
     if (method === 'POST' && sub === 'shortcut') return shortcut(body, token);
     if (method === 'POST' && sub === 'game-chat') return gameChat(body, token);
+    if (method === 'POST' && sub === 'play-line') return playLine(body, token);
+    if (method === 'GET' && sub === 'play-choices') return { status: 200, body: { ok: true, choices: PLAY_CHOICES } };
+    if (method === 'GET' && sub === 'guide') return { status: 200, body: { ok: true, pages: guideBook(menu().catalog) } };
+    if (method === 'GET' && sub === 'saved-export') return savedExport(query);
+    if (method === 'POST' && sub === 'controller') return controllerSetup(body, token);
+    if (method === 'POST' && sub === 'world-type') return worldTypeSet(body, token);
     if (method === 'GET' && sub === 'catalog') return { status: 200, body: { ok: true, ...menu() } };
     if (method === 'GET' && sub === 'voice') return { status: 200, body: { ok: true, voice: voiceStatus({ enabled: !!store.data.voiceOn, binaryPresent: voiceBinaryPresent(), micPresent: false, patient: store.data.patient !== false }), micOpen: micAllows(micGate, now()) } };
     if (method === 'POST' && sub === 'game-master') return gameMaster(token);
@@ -329,7 +347,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
     if (chatAiOff()) {
       const line = savedAiMode() === 'agent'
-        ? 'AI Agent mode is on. The in-game chat AI stays off. Connect your agent to http://127.0.0.1:3850/mcp. The cost stays at $0.'
+        ? 'AI Agent mode is on. The in-game chat AI stays off. Connect your agent to ' + agentMcpUrl() + '. The cost stays at $0.'
         : (robloxReady && !privateReady && !liveGame
         ? 'Roblox is connected. Live Test worked. Say hi in chat to your AI buddy. The cost stays at $0.'
         : 'A player waved. Shortcuts are ready. No AI was called. The cost stays at $0.');
@@ -563,7 +581,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const editions = snap.minecraftEditions || {};
     if (snap.aiReady && editions.bedrock && !editions.java) return 'I see Minecraft for Windows (Bedrock) on this PC — open the Minecraft Launcher and pick Minecraft: Java Edition on the left sidebar (it\'s included with PC Minecraft), then click Play.';
     if (snap.aiReady && editions.java) return 'Java Edition is on this PC. Click Start Private World (This PC only), then join with localhost.';
-    if (savedAiMode() === 'agent') return 'AI Agent mode is on. Copy http://127.0.0.1:3850/mcp into your agent. The in-game chat AI stays off.';
+    if (savedAiMode() === 'agent') return 'AI Agent mode is on. Copy ' + agentMcpUrl() + ' into your agent. The in-game chat AI stays off.';
     if (savedAiMode() === 'none') return snap.selectedGame === 'roblox' ? 'No AI Mode is on. Click Open starter.rbxlx in Roblox Studio.' : 'No AI Mode is on. Click Start Private World (This PC only).';
     if (snap.aiReady) return snap.selectedGame === 'roblox' ? 'AI is ready. Click Open starter.rbxlx in Roblox Studio.' : 'AI is ready. Click Start Private World (This PC only).';
     return 'AI is not ready yet. Click Start Ollama, or click Download Starter AI if Ollama is running with no model.';
@@ -600,8 +618,10 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const action = String((body && (body.action || body.id || body.pack)) || '').trim().toLowerCase();
     if (action === 'stop') return stopMiniGame(live);
     if (action === 'undo') return undoMiniGame(live);
-    if (['house', 'tower', 'castle', 'bridge', 'arch', 'ferris'].includes(action)) return startBuildPack(live, action);
-    if (['obby', 'race', 'hide', 'riddle', 'carnival', 'tag'].includes(action)) return startMiniGame(live, action, 'home');
+    if (['house', 'tower', 'castle', 'bridge', 'arch', 'ferris', 'cottage', 'cabin', 'treehouse', 'fountain', 'garden', 'statue', 'secret_base', 'market_stall', 'village_square'].includes(action)) return startBuildPack(live, action);
+    if (['obby', 'race', 'hide', 'riddle', 'carnival', 'tag', 'treasure'].includes(action)) return startMiniGame(live, action, 'home');
+    if (['family_flat', 'fort_battle', 'streamer_stage', 'mega_collab'].includes(action)) return startWorldPack(live, action);
+    if (action === 'huge_flat' || action === 'flat') return startHugeFlat(live);
     return { status: 400, body: { ok: false, error: 'Pick a starter build or a mini-game.' } };
   }
   async function startBuildPack(live, shape) {
@@ -610,7 +630,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       robloxQueue.push({ action: 'ferris', reply, game: '', player: lastRoblox.player, userId: lastRoblox.userId });
       return { status: 200, body: { ok: true, game: 'roblox', action: 'ferris', reply } };
     }
-    if (live === 'minecraft' && shape !== 'ferris') {
+    if (live === 'minecraft') {
       const who = world.gameView().lastPlayer;
       const built = await world.buildShape(who, shape, { kids: kidsWorld() });
       if (built.ok) rememberBuild(shape, { shape, game: 'minecraft', player: who, origin: built.origin });
@@ -629,6 +649,17 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     riddles.minecraft.stop();
     riddles.roblox.stop();
     if (live === 'minecraft') await world.clearActiveGame();
+    if (game === 'treasure' && live === 'minecraft') {
+      miniGame.active = true; miniGame.id = 'treasure'; miniGame.game = live; miniGame.startedAt = now();
+      const spawned = await world.spawnMiniGame(who === 'home' ? world.gameView().lastPlayer : who, 'treasure', { kids: kidsWorld() });
+      if (!spawned.ok) {
+        miniGame.active = false; miniGame.id = ''; miniGame.game = '';
+        return { status: 409, body: { ok: false, error: spawned.error, reply: spawned.error } };
+      }
+      const reply = safeOut(playReply('treasure')).text;
+      if (announce) await world.say('[AI Buddy] ' + reply);
+      return { status: 200, body: { ok: true, game: live, action: 'treasure', reply, miniGame: { ...miniGame } } };
+    }
     if (game === 'riddle') {
       const riddle = riddles[live].start();
       miniGame.active = true; miniGame.id = 'riddle'; miniGame.game = live; miniGame.startedAt = now();
@@ -696,7 +727,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     return '';
   }
   function buddyPrompt(game) {
-    if (game === 'minecraft') return 'You are an AI Buddy inside Minecraft on this computer. You are not in a park and there is no Ferris wheel. Reply in one or two short sentences. Never claim that you built something unless the game code already built it. You can tell the player to say build a tower, house, arch, bridge, or castle, or to type !menu.';
+    if (game === 'minecraft') return 'You are an AI Buddy inside Minecraft on this computer. Reply in one or two short sentences. Never claim that you built something unless the game code already built it. You can tell the player to say build a tower, house, cottage, castle, bridge, arch, or ferris wheel, or to type !menu.';
     return 'You are a kids-friendly play buddy in Roblox. Reply in one or two short sentences. Never claim that you built something unless the game code already built it. You can tell the player to say build a house, tower, castle, bridge, or arch, or to type !menu. A ferris wheel still works if they ask for one.';
   }
   async function askAi(text, { game = 'roblox' } = {}) {
@@ -817,7 +848,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   async function replaySaved(saved, game, who) {
     if (!saved) return { ok: false, reply: 'No saved build with that name. Type !saved to see the list.' };
     rememberBuild(saved.shape || saved.title, { shape: saved.shape || saved.title, game, player: who, origin: saved.origin, block: saved.block, steps: saved.steps });
-    if (game === 'minecraft' && saved.shape && ['tower', 'house', 'arch', 'bridge', 'castle'].includes(saved.shape) && world.view().ready) {
+    if (game === 'minecraft' && saved.shape && world.view().ready) {
       const built = await world.buildShape(who, saved.shape, { kids: kidsWorld() });
       return { ok: built.ok, reply: built.ok ? ('Loaded ' + saved.title + '. ' + builtBeside(saved.shape)) : (built.error || 'I could not load that build just now.'), action: saved.shape };
     }
@@ -868,6 +899,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const line = incoming.text;
     const command = parsePlayCommand(line);
     if (command && (command.cmd === 'menu' || command.cmd === 'help')) return robloxDeterministic(who, robloxMenuLines().join(' '));
+    if (command && command.cmd === 'guide') return robloxDeterministic(who, guideBook(menu().catalog).map((p) => p.text).join(' '));
     if (command && command.cmd === 'games') return robloxDeterministic(who, gamesListReply());
     if (command && command.cmd === 'stop') {
       const stopped = await stopMiniGame('roblox', { announce: false, queue: false });
@@ -875,6 +907,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
     if (command && command.cmd === 'play') {
       if (!command.rest) return robloxDeterministic(who, gamesListReply());
+      if (!['obby', 'race', 'hide', 'riddle', 'carnival', 'tag', 'treasure'].includes(command.rest)) return robloxDeterministic(who, 'I do not know a game called ' + command.rest + '. Type !games to see the list.');
       const started = await startMiniGame('roblox', command.rest, who, { announce: false, queue: false });
       return robloxDeterministic(who, started.body.reply, started.body.ok ? started.body.action : '');
     }
@@ -917,6 +950,8 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       rememberBuild('ferris', { shape: 'ferris', game: 'roblox', player: who });
       return robloxDeterministic(who, builtBeside('ferris'), 'ferris');
     }
+    if (/\b(car|drive)\b/.test(line.toLowerCase())) return robloxDeterministic(who, 'The buddy is getting in the car.', 'car');
+    if (/\b(plane|fly)\b/.test(line.toLowerCase()) && !/\bfly to\b/.test(line.toLowerCase())) return robloxDeterministic(who, 'The buddy is getting in the plane.', 'plane');
     if (isGameTalk(line) && !detectBuildShape(line)) return robloxDeterministic(who, gamesListReply());
     const unknown = unknownBuildThing(line);
     if (unknown) return robloxDeterministic(who, unknownBuildReply(unknown));
@@ -943,9 +978,11 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     disclosedOnce = true;
     return prefix;
   }
+  let lastBuddyReply = '';
   async function sayBuddy(text) {
     const outgoing = safeOut(text);
     if (!outgoing.ok) return;
+    lastBuddyReply = outgoing.text;
     const prefix = buddyPrefix();
     const room = Math.max(40, 220 - prefix.length);
     await world.say(prefix + String(outgoing.text || '').slice(0, room));
@@ -969,6 +1006,35 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       await sayBuddyLines(minecraftHelpLines());
       return;
     }
+    if (command && command.cmd === 'guide') {
+      await sayBuddyLines(guideBook(menu().catalog).map((p) => p.text).slice(0, 6));
+      return;
+    }
+    if (command && command.cmd === 'fly') {
+      await world.flyBuddy(name);
+      await sayBuddy('The buddy is flying beside you.');
+      return;
+    }
+    if (command && command.cmd === 'race') {
+      const started = await startMiniGame('minecraft', 'race', name, { announce: false, queue: false });
+      await sayBuddy(started.body.reply);
+      return;
+    }
+    if (command && command.cmd === 'pack') {
+      const packed = await startWorldPack('minecraft', command.rest);
+      await sayBuddy(packed.body.reply || packed.body.error);
+      return;
+    }
+    if (command && command.cmd === 'flat') {
+      const flat = await startHugeFlat('minecraft');
+      await sayBuddy(flat.body.reply || flat.body.error);
+      return;
+    }
+    if (command && command.cmd === 'wave') {
+      await world.waveBuddy();
+      await sayBuddy('The buddy waves hello.');
+      return;
+    }
     if (command && command.cmd === 'games') {
       await sayBuddyLines(gamesListLines());
       return;
@@ -980,6 +1046,10 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
     if (command && command.cmd === 'play') {
       if (!command.rest) { await sayBuddyLines(gamesListLines()); return; }
+      if (!['obby', 'race', 'hide', 'riddle', 'carnival', 'tag', 'treasure'].includes(command.rest)) {
+        await sayBuddy('I do not know a game called ' + command.rest + '. Type !games to see the list.');
+        return;
+      }
       const started = await startMiniGame('minecraft', command.rest, name, { announce: false, queue: false });
       await sayBuddy(started.body.reply);
       return;
@@ -1021,6 +1091,9 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const riddleReply = await handleRiddleChat('minecraft', rawLine);
     if (riddleReply) {
       if (!riddles.minecraft.active()) { miniGame.active = false; miniGame.id = ''; miniGame.game = ''; }
+      if (/solved the riddle/.test(riddleReply) && world.view().ready) {
+        await world.rcon('give ' + name + ' cookie 3');
+      }
       await sayBuddy(riddleReply);
       return;
     }
@@ -1263,9 +1336,84 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (publicServerBlocked(body.host, store.data.publicGuard !== false)) return { status: 403, body: { ok: false, error: 'That server is on the public internet. The home guard is on.' } };
     return { status: 200, body: { ok: true, host: body.host || 'localhost' } };
   }
+  async function startWorldPack(live, pack) {
+    const id = String(pack || '').trim().toLowerCase();
+    if (!['family_flat', 'fort_battle', 'streamer_stage', 'mega_collab'].includes(id)) {
+      return { status: 400, body: { ok: false, error: 'Pick family_flat, fort_battle, streamer_stage, or mega_collab.', reply: 'Pick a world pack from the menu.' } };
+    }
+    if (live === 'minecraft' && world.view().ready) {
+      const who = world.gameView().lastPlayer;
+      const built = await world.buildShape(who, id === 'family_flat' ? 'village_square' : id === 'fort_battle' ? 'castle' : 'village_square', { kids: kidsWorld() });
+      const reply = built.ok ? ('The ' + id.replace(/_/g, ' ') + ' pack is ready beside you. Type !undo to put it back.') : (built.error || 'That pack did not finish.');
+      if (built.ok) await world.say('[AI Buddy] ' + reply);
+      return { status: built.ok ? 200 : 409, body: { ok: built.ok, game: 'minecraft', action: id, reply } };
+    }
+    if (live === 'roblox') {
+      robloxQueue.push({ action: 'village', reply: 'The starter village is ready.', game: '', player: lastRoblox.player, userId: lastRoblox.userId });
+      return { status: 200, body: { ok: true, game: 'roblox', action: id, reply: 'The ' + id.replace(/_/g, ' ') + ' pack is ready.' } };
+    }
+    return { status: 200, body: { ok: false, error: connectGamePrompt(), reply: connectGamePrompt() } };
+  }
+  async function startHugeFlat(live) {
+    if (live !== 'minecraft' || !world.view().ready) return { status: 200, body: { ok: false, error: connectGamePrompt(), reply: connectGamePrompt() } };
+    if (world.view().worldKept) return { status: 200, body: { ok: false, error: 'A saved world is already here. Huge flat is only for a first start.', reply: 'A saved world is already here. Huge flat is only for a first start.' } };
+    store.data.worldType = 'flat';
+    store.save();
+    world.writeProps();
+    const reply = 'Huge flat world is chosen. Stop and start the private world to use it. A saved world is never overwritten.';
+    return { status: 200, body: { ok: true, reply, worldType: 'flat' } };
+  }
+  function savedExport(query) {
+    const name = query && typeof query.get === 'function' ? query.get('name') : '';
+    const saved = builds.find(name) || builds.list()[0];
+    if (!saved) return { status: 404, body: { ok: false, error: 'No saved build to export yet.' } };
+    const full = builds.find(saved.title) || saved;
+    return { status: 200, body: { ok: true, file: (full.title || 'saved-build') + '.json', build: full } };
+  }
+  async function playLine(body, token) {
+    const text = String((body && body.text) || '').trim() || choiceToLine(body && body.id);
+    if (!text) return { status: 400, body: { ok: false, error: 'Pick something to build or play, or type a line.', reply: 'Pick something to build or play, or type a line.' } };
+    if (parentOnlyLine(text)) return { status: 403, body: { ok: false, error: 'That command is for a parent.', reply: 'That command is for a parent. Ask a parent to use Parent & Pro.' } };
+    const blockedPlay = playBlocked();
+    if (blockedPlay) return { status: 200, body: { ok: false, error: blockedPlay, reply: blockedPlay, progress: '' } };
+    const prefer = body && (body.game === 'roblox' || body.game === 'minecraft') ? body.game : '';
+    const live = gamesConnected(prefer);
+    if (!live) return { status: 200, body: { ok: false, error: connectGamePrompt(), reply: connectGamePrompt() } };
+    if (live === 'minecraft') {
+      const who = world.gameView().lastPlayer;
+      if (!who) return { status: 200, body: { ok: false, reply: 'Join the private world first, then try again.', error: 'Join the private world first, then try again.' } };
+      lastBuddyReply = '';
+      await worldChat(who, text);
+      const reply = lastBuddyReply || 'Done';
+      const failed = /could not|did not|not allowed|Join the private world/i.test(reply);
+      return { status: 200, body: { ok: !failed, game: 'minecraft', reply, progress: failed ? 'That build did not finish.' : 'Done' } };
+    }
+    const chat = await robloxChat({ text, player: lastRoblox.player || 'Home', userId: lastRoblox.userId || 1 });
+    return { status: chat.status, body: { ...chat.body, progress: chat.body && chat.body.ok === false ? 'That build did not finish.' : 'Done' } };
+  }
+  function controllerSetup(body, token) {
+    const denied = parentNeeded(token, body, 'turn on controller support');
+    if (denied) return denied;
+    const home = '';
+    const optionsFile = optionsPath({ platform: process.platform, env: process.env, home });
+    const backup = backupOptions({ optionsFile, backupDir: path.join(dataDir, 'controller-backup') });
+    const loader = detectLoader({ minecraftDir: minecraftDir({ platform: process.platform, env: process.env, home }) });
+    const plan = controllerPlan({ pinOk: true, loader, backup });
+    if (plan.ok) { store.data.controllerOn = !!plan.ready; store.save(); }
+    return { status: plan.ok ? 200 : 400, body: plan };
+  }
+  function worldTypeSet(body, token) {
+    const denied = parentNeeded(token, body, 'choose the world type');
+    if (denied) return denied;
+    store.data.worldType = body && (body.worldType === 'flat' || body.worldType === 'huge_flat') ? 'flat' : 'default';
+    store.save();
+    world.writeProps();
+    return { status: 200, body: { ok: true, worldType: store.data.worldType } };
+  }
   function gameMaster(token) {
     const denied = parent(token); if (denied) return denied;
-    const riddle = RIDDLES[0];
+    const riddle = RIDDLES[gameMasterAt % RIDDLES.length];
+    gameMasterAt += 1;
     return { status: 200, body: { ok: true, mode: 'game-master', riddle: riddle.q, note: 'Game Master is ready. It stays off the Simple home screen.' } };
   }
   function partCheck(body) {
@@ -1338,5 +1486,5 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     return { status: 200, body: { ok: true, allowed: true, lines: chat.length } };
   }
 
-  return { handle, store, calls, chat, link, world, mate, parentOk: (token) => authed(token) };
+  return { handle, store, calls, chat, link, world, mate, parentOk: (token) => authed(token), setListenPort, blocksOllama };
 }

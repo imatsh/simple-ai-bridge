@@ -3,9 +3,9 @@
 // What it never does: no network calls, no telemetry, no npm packages.
 import { RIDDLES } from './pro-modes.mjs';
 
-export const MINI_GAMES = ['obby', 'race', 'hide', 'riddle', 'carnival', 'tag'];
-export const STARTER_BUILDS = ['house', 'tower', 'castle', 'bridge', 'arch'];
-export const ROBLOX_STARTER_BUILDS = [...STARTER_BUILDS, 'ferris'];
+export const MINI_GAMES = ['obby', 'race', 'hide', 'riddle', 'carnival', 'tag', 'treasure'];
+export const STARTER_BUILDS = ['house', 'tower', 'castle', 'bridge', 'arch', 'ferris', 'cottage', 'cabin'];
+export const ROBLOX_STARTER_BUILDS = [...STARTER_BUILDS];
 export const WHOLE_MENU = /^!?\s*(menu|help|games)[.!?]*$/i;
 export const PLAY_LINE = /^!?\s*play(?:\s+([A-Za-z][A-Za-z0-9_-]*))?[.!?]*$/i;
 export const STOP_LINE = /^!?\s*stop(?:\s+(?:the\s+)?(?:game|mini-?game))?[.!?]*$/i;
@@ -27,6 +27,8 @@ const GAME_ALIAS = {
   rides: 'carnival',
   tag: 'tag',
   tig: 'tag',
+  treasure: 'treasure',
+  hunt: 'treasure',
 };
 
 export function articleFor(word) {
@@ -53,7 +55,8 @@ export function parsePlayRequest(text) {
   const raw = String(text || '').trim();
   const hit = raw.match(PLAY_LINE);
   if (!hit) return null;
-  return { cmd: 'play', game: parseMiniGameName(hit[1] || '') };
+  const asked = String(hit[1] || '').trim();
+  return { cmd: 'play', game: parseMiniGameName(asked), asked };
 }
 
 export function isStopRequest(text) {
@@ -66,7 +69,8 @@ export function isHintRequest(text) {
 
 export function isGameTalk(text) {
   const q = String(text || '').toLowerCase();
-  if (/\b(mini-?games?|obby|riddle|carnival|hide and seek|tag)\b/.test(q)) return true;
+  if (/\b(play music|play guitar|play song|play a song)\b/.test(q)) return false;
+  if (/\b(mini-?games?|obby|riddle|carnival|hide and seek|tag|treasure)\b/.test(q)) return true;
   if (/\b(play a game|play games|do you have (any )?games|what games)\b/.test(q)) return true;
   if (/\bgames?\b/.test(q) && /\b(play|have|any|them)\b/.test(q)) return true;
   return false;
@@ -74,8 +78,8 @@ export function isGameTalk(text) {
 
 export function gamesListLines() {
   return [
-    'Mini-games: obby, race, hide, riddle, carnival, tag.',
-    'Try !play obby. Type !done at the finish, !stop to stop a game, or !undo to put the last build back.',
+    'Mini-games: obby, race, hide, riddle, carnival, tag, treasure.',
+    'Try !play obby. Type !done at the finish, !tag in tag, !stop to stop a game, or !undo to put the last build back.',
   ];
 }
 
@@ -85,9 +89,10 @@ export function gamesListReply() {
 
 export function minecraftMenuLines() {
   return [
-    'Commands: !menu  !help  !games  !stop  !undo',
-    '!build tower  !build house  !build arch  !build bridge  !build castle',
-    '!play obby  !play race  !play hide  !play riddle  !play carnival  !play tag',
+    'Commands: !menu  !help  !games  !guide  !stop  !undo  !save  !load  !done  !tag',
+    '!build tower  !build house  !build cottage  !build cabin  !build arch  !build bridge  !build castle  !build ferris',
+    '!play obby  !play race  !play hide  !play riddle  !play carnival  !play tag  !play treasure',
+    '!pack family_flat  !pack fort_battle  !pack streamer_stage  !pack mega_collab  !fly  !race',
     '!creative  !survival  !day  !clear',
     'Or say "build a tower here". Type !undo to put the last build back. Type !games to see mini-games.',
   ];
@@ -95,7 +100,7 @@ export function minecraftMenuLines() {
 
 export function robloxMenuLines() {
   return [
-    'Commands: !menu  !help  !games  !build house  !build tower  !build castle  !build bridge  !build arch  !build ferris  !play obby  !play race  !play hide  !play riddle  !play carnival  !play tag  !save  !stop  !undo',
+    'Commands: !menu  !help  !games  !guide  !build house  !build cottage  !build tower  !build castle  !build bridge  !build arch  !build ferris  !play obby  !play race  !play hide  !play riddle  !play carnival  !play tag  !play treasure  !save  !load  !done  !tag  !stop  !undo',
     'Or say "build a tower here". Type !undo to put the last build back. Type !games to see mini-games.',
   ];
 }
@@ -106,6 +111,7 @@ export function playReply(game) {
   if (game === 'hide') return 'I spawned hiding spots and a mini arena. Hide-and-seek countdown: 10, 9, 8... Ready or not! Type !done when you are found or safe. Type !stop to clear it, or !undo.';
   if (game === 'carnival') return 'I spawned the carnival ride in front of you. Type !stop to clear it, or !undo.';
   if (game === 'tag') return 'Tag is ready. Countdown: 3, 2, 1, go! One player is It. Type !done when someone is tagged. Type !stop to clear it, or !undo.';
+  if (game === 'treasure') return 'Treasure hunt is ready. A chest is hidden nearby, sometimes buried or in a little mountain. Follow the hot and cold hints. Type !stop to clear it, or !undo.';
   if (game === 'riddle') return '';
   return gamesListReply();
 }
@@ -138,8 +144,9 @@ export function riddleAnswered(riddle, text) {
   });
 }
 
-export function riddleWinReply() {
-  return 'Yes! You solved the riddle. Type !play riddle for another one, or !stop.';
+export function riddleWinReply(riddle) {
+  const reward = riddle && riddle.reward ? riddle.reward.replace(/_/g, ' ') : 'a cookie';
+  return 'Yes! You solved the riddle. Your reward is ' + reward + '. Type !play riddle for another one, or !stop.';
 }
 
 export function riddleMissReply() {
@@ -168,8 +175,9 @@ export function createRiddleSession() {
     answer(text) {
       if (!current) return { ok: false, reply: '' };
       if (riddleAnswered(current, text)) {
+        const won = current;
         current = null;
-        return { ok: true, correct: true, reply: riddleWinReply() };
+        return { ok: true, correct: true, reply: riddleWinReply(won), reward: won.reward || 'cookie' };
       }
       return { ok: true, correct: false, reply: riddleMissReply() };
     },

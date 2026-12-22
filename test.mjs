@@ -6618,7 +6618,7 @@ describe('test10 audit: blockers, nits, and the Windows starter', { concurrency:
     clock += 3000;
     kit.emit('[12:00:04] [Server thread/INFO]: <Steve> !build house');
     await wait(80);
-    const parks = kit.cmds.filter((c) => /^clone /.test(c) && / 100\d\d 200 10000$/.test(c)).map((c) => c.trim().split(/\s+/).slice(-3).join(' '));
+    const parks = kit.cmds.filter((c) => /^clone /.test(c) && / 10\d{3} 200 10000$/.test(c)).map((c) => c.trim().split(/\s+/).slice(-3).join(' '));
     assert.ok(parks.length >= 2, kit.cmds.filter((c) => /^clone /.test(c)).join(' | '));
     assert.notEqual(parks[0], parks[1], parks.join(' | '));
     clock += 3000;
@@ -7227,7 +7227,7 @@ describe('test14 release candidate: AI mode lock, agent card, buddy, and play co
     await t.post('/api/calm/setup', { lang: 'en', game: 'roblox', ai: 'agent', safety: 'family' });
     const state = await t.get('/api/calm/state');
     assert.equal(state.body.ai, 'agent');
-    assert.equal(state.body.agentUrls.mcp, 'http://127.0.0.1:3850/mcp');
+    assert.equal(state.body.agentUrls.mcp, 'http://127.0.0.1:' + t.app.port + '/mcp');
   });
 
   test('plain play commands start mini-games and Roblox builds are full size', async () => {
@@ -7279,6 +7279,78 @@ describe('test14 release candidate: AI mode lock, agent card, buddy, and play co
     assert.match(docs, /Built by a dad in Tasmania for his kids\./);
     const bats = fs.readdirSync(ROOT).filter((n) => n.toLowerCase().endsWith('.bat'));
     assert.deepEqual(bats, ['01 - DOUBLE CLICK TO START.bat']);
+  });
+
+  test('v1 fuller builds, flatten, games, home play, No AI Ollama gate, and small fixes', async () => {
+    const { shapeBox, shapeFills, MAX_SPAN, UNDO_SLOT } = await import('./src/local-world.mjs');
+    const { planFlatten, flattenCommands, isFamilyBuilt } = await import('./src/flatten.mjs');
+    const { miniGamePlan, treasureHidePlan, hotColdHint, nearPad, finishPad } = await import('./src/mc-games.mjs');
+    const { blockPackBiggerThan, blockPack } = await import('./src/block-pack.mjs');
+    const { parentOnlyLine, PLAY_CHOICES } = await import('./src/home-play.mjs');
+    const { isGameTalk, parsePlayRequest, gamesListReply } = await import('./src/mini-games.mjs');
+    const { RIDDLES } = await import('./src/pro-modes.mjs');
+    const { savedWorldPresent } = await import('./src/starter-world.mjs');
+    const { controllerPlan } = await import('./src/controller.mjs');
+    const house = shapeBox('house', { x: 0, y: 64, z: 0 });
+    const castle = shapeBox('castle', { x: 0, y: 64, z: 0 });
+    assert.ok(house.x2 - house.x1 + 1 >= 13);
+    assert.ok(castle.x2 - castle.x1 + 1 >= 21);
+    assert.ok(shapeFills('castle', { x: 4, y: 64, z: 4 }).some((c) => /mossy_stone_bricks|ladder/.test(c)));
+    assert.ok(shapeFills('house', { x: 4, y: 64, z: 4 }).some((c) => /bed|chest|furnace/.test(c)));
+    assert.ok(shapeFills('ferris', { x: 4, y: 64, z: 4 }).length > 3);
+    assert.ok(MAX_SPAN.w >= 21);
+    assert.ok(UNDO_SLOT >= 160);
+    const plan = planFlatten({ floorY: 64, samples: [
+      { x: 0, z: 0, groundY: 67, column: [{ y: 67, id: 'grass_block' }, { y: 66, id: 'dirt' }] },
+      { x: 1, z: 0, groundY: 64, column: [{ y: 65, id: 'oak_planks' }] },
+    ] });
+    assert.equal(plan.skippedFamily, 1);
+    assert.ok(flattenCommands(plan).length > 0);
+    assert.equal(isFamilyBuilt('oak_planks'), true);
+    assert.equal(isFamilyBuilt('grass_block'), false);
+    const race = miniGamePlan('race', { x: 0, y: 64, z: 0 });
+    assert.ok(race.box.x2 - race.box.x1 + 1 >= 160);
+    const hide = miniGamePlan('hide', { x: 0, y: 64, z: 0 });
+    assert.ok(hide.box.x2 - hide.box.x1 + 1 >= 100);
+    const buried = treasureHidePlan({ x: 0, y: 64, z: 0 }, { buried: true, seed: 4 });
+    assert.equal(buried.buried, true);
+    const mountain = treasureHidePlan({ x: 0, y: 64, z: 0 }, { mountain: true, seed: 5 });
+    assert.equal(mountain.mountain, true);
+    assert.match(hotColdHint(4, 9), /Hot|Warmer/);
+    assert.equal(nearPad({ x: 10, y: 65, z: 10 }, { x: 10, y: 65, z: 10, r: 3 }), true);
+    assert.ok(finishPad('obby', { x: 0, y: 64, z: 0 }).x > 40);
+    assert.ok(blockPackBiggerThan(350));
+    assert.ok(blockPack().count > 350);
+    assert.equal(isGameTalk('play music'), false);
+    assert.equal(isGameTalk('play guitar'), false);
+    assert.equal(parsePlayRequest('play music').asked, 'music');
+    assert.equal(parentOnlyLine('!creative'), true);
+    assert.ok(PLAY_CHOICES.some((c) => c.id === 'treasure'));
+    assert.ok(RIDDLES.length >= 10);
+    assert.equal(savedWorldPresent({ exists: (p) => String(p).includes('world-1.21.6'), worldDir: '/w', version: '1.21.6', worldFolderName: (v) => 'world-' + v }), true);
+    assert.equal(controllerPlan({ pinOk: false }).ok, false);
+    const faq = fs.readFileSync(path.join(ROOT, 'FAQ.md'), 'utf8');
+    assert.doesNotMatch(faq, /Is it kid-safe\?/);
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    assert.match(js, /play-choice/);
+    assert.match(js, /Building/);
+    assert.match(js, /Guide Book/);
+    const t = await boot();
+    await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family' });
+    const gmTok = (await t.post('/api/calm/pin/set', { pin: '2468' })).body.token;
+    const first = await t.post('/api/calm/game-master', {}, { 'x-parent-token': gmTok });
+    const second = await t.post('/api/calm/game-master', {}, { 'x-parent-token': gmTok });
+    assert.notEqual(first.body.riddle, second.body.riddle);
+    const denied = await t.post('/api/calm/play-line', { text: '!creative', game: 'minecraft' });
+    assert.equal(denied.status, 403);
+    const music = await t.post('/api/calm/roblox/chat', { text: 'play music', player: 'M1', userId: 91 });
+    assert.doesNotMatch(String(music.body.reply || ''), /Mini-games: obby/);
+    const guide = await t.get('/api/calm/guide');
+    assert.equal(guide.body.ok, true);
+    assert.ok(guide.body.pages.length >= 2);
+    const ai = await t.tool('ai_generate', { prompt: 'hello', task: 'chat' });
+    assert.notEqual(ai.data && ai.data.provider, 'ollama');
+    void gamesListReply;
   });
 });
 

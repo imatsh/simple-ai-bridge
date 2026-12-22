@@ -55,11 +55,15 @@ Every safety setting lives behind a **Parent PIN**, with separate profiles **per
 
 ## Getting started
 
-> **What you need first:** The Windows PC, Mac, or Linux computer you play on must already have **Minecraft (Java Edition)** and/or **Roblox Studio** downloaded (whichever you want to play). Simple AI Bridge connects to your games — it does not include or install them for you.
+**What you need first:** have **Minecraft (Java Edition)** and/or **Roblox Studio** already installed. For free AI, install [Ollama](https://ollama.com/download) once.
 
-1. Download the latest release zip from the **[Releases](https://github.com/imatsh/simple-ai-bridge/releases)** page and unzip it.
-2. Double-click **`01 - DOUBLE CLICK TO START.bat`** (Windows), **`Start-SimpleAIBridge.command`** (Mac), or run **`./start-simple-ai-bridge.sh`** (Linux).
-3. Your browser opens to the Calm UI — follow the 3 green lights and pick a Starter Pack.
+1. **Download** the zip from [Releases](https://github.com/imatsh/simple-ai-bridge/releases).
+2. **Unzip it.** Windows: right-click the zip, then **Extract All**. Mac: double-click the zip.
+3. **Open the new folder and start it.**
+   - Windows: double-click **`01 - DOUBLE CLICK TO START.bat`**
+   - Mac: double-click **`Start-SimpleAIBridge.command`**. If Mac blocks it, right-click it and choose **Open**.
+   - Linux: run **`./start-simple-ai-bridge.sh`**
+4. **Follow the green lights** in the page that opens. If it does not open, go to `http://localhost:3850`.
 
 > **First-time Windows popups**
 >

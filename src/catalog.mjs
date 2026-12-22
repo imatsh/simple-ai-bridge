@@ -3,16 +3,24 @@
 // What it never does: no network calls, no telemetry, no npm packages.
 import { robloxCatalog, ROBLOX_MATERIALS, ROBLOX_SHAPES } from './roblox-blocks.mjs';
 import { KIDS_SAFE_BLOCKS } from './features.mjs';
+import { blockPack } from './block-pack.mjs';
+import { ALL_BUILD_SHAPES } from './full-builds.mjs';
+import { WORLD_PACKS } from './world-packs.mjs';
 
 export const BASIC_BLOCKS = ['oak_planks', 'stone', 'glass', 'white_wool', 'oak_log'];
-export const SHORTCUTS = ['!menu', '!build', '!race', '!game', '!fly', '!save', '!undo'];
+export const SHORTCUTS = ['!menu', '!build', '!race', '!game', '!fly', '!save', '!load', '!undo', '!done', '!tag', '!guide'];
 
 export function catalog({ packs = [], builds = [], games = [], kids = true } = {}) {
   const roblox = robloxCatalog({ kids });
+  const pack = blockPack({ kids });
+  const worldPacks = Object.entries(WORLD_PACKS).map(([id, row]) => ({ id, title: row.name }));
   return {
-    blocks: BASIC_BLOCKS.slice(),
-    minecraftBlocks: KIDS_SAFE_BLOCKS.size,
-    minecraftNote: 'The full standard Minecraft block catalog is available. Kids profiles use the Kids-Safe list.',
+    blocks: pack.blocks.slice(0, 12),
+    blockPack: pack,
+    minecraftBlocks: pack.count,
+    minecraftNote: 'The full standard Minecraft block catalog is available. The block pack lists ' + pack.count + ' ordinary building blocks. Kids profiles use the Kids-Safe list.',
+    blueprints: ALL_BUILD_SHAPES.slice(),
+    worldPacks,
     roblox,
     robloxNote: 'The full standard Roblox part, material, and colour catalog is available.',
     packs: packs.map((p) => ({ id: p.id, title: p.title || p.name })),
@@ -22,7 +30,9 @@ export function catalog({ packs = [], builds = [], games = [], kids = true } = {
 }
 
 export function chatMenu(cat) {
-  const lines = ['Menu', 'Blocks: ' + cat.blocks.join(', '), cat.minecraftNote || 'The full standard Minecraft block catalog is available.', 'Roblox parts: ' + ROBLOX_SHAPES.join(', '), 'Roblox materials: ' + ROBLOX_MATERIALS.length + ' standard materials.'];
+  const lines = ['Menu', 'Blocks: ' + cat.blocks.join(', ') + ' and more (' + (cat.minecraftBlocks || cat.blocks.length) + ')', cat.minecraftNote || 'The full standard Minecraft block catalog is available.', 'Roblox parts: ' + ROBLOX_SHAPES.join(', '), 'Roblox materials: ' + ROBLOX_MATERIALS.length + ' standard materials.'];
+  if (cat.blueprints && cat.blueprints.length) lines.push('Builds: ' + cat.blueprints.join(', '));
+  if (cat.worldPacks && cat.worldPacks.length) lines.push('World packs: ' + cat.worldPacks.map((p) => p.title).join(', '));
   if (cat.games.length) lines.push('Games: ' + cat.games.map((g) => g.title).join(', '));
   if (cat.builds.length) lines.push('Saved builds: ' + cat.builds.map((b) => b.title).join(', '));
   lines.push('Shortcuts: ' + SHORTCUTS.join(' '));
@@ -30,7 +40,9 @@ export function chatMenu(cat) {
 }
 
 export function guideBook(cat) {
-  return chatMenu(cat).map((line, i) => ({ page: i + 1, text: line }));
+  const pages = chatMenu(cat).map((line, i) => ({ page: i + 1, text: line }));
+  pages.push({ page: pages.length + 1, text: 'Guide Book: type !guide in chat, or open Guide Book on Simple home. Builds, packs, saved builds, and mini-games are listed here.' });
+  return pages;
 }
 
 export function robloxMenu(cat) {

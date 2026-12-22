@@ -177,8 +177,8 @@ const say = (t) => 'say ' + clean(t, 150).replace(/[{}]/g, '');
 const titleJson = (t) => JSON.stringify({ text: clean(t, 80) });
 
 export class AddonPacks {
-  constructor({ conn, features, triggers, personas = null, emit = () => {}, now = () => Date.now(), packsDir, userDir = null, build = null, isSafeZero = () => true, aiBuddiesPlay = true, isFortLive = () => false, liveCommand = null }) {
-    Object.assign(this, { conn, features, triggers, personas, emit, now, packsDir, userDir, build, isSafeZero, aiBuddiesPlay, isFortLive, liveCommand });
+  constructor({ conn, features, triggers, personas = null, emit = () => {}, now = () => Date.now(), packsDir, userDir = null, build = null, isSafeZero = () => true, aiBuddiesPlay = true, isFortLive = () => false, liveCommand = null, livePlayers = null }) {
+    Object.assign(this, { conn, features, triggers, personas, emit, now, packsDir, userDir, build, isSafeZero, aiBuddiesPlay, isFortLive, liveCommand, livePlayers });
     this.onStop = null; // v0.9.1: (packId, reason) => cleanup result, e.g. the Capture the Wool loop
     this.summonSpot = null; // v0.9.2: (i) => { x, y, z } or null: where mob number i appears
     this.packs = new Map(); this.problems = []; this.active = null; this.activePersona = null; this.runs = 0; this.commandsSent = 0;
@@ -230,6 +230,10 @@ export class AddonPacks {
    * 1 person + 1 AI buddy is enough for a 2-player game. Set aiBuddiesPlay: false to count people only.
    */
   realPlayers() {
+    if (typeof this.livePlayers === 'function') {
+      const live = this.livePlayers();
+      if (Array.isArray(live)) return live.filter((n) => NAME_RE.test(n));
+    }
     const lp = this.features.lastPlayers || {};
     const people = (lp.real || []).filter((n) => NAME_RE.test(n));
     const buddies = this.aiBuddiesPlay ? (lp.bots || []).filter((n) => NAME_RE.test(n) && !people.includes(n)) : [];
