@@ -133,7 +133,7 @@ export async function createApp(opts = {}) {
   const license = new License(config, { file: path.join(dataDir, 'license.json'), now });
   calmApi.link.conn = conn;
   conn.lowSpec = !!calmApi.store.data.lowSpec;
-  const features = new Features({ conn, config, settings, memoryFile: path.join(dataDir, 'world-memory.json'), emit, now, fetchImpl: appFetch });
+  const features = new Features({ conn, config, settings, memoryFile: path.join(dataDir, 'world-memory.json'), emit, now, fetchImpl: appFetch, extraBlocks: () => !!(calmApi.store.profile() && calmApi.store.profile().extraBlocks) });
   const triggers = new Triggers({
     conn, isPg: () => features.pg, filterText: (t) => features.filterText(t),
     onRun: (res) => {
@@ -676,7 +676,12 @@ export async function createApp(opts = {}) {
   routes['POST /api/notes/clear'] = async (b) => { if (b.confirm !== true) throw new ToolError('This forgets every note. Send confirm: true.', 409); return features.clearNotes(); };
   routes['GET /api/world-brief'] = async () => callTool('world_brief', {});
   // v0.9.2 $0 Local Learning: one shared lesson notebook on this computer.
-  routes['GET /api/lessons'] = async () => callTool('get_lessons', { limit: 10 });
+  routes['GET /api/lessons'] = async (_body, query) => {
+    const limit = query && typeof query.get === 'function' ? query.get('limit') : null;
+    const topic = query && typeof query.get === 'function' ? query.get('topic') : null;
+    const offset = query && typeof query.get === 'function' ? query.get('offset') : null;
+    return lessons.list({ topic: topic || undefined, limit: limit == null || limit === '' ? 'all' : limit, offset: offset || 0 });
+  };
   routes['POST /api/lessons'] = async (b) => callTool('remember_lesson', { text: b.text, topic: b.topic, outcome: b.outcome, ...(b.learnedBy !== undefined ? { learnedBy: b.learnedBy } : {}) });
   routes['POST /api/lessons/import'] = async (b) => { const r = lessons.importLessons(b.json !== undefined ? b.json : b); emit('lessons', { msg: '📥 Imported ' + r.added + ' lesson(s), merged ' + r.merged, silent: true }); return r; };
   routes['DELETE /api/lessons'] = async (b) => { npcs.verifyPin(b && b.pin, 'Clearing local AI lessons'); const r = lessons.clear({}); emit('lessons', { msg: '🧹 Local AI lessons cleared', silent: true }); return r; };
@@ -1075,7 +1080,7 @@ export async function createApp(opts = {}) {
         let body = {};
         if (req.method === 'POST' || req.method === 'DELETE') { const raw = await readBody(req, BIG.test(pathname) || pathname === '/api/lessons/import' ? 8 * 1024 * 1024 : 65536); if (raw.trim()) { try { body = JSON.parse(raw); } catch { throw new ToolError('Body must be valid JSON'); } if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new ToolError('Body must be a JSON object, like {"trigger":"fireworks"}'); } }
         if (req.method === 'GET' && url.searchParams.get('pin')) body.pin = url.searchParams.get('pin');
-        return json(res, 200, await handler(body));
+        return json(res, 200, await handler(body, url.searchParams));
       }
       if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, OVERLAY_FILES.has(pathname.replace(/\/+$/, '') || '/') ? '/' + OVERLAY_FILES.get(pathname.replace(/\/+$/, '')) : pathname);
       return json(res, 405, { ok: false, error: 'Method not allowed' });
@@ -1159,9 +1164,11 @@ if (isMain) {
   const remote = app.host === '0.0.0.0' && app.config.lanRemote && app.config.lanRemote.enabled === true;
   if (process.env.SAB_CALM === '1') {
     // Calm launcher window: three plain-English lines, no techy scroll.
-    console.log('\n  Simple AI Bridge is running. Leave this window open while you use it.');
-    console.log('  Your browser opens at http://localhost:' + app.port + '/' + (remote ? '  ·  Phone remote: on (home Wi-Fi + PIN)' : ''));
-    console.log('  To stop: click "Stop & Close Completely" in the browser, or close this window.\n');
+    // writeSync so a piped launcher or test sees the lines even when stdout is not a terminal.
+    const calmOut = '\n  Simple AI Bridge is running. Leave this window open while you use it.\n'
+      + '  Your browser opens at http://localhost:' + app.port + '/' + (remote ? '  ·  Phone remote: on (home Wi-Fi + PIN)' : '') + '\n'
+      + '  To stop: click "Stop & Close Completely" in the browser, or close this window.\n\n';
+    try { fs.writeSync(1, calmOut); } catch { console.log(calmOut); }
   } else {
   const s = app.ctx.conn.status();
   console.log('\n  ' + PRODUCT + ' ' + VERSION + '  (Connect Any AI to Minecraft)');

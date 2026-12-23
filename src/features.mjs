@@ -112,11 +112,15 @@ const WEATHER_MAP = [[/thunder|storm|lightning/i, 'thunder'], [/rain|drizzle|sho
 const WMO = (c) => (c >= 95 ? 'thunder' : (c >= 51 && c <= 82) || (c >= 71 && c <= 77) ? 'rain' : 'clear');
 
 export class Features {
-  constructor({ conn, config, settings, memoryFile = null, emit = () => {}, now = () => Date.now(), fetchImpl = null }) {
+  constructor({ conn, config, settings, memoryFile = null, emit = () => {}, now = () => Date.now(), fetchImpl = null, extraBlocks = null }) {
     this.fetchImpl = fetchImpl; // v0.8: the server passes a counting fetch so the Safety Card can list every outside website
     Object.assign(this, { conn, config, settings, emit, now });
+    this.extraBlocksFn = typeof extraBlocks === 'function' ? extraBlocks : null;
     // L8 (Round 5): every Builder on this connection asks here whether PG-Safe is on (one central check).
-    if (conn && typeof conn === 'object') conn.isPgSafe = () => this.pg;
+    if (conn && typeof conn === 'object') {
+      conn.isPgSafe = () => this.pg;
+      conn.extraBlocksOk = () => this.extraBlocks;
+    }
     this.memory = new JsonStore(memoryFile, { host: null, worldName: 'this world', events: [], grudges: [], jokes: [], pets: [], notes: [], noteSeq: 0, sessions: 0 });
     if (!Array.isArray(this.memory.data.notes)) this.memory.data.notes = [];
     this.history = []; this.slot = 0; this.seen = new Set(); this.goneAt = new Map(); this.lastBuild = null; this.lastPlayers = { all: [], real: [], bots: [], guests: [], host: null };
@@ -130,6 +134,7 @@ export class Features {
 
   // ===== PG / Sponsor-Safe =====
   get pg() { return !!this.settings.data.pgSafe; }
+  get extraBlocks() { return this.extraBlocksFn ? !!this.extraBlocksFn() : !!this._extraBlocks; }
   async setPg(on) {
     this.settings.data.pgSafe = on === undefined ? !this.pg : !!on; this.settings.save(); this.emit('pg', { msg: 'PG / Sponsor-Safe mode is now ' + (this.pg ? 'ON' : 'OFF') });
     try { await this.onPgChange?.(this.pg); } catch { /* v0.9.0: e.g. clearing chaos NPCs is best effort */ }
@@ -197,12 +202,13 @@ export class Features {
 
   // ===== Builds with undo (keeps last 5 snapshots) =====
   #region(a) {
-    // v0.8.2 strict numbers: true, [5], "0x10", NaN and Infinity are refused (no loose Number() coercion), and a size
-    // outside 1-64 is refused with a clear message instead of being quietly changed.
+    // Strict numbers: true, [5], "0x10", NaN and Infinity are refused. There is no small size cap; world height
+    // and a hang-protection volume still keep a bad request from freezing the app or the game.
     const n = (v, k) => { const x = Math.floor(strictNumber(v)); if (!Number.isFinite(x) || Math.abs(x) > 29999000) throw new ToolError('Invalid ' + k + ' (it must be a plain number).'); return x; };
     const size = (v, dflt, k) => { const x = n(v ?? dflt, k); if (x < 1) throw new ToolError(k + ' must be at least 1 block.'); return x; };
     const x = n(a.x, 'x'), y = n(a.y, 'y'), z = n(a.z, 'z');
     const w = size(a.width, 5, 'width'), h = size(a.height, 4, 'height'), d = size(a.depth, 5, 'depth');
+    if (w * h * d > 16_777_216) throw new ToolError('That build is too large to place without freezing the game. Split it into smaller parts.');
     return { x1: x, y1: y, z1: z, x2: x + w - 1, y2: y + h - 1, z2: z + d - 1 };
   }
   /** A parking slot no active undo entry uses. If all 5 are busy, the oldest undo is dropped first (its slot is reused). */

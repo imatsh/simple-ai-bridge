@@ -27,6 +27,7 @@ export function ensureCompanionPackages({ root = ROOT, spawnImpl = spawn, npmCmd
     child.stdout?.on('data', take);
     child.stderr?.on('data', take);
     const timer = setTimeout(() => { try { child.kill(); } catch { /* already stopped */ } }, 180000);
+    timer.unref?.();
     child.on('error', (err) => {
       clearTimeout(timer);
       resolve({ ok: false, error: 'The real buddy packages could not be installed. The gentle armour-stand buddy will be used.', detail: String(err.message || err).slice(0, 240) });

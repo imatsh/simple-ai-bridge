@@ -73,7 +73,9 @@ export function starterVillagePlan(origin = { x: 0, y: 64, z: 0 }) {
 }
 
 export function hugeFlatCommands({ x = 0, y = 64, z = 0, size = 256 } = {}) {
-  const n = Math.max(32, Math.min(256, Math.round(Number(size) || 256)));
+  const raw = Math.round(Number(size) || 256);
+  if (!Number.isFinite(raw) || raw > 4096) return [];
+  const n = Math.max(32, raw);
   const half = Math.floor(n / 2);
   const cmds = [];
   const step = 16;

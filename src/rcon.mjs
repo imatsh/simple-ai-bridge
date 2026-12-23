@@ -436,8 +436,11 @@ export class Connection {
     if (this.isDemo) return this.demo.snapshot(region);
     if (this.disconnected) throw this.#notConnected();
     const so = this.config.rcon.stagingOrigin || AUTO_STAGING; // v0.9.0: no setup needed, it parks in the empty sky far away
-    if (region.x2 - region.x1 >= SLOT_SIZE || region.z2 - region.z1 >= SLOT_SIZE) throw new ToolError('That area is too wide to snapshot for undo (max ' + SLOT_SIZE + ' x ' + SLOT_SIZE + ' blocks).');
-    const st = slotOrigin(so, Math.max(0, Math.min(UNDO_SLOTS - 1, Math.floor(slot))));
+    const spanX = region.x2 - region.x1 + 1, spanZ = region.z2 - region.z1 + 1;
+    if (spanX * (region.y2 - region.y1 + 1) * spanZ > 16_777_216) throw new ToolError('That area is too large to snapshot for undo without freezing the game.');
+    const stride = Math.max(SLOT_SIZE, Math.ceil((spanX + 16) / 16) * 16);
+    const slotN = Math.max(0, Math.floor(slot));
+    const st = { x: chunkFloor(so.x) + slotN * stride, y: Math.floor(Number(so.y)), z: chunkFloor(so.z) };
     if (st.y + (region.y2 - region.y1) > 319) st.y = 319 - (region.y2 - region.y1); // a tall build: park it a bit lower
     if (st.y < -64) throw new ToolError('The undo parking area is too high or low for this build (keep rcon.stagingOrigin.y between -64 and about 250).');
     await this.withForceload(st, region, async () => {
@@ -481,7 +484,14 @@ export class Connection {
         const q = String(await this.command('forceload query ' + cx + ' ' + cz));
         if (!/is marked for force loading|is force loaded/i.test(q) || /not marked/i.test(q)) fresh.push([cx, cz]);
       }
-      if (fresh.length === chunks.length) { await this.command('forceload add ' + x1 + ' ' + z1 + ' ' + x2 + ' ' + z2); ours = [[x1, z1, x2, z2]]; }
+      if (fresh.length === chunks.length) {
+        const step = 256;
+        for (let x = x1; x <= x2; x += step) for (let z = z1; z <= z2; z += step) {
+          const xa = x, za = z, xb = Math.min(x2, x + step - 1), zb = Math.min(z2, z + step - 1);
+          await this.command('forceload add ' + xa + ' ' + za + ' ' + xb + ' ' + zb);
+          ours.push([xa, za, xb, zb]);
+        }
+      }
       else for (const [cx, cz] of fresh) { await this.command('forceload add ' + cx + ' ' + cz); ours.push([cx, cz]); }
     } catch (e) { if (e && e.code === 503) throw e; /* forceload not allowed: try the clone anyway */ }
     try { return await fn(); }

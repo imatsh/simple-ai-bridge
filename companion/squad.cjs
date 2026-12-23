@@ -294,7 +294,7 @@ function statusBody() {
     canDig,
     pgSafe,
     fightUnlocked,
-    lessons: brain.loadLessonsFile(fs, LESSONS_FILE).slice(0, 10),
+    lessons: brain.loadLessonsFile(fs, LESSONS_FILE),
     bots: list,
   };
 }

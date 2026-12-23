@@ -49,11 +49,14 @@ export class Builder {
     let fromConn = false; try { fromConn = !!this.conn?.isPgSafe?.(); } catch { fromConn = true; } // can't tell = stay safe
     return opt || fromConn;
   }
+  get extraBlocks() {
+    try { return !!this.conn?.extraBlocksOk?.(); } catch { return false; }
+  }
   /** Is this block allowed right now? (Always a plain block id; with PG-Safe ON it must be on the Kids-Safe list.) */
   blockOk(block) {
     const id = blockId(block);
     if (!/^[a-z0-9_]{1,48}$/.test(id)) return false;
-    return blockAllowed(id, { pg: this.pg });
+    return blockAllowed(id, { pg: this.pg, extraBlocks: this.extraBlocks });
   }
   #refuse(block) { this.pgSkipped++; this.errors.push('PG-Safe skipped "' + blockId(block).slice(0, 48) + '" (not a Kids-Safe building block)'); }
   async cmd(c) {

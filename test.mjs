@@ -962,7 +962,9 @@ describe('Starter World Packs (huge, hand-crafted, chunked, undoable)', () => {
       const snap = await conn.snapshotRegion({ x1: 0, y1: 60, z1: 0, x2: 160, y2: 93, z2: 84 }, 1); await conn.restoreRegion(snap);
       const clones = cmds.filter((c) => c.startsWith('clone ')).map((c) => c.split(' ').slice(1, 10).map(Number));
       assert.ok(clones.length > 20); for (const c of clones) assert.ok((Math.abs(c[3] - c[0]) + 1) * (Math.abs(c[4] - c[1]) + 1) * (Math.abs(c[5] - c[2]) + 1) <= 32768);
-      await assert.rejects(conn.snapshotRegion({ x1: 0, y1: 0, z1: 0, x2: 600, y2: 1, z2: 1 }), /too wide/);
+      const wide = await conn.snapshotRegion({ x1: 0, y1: 0, z1: 0, x2: 600, y2: 1, z2: 1 }, 2);
+      assert.ok(wide && wide.kind === 'clone');
+      await conn.restoreRegion(wide);
       conn.close?.();
     } finally { server.close(); }
   });
@@ -2592,10 +2594,10 @@ describe('v0.8: version, docs, audit headers and calm launchers', () => {
     const child = spawn(process.execPath, [path.join(ROOT, 'server.mjs')], { env: { ...process.env, SAB_CALM: '1', PORT: '0', DATA_DIR: dd, CONNECTOR_CONFIG: cf, DEMO_MODE: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = ''; child.stdout.on('data', (c) => { out += c; }); child.stderr.on('data', (c) => { out += c; });
     const exited = new Promise((r) => child.on('exit', (code) => r(code)));
-    for (let i = 0; i < 100 && !(/http:\/\/localhost:\d+/.test(out) && /Stop & Close Completely/.test(out)); i++) await sleep(50);
+    for (let i = 0; i < 200 && child.exitCode === null && !(/http:\/\/localhost:\d+/.test(out) && /Stop & Close Completely/.test(out)); i++) await sleep(50);
     try {
       const lines = out.trim().split('\n').filter(Boolean);
-      assert.equal(lines.length, 3, out); assert.match(out, /http:\/\/localhost:(\d+)/);
+      assert.equal(lines.length, 3, out || ('child exit ' + child.exitCode)); assert.match(out, /http:\/\/localhost:(\d+)/);
       const port = Number(out.match(/http:\/\/localhost:(\d+)/)[1]); assert.ok(port > 0);
       const r = await fetch('http://127.0.0.1:' + port + '/api/shutdown', { method: 'POST' }); assert.equal(r.status, 200);
       const code = await Promise.race([exited, sleep(5000).then(() => 'timeout')]); assert.equal(code, 0);
@@ -5218,6 +5220,7 @@ describe('Phase 3: Cosmo fixes and worldwide PII', () => {
     assert.equal(lowSpecLimits(true).fillLimit, 4096);
     assert.equal(lowSpecLimits(true).maxBots, 2);
     assert.equal(hugeFlatPlan().size, '256 x 256');
+    assert.equal(hugeFlatPlan({ size: 512 }).size, '512 x 512');
     assert.equal(voiceStatus({ enabled: false }).on, false);
     assert.match(voiceStatus({ enabled: true, binaryPresent: false }).message, /still works/);
     const gate = createMicGate();
@@ -7387,6 +7390,7 @@ describe('test14 release candidate: AI mode lock, agent card, buddy, and play co
     assert.match(place, /Name">FarmerFern</);
     const bin = fs.readFileSync(path.join(ROOT, 'roblox', 'starter.rbxl'));
     assert.equal(bin.subarray(0, 8).toString('utf8'), '<roblox!');
+    assert.ok(bin.length > 20000, 'binary starter place is a real Roblox file');
     assert.equal(inRelease('roblox/starter.rbxl'), true);
     assert.equal(inRelease('roblox/starter.rbxlx'), true);
     const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
@@ -7639,6 +7643,46 @@ describe('v1 full buddy, extra blocks, lessons, and builds', () => {
     assert.equal(back.body.ok, false);
   });
 
+  test('PG-Safe extra blocks reach builds, blueprints, world packs, and single-block placement', async () => {
+    const { Builder } = await import('./src/blocks.mjs');
+    const { blueprintBlockOk, planBlueprint } = await import('./src/blueprints.mjs');
+    const { shapeFills } = await import('./src/local-world.mjs');
+    const { collectWorldPackCommands } = await import('./src/world-packs.mjs');
+    const log = [];
+    const connOff = { isPgSafe: () => true, extraBlocksOk: () => false, command: async (c) => { log.push(c); return 'ok'; }, signFormat: 'snbt' };
+    const connOn = { isPgSafe: () => true, extraBlocksOk: () => true, command: async (c) => { log.push(c); return 'ok'; }, signFormat: 'snbt' };
+    await new Builder(connOff).set(0, 64, 0, 'redstone_wire');
+    assert.equal(log.length, 0);
+    await new Builder(connOn).set(0, 64, 0, 'redstone_wire');
+    await new Builder(connOn).set(1, 64, 0, 'command_block');
+    assert.equal(log.length, 2);
+    assert.equal(blueprintBlockOk('redstone_wire', { pg: true }), false);
+    assert.equal(blueprintBlockOk('redstone_wire', { pg: true, extraBlocks: true }), true);
+    assert.equal(blueprintBlockOk('command_block', { pg: true, extraBlocks: true }), true);
+    assert.equal(blueprintBlockOk('tnt', { pg: true, extraBlocks: true }), false);
+    const planned = planBlueprint({ blueprint: 'cottage', material: 'redstone_wire' }, { x: 0, y: 64, z: 0 }, { pg: true, extraBlocks: true });
+    assert.ok(planned.ops.some((op) => String(op.b || '').startsWith('redstone_wire')));
+    assert.ok(shapeFills('house', { x: 0, y: 64, z: 0 }, { kids: true, extraBlocks: false }).length > 0);
+    const packOff = await collectWorldPackCommands('family_flat', { x: 0, y: 64, z: 0 }, { pg: true, extraBlocks: false });
+    const packOn = await collectWorldPackCommands('family_flat', { x: 0, y: 64, z: 0 }, { pg: true, extraBlocks: true });
+    assert.ok(packOff.cmds.length > 10 && packOn.cmds.length > 10);
+    const t = await boot();
+    await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '2468', learnOn: true });
+    const token = (await t.post('/api/calm/unlock', { pin: '2468' })).body.token;
+    const denied = await t.post('/api/build', { x: 0, y: 70, z: 0, width: 1, height: 1, depth: 1, block: 'redstone_wire', shape: 'box' });
+    assert.equal(denied.status, 400);
+    await t.post('/api/calm/extra-blocks', { profile: 'young', on: true }, { 'x-parent-token': token });
+    const placed = await t.post('/api/build', { x: 2, y: 70, z: 0, width: 1, height: 1, depth: 1, block: 'redstone_wire', shape: 'box' });
+    assert.equal(placed.status, 200, JSON.stringify(placed.body));
+    const admin = await t.post('/api/build', { x: 4, y: 70, z: 0, width: 1, height: 1, depth: 1, block: 'command_block', shape: 'box' });
+    assert.equal(admin.status, 200, JSON.stringify(admin.body));
+    const prank = await t.post('/api/build', { x: 6, y: 70, z: 0, width: 1, height: 1, depth: 1, block: 'tnt', shape: 'box' });
+    assert.equal(prank.status, 400);
+    await t.post('/api/calm/extra-blocks', { profile: 'young', on: false }, { 'x-parent-token': token });
+    const again = await t.post('/api/build', { x: 8, y: 70, z: 0, width: 1, height: 1, depth: 1, block: 'redstone_wire', shape: 'box' });
+    assert.equal(again.status, 400);
+  });
+
   test('uncapped lessons, packet import, and huge builds', async () => {
     const { LocalLessons } = await import('./src/local-learning.mjs');
     const { shapeFills, shapeBox } = await import('./src/full-builds.mjs');
@@ -7655,6 +7699,52 @@ describe('v1 full buddy, extra blocks, lessons, and builds', () => {
     assert.ok(huge.x2 - huge.x1 + 1 > 32);
     assert.ok(shapeFills('huge_castle', { x: 0, y: 64, z: 0 }).length > 10);
     assert.ok(shapeFills('manor', { x: 0, y: 64, z: 0 }).length > 8);
+    const { hugeFlatCommands } = await import('./src/starter-world.mjs');
+    const { hugeFlatPlan } = await import('./src/world-packs.mjs');
+    const { cloneChunks } = await import('./src/full-builds.mjs');
+    assert.equal(hugeFlatPlan({ size: 512 }).size, '512 x 512');
+    assert.ok(hugeFlatCommands({ size: 512 }).length > hugeFlatCommands({ size: 256 }).length);
+    const wide = cloneChunks({ x1: 0, y1: 64, z1: 0, x2: 511, y2: 65, z2: 511 });
+    assert.ok(wide.length > 1);
+    for (const c of wide) assert.ok((c.x2 - c.x1 + 1) * (c.y2 - c.y1 + 1) * (c.z2 - c.z1 + 1) <= 32768);
+    const t = await boot();
+    const big = await t.post('/api/build', { x: 0, y: 64, z: 0, width: 80, height: 8, depth: 80, block: 'oak_planks', shape: 'floor' });
+    assert.equal(big.status, 200, JSON.stringify(big.body));
+    const undo = await t.post('/api/undo', {});
+    assert.equal(undo.status, 200, JSON.stringify(undo.body));
+  });
+
+  test('lessons notebook is fully reachable for the panel, API, and buddy', async () => {
+    const t = await boot();
+    for (let i = 0; i < 15; i++) await t.post('/api/lessons', { text: 'notebook tip ' + i, topic: i === 14 ? 'jungle-paths' : 'building' });
+    const all = await t.get('/api/lessons');
+    assert.equal(all.body.total, 15);
+    assert.equal(all.body.lessons.length, 15);
+    assert.ok(all.body.topics.includes('jungle-paths'));
+    const page = await t.get('/api/lessons?limit=10');
+    assert.equal(page.body.lessons.length, 10);
+    const rest = await t.get('/api/lessons?limit=10&offset=10');
+    assert.equal(rest.body.lessons.length, 5);
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+    assert.match(html, /\/api\/lessons\?limit=all/);
+    assert.match(html, /8 \* 1024 \* 1024/);
+    assert.doesNotMatch(html, /r\.total \+ ' of ' \+ r\.max \+ ' lessons/);
+    assert.doesNotMatch(html, /bigger than 64 KB/);
+    const file = path.join(mkTmp(), 'lessons.json');
+    fs.writeFileSync(file, JSON.stringify({ lessons: Array.from({ length: 12 }, (_, i) => ({ text: 'buddy tip ' + i, topic: 'building' })) }));
+    const { startCompanion, waitForCompanion, companionFetch } = await import('./src/companion-host.mjs');
+    const port = 3867;
+    const started = startCompanion({ port, mock: true, lessonsFile: file });
+    try {
+      const ready = await waitForCompanion({ port, tries: 25 });
+      assert.ok(ready && ready.ok);
+      const st = await companionFetch('/status', { port });
+      assert.equal(st.body.lessons.length, 12);
+      const saved = await companionFetch('/lessons', { port });
+      assert.equal(saved.body.lessons.length, 12);
+    } finally {
+      try { started.child.kill(); } catch { /* already stopped */ }
+    }
   });
 
   test('homepage, agent guide, and Safe $0 wording', async () => {

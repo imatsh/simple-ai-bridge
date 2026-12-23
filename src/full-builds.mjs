@@ -2,7 +2,8 @@
 // What this file does: turns a named build into fill and setblock commands, with rooms, furniture, towers, and a keep.
 // What it never does: no network calls, no telemetry, no npm packages, no lava, fire, or TNT.
 
-export const MAX_SPAN = { w: 256, h: 128, d: 256 };
+// Named builds are not refused for being large. World height is still checked by the builder.
+export const MAX_SPAN = { w: 4096, h: 384, d: 4096 };
 export const GAME_SPAN = { w: 168, h: 24, d: 168 };
 export const UNDO_SLOT = 256;
 export const UNDO_CAP = 40;
@@ -70,7 +71,7 @@ export function shapeBox(shape, origin) {
 
 function spanOk(box) {
   const w = box.x2 - box.x1 + 1, h = box.y2 - box.y1 + 1, d = box.z2 - box.z1 + 1;
-  return w <= MAX_SPAN.w && h <= MAX_SPAN.h && d <= MAX_SPAN.d;
+  return w >= 1 && h >= 1 && d >= 1 && w * h * d <= 16_777_216;
 }
 
 function houseFills(o, { cabin = false, cottage = false } = {}) {
@@ -326,9 +327,7 @@ function hugeCastleFills(o) {
 export function shapeFills(shape, origin, { kids = true } = {}) {
   const id = resolveBuildShape(shape) || shape;
   const box = shapeBox(id, origin);
-  if (!spanOk(box)) {
-    // Named builds still appear even if a future shape is large: never return a silent empty list for a known shape.
-  }
+  if (!spanOk(box)) return [];
   if (id === 'house') return houseFills(origin);
   if (id === 'cottage') return houseFills(origin, { cottage: true });
   if (id === 'cabin') return houseFills(origin, { cabin: true });
@@ -449,14 +448,20 @@ export function shapeFills(shape, origin, { kids = true } = {}) {
 }
 
 export function cloneChunks(box, limit = CLONE_LIMIT) {
-  const chunks = [];
   const w = box.x2 - box.x1 + 1;
   const d = box.z2 - box.z1 + 1;
   const h = box.y2 - box.y1 + 1;
-  const maxH = Math.max(1, Math.floor(limit / Math.max(1, w * d)));
   if (w * h * d <= limit) return [{ ...box }];
-  for (let y = box.y1; y <= box.y2; y += maxH) {
-    chunks.push({ x1: box.x1, y1: y, z1: box.z1, x2: box.x2, y2: Math.min(box.y2, y + maxH - 1), z2: box.z2 });
+  const tx = Math.min(w, Math.max(1, Math.floor(Math.sqrt(limit))));
+  const tz = Math.min(d, Math.max(1, Math.floor(limit / tx)));
+  const ty = Math.max(1, Math.min(h, Math.floor(limit / Math.max(1, tx * tz))));
+  const chunks = [];
+  for (let x = box.x1; x <= box.x2; x += tx) {
+    for (let z = box.z1; z <= box.z2; z += tz) {
+      for (let y = box.y1; y <= box.y2; y += ty) {
+        chunks.push({ x1: x, y1: y, z1: z, x2: Math.min(box.x2, x + tx - 1), y2: Math.min(box.y2, y + ty - 1), z2: Math.min(box.z2, z + tz - 1) });
+      }
+    }
   }
   return chunks;
 }

@@ -73,12 +73,15 @@ export class LocalLessons {
     } else { lesson = { id: 'l' + at.toString(36) + Math.random().toString(36).slice(2, 6), topic: tp, outcome: oc, text: t, learnedBy: by, shared: true, times: 1, createdAt: at, updatedAt: at }; L.unshift(lesson); }
     return { lesson, duplicate: !!found };
   }
-  list({ topic, limit = 10 } = {}) {
+  list({ topic, limit = 10, offset = 0 } = {}) {
     const tp = topic === undefined || topic === null || topic === '' ? null : lessonTopic(topic);
     const wantAll = limit === 'all' || limit === 0 || limit === '0';
-    const n = wantAll ? this.lessons.length : Math.max(1, Math.floor(Number(limit) || 10));
-    const items = this.lessons.filter((l) => !tp || l.topic === tp).slice(0, n).map((l) => ({ ...l }));
-    return { ok: true, topic: tp, count: items.length, total: this.lessons.length, shared: true, lessons: items, prompt: lessonPrompt(items), local: true, costUsd: 0 };
+    const filtered = this.lessons.filter((l) => !tp || l.topic === tp);
+    const start = Math.max(0, Math.floor(Number(offset) || 0));
+    const n = wantAll ? filtered.length : Math.max(1, Math.floor(Number(limit) || 10));
+    const items = filtered.slice(start, start + n).map((l) => ({ ...l }));
+    const topics = [...new Set([...LESSON_TOPICS, ...this.lessons.map((l) => l.topic)])];
+    return { ok: true, topic: tp, count: items.length, total: this.lessons.length, matched: filtered.length, topics, shared: true, lessons: items, prompt: lessonPrompt(items), local: true, costUsd: 0 };
   }
   exportJson() {
     return JSON.stringify({ format: LESSONS_FORMAT, version: 1, exportedAt: new Date(this.now()).toISOString(), count: this.lessons.length,

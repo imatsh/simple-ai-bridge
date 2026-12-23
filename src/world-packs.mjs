@@ -395,7 +395,9 @@ function megaCollab(o, { pg }) {
 
 /** A large flat grass pad. The helper only plans the fills; each fill stays under the block limit. */
 export function hugeFlatPlan({ x = 0, y = 64, z = 0, size = 256 } = {}) {
-  const n = Math.max(32, Math.min(512, Math.round(Number(size) || 256)));
+  const raw = Math.round(Number(size) || 256);
+  if (!Number.isFinite(raw) || raw > 4096) throw new Error('That flat world is too large to place without freezing the game.');
+  const n = Math.max(32, raw);
   const half = Math.floor(n / 2);
   return {
     id: 'huge_flat',
@@ -413,12 +415,13 @@ export const PACK_READY = {
 };
 
 /** Record the same fill/setblock commands the Pro pack builder would send, without talking to Minecraft yet. */
-export async function collectWorldPackCommands(pack, origin, { pg = true } = {}) {
+export async function collectWorldPackCommands(pack, origin, { pg = true, extraBlocks = false } = {}) {
   const def = own(WORLD_PACKS, pack);
   if (!def) return null;
   const cmds = [];
   const conn = {
     isPgSafe: () => !!pg,
+    extraBlocksOk: () => !!extraBlocks,
     signFormat: 'snbt',
     command: async (c) => { cmds.push(String(c)); return 'ok'; },
   };

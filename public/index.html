@@ -1310,20 +1310,29 @@ $('#noteBrief').onclick = safe('#noteRes', async () => { const r = await api('/a
 window.activityHooks.push((a) => { if (a.type === 'notes') loadNotes().catch(() => {});
 
 // $0 Local Learning (v0.9.2): shared one-line lessons for every connected AI, with backups and a clear-before-delete warning
+function fillLessonTopics(topics, selected) {
+  const sel = $('#lessonTopic');
+  const keep = selected || sel.value;
+  const list = Array.isArray(topics) && topics.length ? topics : ['general', 'parkour', 'ctw', 'building', 'lava', 'treasure', 'zombies', 'buildoff'];
+  sel.innerHTML = '<option value="">All topics</option>' + list.map((t) => '<option value="' + esc(t) + '">' + esc(t) + '</option>').join('');
+  if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
+}
 async function loadLessons() {
-  const r = await api('/api/lessons'), tp = $('#lessonTopic').value;
-  const items = r.lessons.filter((l) => !tp || l.topic === tp);
+  const tp = $('#lessonTopic').value;
+  const r = await api('/api/lessons?limit=all' + (tp ? '&topic=' + encodeURIComponent(tp) : ''));
+  fillLessonTopics(r.topics, tp);
+  const items = r.lessons;
   $('#lessonList').innerHTML = items.length ? items.map((l) => '<li><span>' + (l.outcome === 'failed' ? '❌ ' : '✅ ') + '<b>' + esc(l.topic) + ':</b> ' + esc(l.text) + ' <span class="muted">(' + esc(l.learnedBy || 'squad') + (l.times > 1 ? ', x' + l.times : '') + ')</span></span></li>').join('') : '<li class="muted">No lessons yet. AI companions save them with the remember_lesson tool.</li>';
-  $('#lessonRes').textContent = r.total + ' of ' + r.max + ' lessons (shared with every connected AI, $0)';
+  $('#lessonRes').textContent = r.total + (r.total === 1 ? ' lesson' : ' lessons') + ' (shared with every connected AI, $0)';
 }
 $('#lessonRefresh').onclick = safe('#lessonRes', loadLessons);
 $('#lessonTopic').onchange = () => loadLessons().catch(() => {});
 $('#lessonImport').onclick = () => $('#lessonFile').click();
 $('#lessonFile').onchange = safe('#lessonRes', async () => {
   const f = $('#lessonFile').files[0]; $('#lessonFile').value = ''; if (!f) return;
-  if (f.size > 64 * 1024) throw new Error('That file is bigger than 64 KB.');
+  if (f.size > 8 * 1024 * 1024) throw new Error('That file is bigger than 8 MB.');
   const r = await api('/api/lessons/import', { json: await f.text() }); await loadLessons();
-  note('#lessonRes', '✔ Imported ' + r.added + ' new, merged ' + r.merged + (r.skipped ? ', skipped ' + r.skipped + ' that could not be used' : '') + ' (' + r.count + ' of ' + r.max + ')');
+  note('#lessonRes', '✔ Imported ' + r.added + ' new, merged ' + r.merged + (r.skipped ? ', skipped ' + r.skipped + ' that could not be used' : '') + ' (' + r.count + (r.count === 1 ? ' lesson' : ' lessons') + ')');
 });
 $('#lessonClear').onclick = safe('#lessonRes', async () => {
   if (!confirm('⚠️ Clear ALL lessons?\n\nThis wipes everything your AI companions have learned (for every connected AI) and cannot be undone.\n\nTip: press Cancel, then click "Download (.json)" first to save a free backup you can import later.')) return;

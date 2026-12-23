@@ -60,7 +60,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   store.listenPort = listenPort;
   const extraBlocksOn = () => !!(store.profile() && store.profile().extraBlocks);
   const fightOk = () => store.data.safety !== 'family' ? !!(store.profile() && store.profile().fightOk) : false;
-  const world = createLocalWorld({ root: appRoot, now, fetchImpl, lowSpec: () => !!store.data.lowSpec, gameMode: () => store.data.worldMode === 'survival' ? 'survival' : 'creative', worldType: () => store.data.worldType === 'flat' || store.data.worldType === 'huge_flat' ? 'flat' : 'default', onChat: (name, text) => { worldChat(name, text); }, companionFly: async (name) => {
+  const world = createLocalWorld({ root: appRoot, now, fetchImpl, lowSpec: () => !!store.data.lowSpec, gameMode: () => store.data.worldMode === 'survival' ? 'survival' : 'creative', worldType: () => store.data.worldType === 'flat' || store.data.worldType === 'huge_flat' ? 'flat' : 'default', extraBlocks: extraBlocksOn, onChat: (name, text) => { worldChat(name, text); }, companionFly: async (name) => {
     try { return (await companionFetch('/fly', { method: 'POST', body: { player: name } })).body; } catch { return { ok: false }; }
   }, ...(worldDeps || {}) });
   let gameMasterAt = 0;

@@ -96,7 +96,7 @@ export class ChatBuildsIt {
     const who = clean(by, 24) || 'viewer';
     if (this.proposals.some((x) => x.by.toLowerCase() === who.toLowerCase())) throw new ToolError(who + ' already has an idea in the vote.');
     if (this.proposals.length >= 9) throw new ToolError('The ballot is full (9 ideas). Vote or build first!');
-    const opts = p === 'custom' ? { width: Math.min(64, Math.max(1, Math.floor(width) || 8)), height: Math.min(64, Math.max(1, Math.floor(height) || 5)), depth: Math.min(64, Math.max(1, Math.floor(depth) || 8)), block: this.features.text(block || 'oak_planks', 30) } : { length };
+    const opts = p === 'custom' ? { width: Math.max(1, Math.floor(width) || 8), height: Math.max(1, Math.floor(height) || 5), depth: Math.max(1, Math.floor(depth) || 8), block: this.features.text(block || 'oak_planks', 30) } : { length };
     const pr = { id: ++this.n, preset: p, label: p === 'custom' ? 'Custom ' + opts.width + 'x' + opts.height + 'x' + opts.depth : PRESETS[p].label, by: who, votes: new Set([who.toLowerCase()]), opts };
     this.proposals.push(pr);
     this.emit('vote', { msg: who + ' suggested: ' + pr.label + ' (#' + pr.id + ')', proposal: pr.id });

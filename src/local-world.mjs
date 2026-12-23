@@ -317,14 +317,14 @@ export function shapeBox(shape, origin) {
   return fullShapeBox(shape, origin);
 }
 
-export function shapeFills(shape, origin, { kids = true } = {}) {
+export function shapeFills(shape, origin, { kids = true, extraBlocks = false } = {}) {
   const fills = fullShapeFills(shape, origin, { kids });
   if (!fills.length) return [];
   if (kids) {
     for (const cmd of fills) {
       const block = String(cmd).split(' ').pop().replace(/\[.*$/, '');
-      if (block && block !== 'air' && block !== 'hollow' && !blockAllowed(block.replace(/\[.*/, ''), { pg: true }) && !/door|bed|stairs|slab|fence|pane|sign|ladder|chest/.test(block)) {
-        if (!blockAllowed(block.split('[')[0], { pg: true })) return [];
+      if (block && block !== 'air' && block !== 'hollow' && !blockAllowed(block.replace(/\[.*/, ''), { pg: true, extraBlocks }) && !/door|bed|stairs|slab|fence|pane|sign|ladder|chest/.test(block)) {
+        if (!blockAllowed(block.split('[')[0], { pg: true, extraBlocks })) return [];
       }
     }
   }
@@ -418,6 +418,7 @@ export function createLocalWorld({
   worldType = () => 'default',
   runningVersion = '',
   companionFly = null,
+  extraBlocks = () => false,
 } = {}) {
   const worldDir = path.join(root, 'worlds', 'private');
   const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false, runningClientVersion: runningVersion, lastUndo: null, undoStack: [], undoByPlayer: new Map(), activeGame: null, lastPlayer: '', players: [], feedbackOff: false, undoSlot: 0, starterPlaced: false, firstStart: false, buddyOn: false, hunt: null, gameWatch: null, playerWatch: null, buddyWatch: null };
@@ -669,6 +670,7 @@ export function createLocalWorld({
     return { ok: true, plan, cmds: flattenCommands(plan), box: area };
   }
 
+  const extraOn = () => (typeof extraBlocks === 'function' ? !!extraBlocks() : !!extraBlocks);
   async function buildShape(name, shape, { kids = true } = {}) {
     if (!PLAYER_NAME.test(String(name || ''))) return { ok: false, error: 'That player name is not allowed.' };
     const id = resolveBuildShape(shape) || shape;
@@ -677,10 +679,10 @@ export function createLocalWorld({
     const origin = buildOrigin(pos);
     if (Math.abs(origin.x - pos.x) + Math.abs(origin.z - pos.z) < 3) origin.x = pos.x + 4;
     const box = shapeBox(id, origin);
-    const fills = shapeFills(id, origin, { kids });
+    const fills = shapeFills(id, origin, { kids, extraBlocks: extraOn() });
     if (!fills.length) return { ok: false, error: 'That build uses a block that is not allowed.' };
     const snapBox = expandBox(flattenBox(box), 0, 0, 0);
-    const park = nextPark();
+    const park = nextPark(snapBox);
     await snapshotBox(snapBox, park);
     const flat = await flattenForBuild(box, origin.y);
     for (const cmd of flat.cmds || []) await rcon(cmd);
@@ -696,11 +698,11 @@ export function createLocalWorld({
     const pos = await playerPos(name);
     const half = Math.ceil(Number(String(WORLD_PACKS[id].size).split(' x ')[0]) / 2);
     const origin = { x: Math.floor(pos.x) + half + 8, y: clampY(pos.y), z: Math.floor(pos.z) };
-    const planned = await collectWorldPackCommands(id, origin, { pg: !!kids });
+    const planned = await collectWorldPackCommands(id, origin, { pg: !!kids, extraBlocks: extraOn() });
     if (!planned || !planned.cmds.length) return { ok: false, error: 'That pack did not finish.' };
     const box = planned.bounds;
     const snapBox = expandBox(flattenBox(box), 0, 0, 0);
-    const park = nextPark();
+    const park = nextPark(snapBox);
     await snapshotBox(snapBox, park);
     const flat = await flattenForBuild(box, origin.y);
     for (const cmd of flat.cmds || []) await rcon(cmd);
@@ -709,15 +711,25 @@ export function createLocalWorld({
     return { ok: true, pack: id, name: planned.name, origin, box, size: planned.size, ready: planned.ready, commands: planned.cmds.length };
   }
 
-  function nextPark() {
+  function nextPark(box) {
     const slot = state.undoSlot++;
-    return { x: UNDO_PARK.x + slot * UNDO_SLOT, y: UNDO_PARK.y, z: UNDO_PARK.z };
+    const spanX = Math.max(UNDO_SLOT, (box ? box.x2 - box.x1 + 1 : UNDO_SLOT) + 16);
+    return { x: UNDO_PARK.x + slot * spanX, y: UNDO_PARK.y, z: UNDO_PARK.z, spanX, spanZ: Math.max(UNDO_SLOT, (box ? box.z2 - box.z1 + 1 : UNDO_SLOT) + 16) };
+  }
+
+  async function forceloadBox(x1, z1, x2, z2, add = true) {
+    const step = 256;
+    for (let x = x1; x <= x2; x += step) {
+      for (let z = z1; z <= z2; z += step) {
+        await rcon((add ? 'forceload add ' : 'forceload remove ') + x + ' ' + z + ' ' + Math.min(x2, x + step - 1) + ' ' + Math.min(z2, z + step - 1));
+      }
+    }
   }
 
   async function snapshotBox(box, park) {
     const spanX = Math.max(31, box.x2 - box.x1);
     const spanZ = Math.max(31, box.z2 - box.z1);
-    await rcon('forceload add ' + park.x + ' ' + park.z + ' ' + (park.x + spanX) + ' ' + (park.z + spanZ));
+    await forceloadBox(park.x, park.z, park.x + spanX, park.z + spanZ, true);
     for (const part of cloneChunks(box)) {
       await rcon('clone ' + part.x1 + ' ' + part.y1 + ' ' + part.z1 + ' ' + part.x2 + ' ' + part.y2 + ' ' + part.z2 + ' ' + (park.x + (part.x1 - box.x1)) + ' ' + (park.y + (part.y1 - box.y1)) + ' ' + (park.z + (part.z1 - box.z1)));
     }
@@ -725,7 +737,7 @@ export function createLocalWorld({
 
   async function releasePark(park) {
     if (!park) return;
-    try { await rcon('forceload remove ' + park.x + ' ' + park.z + ' ' + (park.x + 31) + ' ' + (park.z + 31)); } catch { /* the snapshot is already restored or gone */ }
+    try { await forceloadBox(park.x, park.z, park.x + (park.spanX || 31), park.z + (park.spanZ || 31), false); } catch { /* the snapshot is already restored or gone */ }
   }
 
   function rememberUndo(name, snap) {
@@ -791,7 +803,7 @@ export function createLocalWorld({
     if ((box.x2 - box.x1 + 1) > GAME_SPAN.w || (box.y2 - box.y1 + 1) > GAME_SPAN.h || (box.z2 - box.z1 + 1) > GAME_SPAN.d) {
       return { ok: false, error: 'That mini-game is too big to spawn safely.' };
     }
-    const park = nextPark();
+    const park = nextPark(box);
     await snapshotBox(box, park);
     for (const cmd of plan.cmds) await rcon(cmd);
     for (const cmd of arcadeStartCommands(game)) await rcon(cmd);
