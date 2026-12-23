@@ -62,7 +62,7 @@ export function controllerPlan({ pinOk, loader, backup }) {
     ok: true,
     ready: true,
     mod: pick,
-    message: 'Controller support can use ' + pick.name + ' (' + pick.license + '). A parent still needs to put the matching mod file in the Minecraft mods folder for this game version. Simple AI Bridge does not write its own controller driver.',
+    message: 'Controller support can use ' + pick.name + ' (' + pick.license + '). Vanilla Minecraft Java cannot load controller mods, so a Fabric, Forge, or NeoForge install is still required. If a matching mod file is already in the app controller-mods folder, it is copied into the Minecraft mods folder. Otherwise a parent still needs to add the matching mod for this game version. Simple AI Bridge does not write its own controller driver.',
     mods: CONTROLLER_MODS,
   };
 }

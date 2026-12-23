@@ -1,10 +1,10 @@
-// Live AI model execution: Google Gemini, OpenAI-compatible, local Ollama, and the always-on Safe $0 Mode.
+// Live AI model execution: Google Gemini, OpenAI-compatible, local Ollama, and the always-on No AI Mode.
 //
 // SAFE $0 MODE is the default. With no key configured the bridge never calls any AI service: Zero-Credit Instant
 // Triggers, starter worlds, the offline judge and built-in witty fallback lines all keep working. Environment
 // variables such as GEMINI_API_KEY / OPENAI_API_KEY are NEVER read unless config.ai.allowEnvKeyFallback === true.
 // Every real call goes through budget.route() first, so Two-Brain routing, Eco-Mode and the hard cap always apply.
-// If a key hits its cap, errors, or gets rate-limited mid-stream, we drop into Safe $0 Mode instead of crashing.
+// If a key hits its cap, errors, or gets rate-limited mid-stream, we drop into No AI Mode instead of crashing.
 import { ToolError, own } from './config.mjs';
 import { isLoopbackIp, isPrivateLanIp } from './lan-remote.mjs';
 import { redact, secretValues } from './peace-of-mind.mjs';
@@ -48,7 +48,7 @@ export const SAFE_ZERO_LINES = {
   build: ['No fancy blueprint right now, but the Starter Worlds and Undo are all still ready!', 'My architect is napping. Try a Starter World while they wake up.', 'Building brain is resting. One-click packs still work.'],
   strategy: ['Rule one: have fun. Rule two: do not trust the creeper.', 'Strategy brain is resting. Classic plan: build a wall, then another wall.', 'Instant Triggers are still live, so improvise!'],
   dungeon_master: ['The dungeon master is catching their breath. The torches flicker anyway.', 'A mysterious silence fills the dungeon... (the loot chests still work).'],
-  default: ['Safe $0 Mode: no AI right now, but every instant trigger still works!'],
+  default: ['No AI Mode: no AI right now, but every instant trigger still works!'],
 };
 
 export const envKeysSpotted = (env = process.env) => ENV_KEY_NAMES.filter((k) => typeof env[k] === 'string' && env[k].trim()); // names only, never values
@@ -117,10 +117,10 @@ export class AiClient {
   /** Is this model really free? Only a local Ollama on this computer / home network is. (Used by the spend cap.) */
   isFreeModel(model) { const r = this.resolve(model); return r.provider === 'openai' && r.flavor === 'ollama'; }
 
-  /** Decide which adapter serves a model name. Key-less = demo (Safe $0 Mode). */
+  /** Decide which adapter serves a model name. Key-less = demo (No AI Mode). */
   resolve(model) {
     const r = this.#resolve(model);
-    if (this.forceSafeZero && (r.provider === 'gemini' || (r.provider === 'openai' && r.flavor !== 'ollama'))) return { provider: 'demo', model: r.model, note: 'Safe $0 Mode is switched on: your saved key is kept but not used' };
+    if (this.forceSafeZero && (r.provider === 'gemini' || (r.provider === 'openai' && r.flavor !== 'ollama'))) return { provider: 'demo', model: r.model, note: 'Paid AI off is switched on: your saved key is kept but not used' };
     if (this.blockOllama && r.flavor === 'ollama') return { provider: 'demo', model: r.model, note: 'No AI Mode is on: Ollama stays off' };
     return r;
   }
@@ -133,17 +133,17 @@ export class AiClient {
     if (o.provider === 'openai' && o.openai.baseUrl) return openai();
     // Old configs used "gemini-2.0-flash-free" priced at $0. The "-free" name is never sent to paid Gemini (that would
     // cost money while the meter showed $0): it runs on local Ollama if switched on, otherwise the built-in replies.
-    if (/-free$/.test(m)) return o.ollama.enabled ? this.#ollama(o) : { provider: 'demo', model: m, note: 'Safe $0 Mode: "-free" models only use local Ollama or built-in replies' };
+    if (/-free$/.test(m)) return o.ollama.enabled ? this.#ollama(o) : { provider: 'demo', model: m, note: 'No AI Mode: "-free" models only use local Ollama or built-in replies' };
     if (m.startsWith('gemini')) {
       const key = o.gemini.apiKey || this.#envKey('GEMINI_API_KEY', o);
       if (key) return { provider: 'gemini', model: m, baseUrl: o.gemini.baseUrl, apiKey: key };
       if (o.openai.baseUrl && (o.openai.apiKey || urlIsLocal(o.openai.baseUrl))) return openai(); // OpenAI-compatible base URL + key
       if (o.ollama.enabled) return this.#ollama(o);
-      return { provider: 'demo', model: m, note: 'Safe $0 Mode: no API key configured' };
+      return { provider: 'demo', model: m, note: 'No AI Mode: no API key configured' };
     }
     if (o.openai.baseUrl) return openai();
     if (o.ollama.enabled) return this.#ollama(o);
-    return { provider: 'demo', model: m, note: 'Safe $0 Mode: no provider configured for this model' };
+    return { provider: 'demo', model: m, note: 'No AI Mode: no provider configured for this model' };
   }
 
   /** 'safe-zero' (no key), 'ollama' (local, $0) or 'cloud' (a key is configured). */
@@ -152,7 +152,7 @@ export class AiClient {
     const cloud = rs.find((r) => r.provider === 'gemini' || (r.provider === 'openai' && r.flavor !== 'ollama'));
     if (cloud) return { mode: 'cloud', name: cloud.provider === 'gemini' ? 'Gemini' : 'OpenAI-compatible', noKey: !cloud.apiKey && !urlIsLocal(cloud.baseUrl) };
     if (rs.some((r) => r.flavor === 'ollama')) return { mode: 'ollama', name: 'Ollama' };
-    return { mode: 'safe-zero', name: 'Safe $0' };
+    return { mode: 'safe-zero', name: 'No AI Mode' };
   }
   /** Mid-stream safety net: is a real provider currently suspended (cap reached or recent error)? */
   fallback() {
@@ -165,15 +165,15 @@ export class AiClient {
   /** Plain-English status pill for the top bar. */
   pill() {
     const c = this.connection(), f = this.fallback(), cap = Number(this.config.spendCapUsd) || 0;
-    if (f.active) return { state: 'fallback', tone: 'warn', reason: f.reason, label: f.reason === 'cap' ? 'Cap Hit → Safe $0 Mode Active' : f.reason === 'rate-limit' ? 'Rate-Limited → Safe $0 Mode Active' : 'AI Error → Safe $0 Mode Active', hint: 'Zero-Credit Instant Triggers keep running. The AI tries again automatically.' };
+    if (f.active) return { state: 'fallback', tone: 'warn', reason: f.reason, label: f.reason === 'cap' ? 'Paid AI off' : f.reason === 'rate-limit' ? 'Paid AI off' : 'Paid AI off', hint: 'Zero-Credit Instant Triggers keep running. The AI tries again automatically.' };
     // v0.8.3: an online AI address with no API key is never shown as "Connected" (whatever the model names are).
-    if (c.mode === 'cloud' && c.noKey) return { state: 'connected', tone: 'warn', noKey: true, label: c.name + ' set up, but no API key is set (Cap: $' + cap.toFixed(2) + ')', hint: 'Add your API key for this AI address, or calls will fail and the bridge falls back to Safe $0 Mode.' };
+    if (c.mode === 'cloud' && c.noKey) return { state: 'connected', tone: 'warn', noKey: true, label: c.name + ' set up, but no API key is set (Cap: $' + cap.toFixed(2) + ')', hint: 'Add your API key for this AI address, or calls will fail and the bridge falls back to No AI Mode.' };
     if (c.mode === 'cloud') return { state: 'connected', tone: 'ok', label: c.name + ' Connected (Cap: $' + cap.toFixed(2) + ')', hint: 'Eco-Mode starts at ' + Math.round((Number(this.config.ecoThreshold) || 0.8) * 100) + '% of your cap.' };
     if (c.mode === 'ollama') return { state: 'ollama', tone: 'ok', label: 'Local Ollama ($0)', hint: 'Running on your own PC. No bill.' };
-    if (this.forceSafeZero) return { state: 'safe-zero', tone: 'safe', forced: true, label: 'Safe $0 Mode (On)', hint: 'Your saved AI key is kept but not used, so nothing can cost money. Turn Safe $0 off to use it.' };
+    if (this.forceSafeZero) return { state: 'safe-zero', tone: 'safe', forced: true, label: 'Paid AI off', hint: 'Your saved AI key is kept but not used, so nothing can cost money. Turn paid AI back on to use it.' };
     // v0.8.2: a custom provider address is saved but cannot be used yet (e.g. an online address with no key): say that, not "No API Key".
-    if (String(this.opts.openai.baseUrl || '').trim()) return { state: 'safe-zero', tone: 'safe', customBaseUrl: true, label: 'Safe $0 Mode (Custom AI address saved, not in use yet)', hint: 'Your custom AI address needs its API key (or the matching model names) before it is used. Until then nothing is sent and nothing costs money.' };
-    return { state: 'safe-zero', tone: 'safe', label: 'Safe $0 Mode (No API Key)', hint: 'Nothing is sent to any AI service. Triggers, starter worlds and the offline judge all work.' };
+    if (String(this.opts.openai.baseUrl || '').trim()) return { state: 'safe-zero', tone: 'safe', customBaseUrl: true, label: 'No AI Mode (Custom AI address saved, not in use yet)', hint: 'Your custom AI address needs its API key (or the matching model names) before it is used. Until then nothing is sent and nothing costs money.' };
+    return { state: 'safe-zero', tone: 'safe', label: 'No AI Mode', hint: 'Nothing is sent to any AI service. Triggers, starter worlds and the offline judge all work.' };
   }
   #emitIfChanged() { const p = this.pill(); const k = p.state + ':' + p.reason; if (this.lastPillKey !== null && k !== this.lastPillKey) { try { this.onModeChange(p); } catch { /* never break a call */ } } this.lastPillKey = k; }
 
@@ -241,12 +241,12 @@ export class AiClient {
   #stub(task, reason, detail) {
     return { task: String(task || 'chat'), brain: 'fast', model: 'safe-zero', ecoMode: false, hardStop: reason === 'cap', spendUsd: this.budget.snapshot().spendUsd, capUsd: this.budget.cap, notes: [], allowed: false, maxTokens: 0, pollIntervalMs: null, estCostUsd: 0, reason: detail };
   }
-  /** The Safe $0 reply: a witty built-in line. The bridge keeps running and nothing is charged. */
+  /** The No AI Mode reply: a witty built-in line. The bridge keeps running and nothing is charged. */
   #fallbackReply(task, prompt, { reason, decision, error = null, blocked = false }) {
     const text = this.#safeLine(task, prompt); this.stats.safeZeroFallbacks++;
     const why = reason === 'cap' ? 'Daily spend cap reached' : reason === 'rate-limit' ? 'The AI service is rate-limiting us' : reason === 'too-big' ? 'That image is too big for a paid AI call' : 'The AI service had a hiccup';
     this.#emitIfChanged();
-    return { ok: true, fallback: true, safeZero: true, blocked, reason, provider: 'safe-zero', model: decision?.model || 'safe-zero', text, decision: decision || this.#stub(task, reason, why), error, note: why + ': Safe $0 Mode is active. Zero-Credit Instant Triggers keep working.' };
+    return { ok: true, fallback: true, safeZero: true, blocked, reason, provider: 'safe-zero', model: decision?.model || 'safe-zero', text, decision: decision || this.#stub(task, reason, why), error, note: why + ': No AI Mode is active. Zero-Credit Instant Triggers keep working.' };
   }
 
   /**
@@ -285,7 +285,7 @@ export class AiClient {
     this.stats.lastProvider = r.provider;
     if (r.provider === 'demo') {
       this.stats.demo++; this.budget.reconcile(decision, 0, 0, { free: true }); // pretend replies cost nothing
-      return { ok: true, provider: 'demo', model: decision.model, text: image ? null : this.#demo(decision.task, prompt), decision, note: r.note || 'Safe $0 Mode: built-in reply' };
+      return { ok: true, provider: 'demo', model: decision.model, text: image ? null : this.#demo(decision.task, prompt), decision, note: r.note || 'Free replies: built-in reply' };
     }
     // v0.8.4 (M4/N12): never send a prompt to a remote OpenAI-compatible address when no API key is configured.
     if (r.provider === 'openai' && !r.apiKey && !urlIsLocal(r.baseUrl)) {

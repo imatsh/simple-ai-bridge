@@ -74,7 +74,7 @@ export const RELEASE_FILES = new Set([
   'public/index.html', 'public/overlay-scoreboard.html', 'public/overlay-subtitles.html', 'public/overlay.html', 'public/remote.html',
   'relay/cloudflare-worker.mjs', 'relay/wrangler.toml',
   'scripts/build-release.mjs',
-  'companion/README.md', 'companion/package.json', 'companion/squad.cjs', 'docs/AI-PARKOUR-SKILL.md', 'docs/media/01-first-run-safe-mode.png', 'docs/media/02-peace-of-mind-safety.png', 'docs/media/03-verify-files-warning-check.png', 'docs/media/04-spend-cap-and-undo.png', 'docs/media/05-local-ai-lessons.png', 'docs/media/safety-and-warnings.gif', 'docs/media/in-game-chaos-stage.png', 'docs/media/in-game-floor-is-lava-squad.png', 'docs/media/in-game-family-flat-plots.png',
+  'companion/README.md', 'companion/package.json', 'companion/squad.cjs', 'companion/buddy-brain.cjs', 'docs/AI-PARKOUR-SKILL.md', 'docs/media/01-first-run-safe-mode.png', 'docs/media/02-peace-of-mind-safety.png', 'docs/media/03-verify-files-warning-check.png', 'docs/media/04-spend-cap-and-undo.png', 'docs/media/05-local-ai-lessons.png', 'docs/media/safety-and-warnings.gif', 'docs/media/in-game-chaos-stage.png', 'docs/media/in-game-floor-is-lava-squad.png', 'docs/media/in-game-family-flat-plots.png',
   'docs/FREE-AI-STARTER.md',
   'packs/arcade/carnival.json',
   'roblox/SimpleAIBridge.luau', 'roblox/starter.rbxlx', 'roblox/starter.rbxl',
@@ -85,6 +85,7 @@ export const RELEASE_FILES = new Set([
   'src/presets.mjs', 'src/pro-modes.mjs', 'src/rcon.mjs', 'src/sabotage.mjs', 'src/server-doctor.mjs', 'src/spend-sim.mjs',
   'src/stage23.mjs', 'src/stream-hooks.mjs', 'src/streamdeck.mjs', 'src/triggers.mjs', 'src/tts-packs.mjs', 'src/world-memory.mjs', 'src/world-packs.mjs',
   'src/full-builds.mjs', 'src/flatten.mjs', 'src/mc-games.mjs', 'src/starter-world.mjs', 'src/buddy-mc.mjs', 'src/controller.mjs', 'src/block-pack.mjs', 'src/home-play.mjs',
+  'src/companion-host.mjs', 'src/extra-blocks.mjs', 'src/learning-setup.mjs',
   'skills/parkour-sprint.json', 'skills/home-obby.json', 'skills/home-treasure.json',
 ]);
 /** True when a relative path (forward slashes) is allowed in the release zip. */

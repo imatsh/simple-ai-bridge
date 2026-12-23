@@ -3,7 +3,7 @@
 // import from the dashboard, checks every pack against a strict schema, and runs it. Mini-games auto-sort the real
 // players on your home / LAN server into teams, announce timers and fun events, and tidy up afterwards (teams
 // removed, effects cleared, summoned mobs removed, builds undoable). Personality packs give the AI buddy a new voice
-// that works in Safe $0 Mode (canned lines), with a free local Ollama, or with any AI key.
+// that works in No AI Mode (canned lines), with a free local Ollama, or with any AI key.
 // Why it is safe: a pack is DATA, never code. It is read with JSON.parse only: no eval, no import(), no Function(),
 // nothing runnable. Only known fields are kept. Every command a pack can cause is built by this file from an
 // allowlist of effects, items, mobs, blocks, sounds and team colours; raw commands are limited to say, effect,
@@ -269,8 +269,8 @@ export class AddonPacks {
     this.activePersona = p.id; this.runs++;
     const greet = p.persona.lines.greet[crypto.randomInt(p.persona.lines.greet.length)];
     const spoken = this.personas ? this.personas.speak(greet, { persona: p.id }) : { text: greet };
-    this.emit('addon', { msg: '🎭 ' + p.name + ' is your AI buddy now' + (this.isSafeZero() ? ' (Safe $0: canned lines, costs nothing)' : '') });
-    return { ok: true, persona: p.id, name: p.name, line: spoken.text, safeZero: this.isSafeZero(), how: this.isSafeZero() ? 'Safe $0 Mode: ready-made lines, no AI calls.' : 'Uses this personality\'s style with your local Ollama or AI key, within your spend cap.' };
+    this.emit('addon', { msg: '🎭 ' + p.name + ' is your AI buddy now' + (this.isSafeZero() ? ' (No AI Mode: canned lines, costs nothing)' : '') });
+    return { ok: true, persona: p.id, name: p.name, line: spoken.text, safeZero: this.isSafeZero(), how: this.isSafeZero() ? 'No AI Mode: ready-made lines, no AI calls.' : 'Uses this personality\'s style with your local Ollama or AI key, within your spend cap.' };
   }
   banter(p) {
     const line = p.persona.banter[crypto.randomInt(p.persona.banter.length)];

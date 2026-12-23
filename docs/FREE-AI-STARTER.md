@@ -29,9 +29,16 @@ Roblox starter builds are `house`, `tower`, `castle`, `bridge`, `arch`, and `fer
 
 If you are an agent setting this up:
 
-1. Do not add a paid key unless the person asks.
-2. Leave voice off. It is optional and the app runs without it.
-3. Leave Check for Updates alone. It does nothing until a parent presses the button under **App & Updates**. Nothing updates in the background.
-4. Keep the public-server guard on. Home and private addresses are the default.
-5. After a game is connected, kids can type `menu`, `help`, `!games`, `!play obby`, `!stop`, and `!undo`, or use the Calm Home Starter Pack cards.
-6. Keep the work general, region-neutral, and safety-first. Do not add personal details.
+1. Download the zip from GitHub Releases.
+2. Unzip the folder. Do not start the app from inside the zip.
+3. Start it: Windows `01 - DOUBLE CLICK TO START.bat`, Mac `Start-SimpleAIBridge.command`, Linux `./start-simple-ai-bridge.sh`.
+4. Wait for the page, then finish setup. Choose Connect an AI Agent if you are the brain.
+5. Minecraft: start the private world, then join localhost. Roblox: open `roblox/starter.rbxlx`, allow HTTP, press Play.
+6. Keep the app open and connect to the MCP URL from the app.
+7. Use `buddy_status`, `buddy_radar`, and `buddy_steer` to see and move the real buddy.
+8. Do not add a paid key unless the person asks.
+9. Leave voice off. It is optional and the app runs without it.
+10. Leave Check for Updates alone. It does nothing until a parent presses the button under **App & Updates**.
+11. Keep the public-server guard on. Home and private addresses are the default.
+12. After a game is connected, kids can type `menu`, `help`, `!games`, `!play obby`, `!stop`, and `!undo`.
+13. Keep the work general, region-neutral, and safety-first. Do not add personal details.

@@ -36,7 +36,9 @@ import { NpcDirector, CHAOS_SQUADS } from './src/npcs.mjs';
 import { Arenas, WOW_KINDS } from './src/arenas.mjs';
 import { CaptureTheWool } from './src/capture-the-wool.mjs';
 import { Referees } from './src/referees.mjs';
-import { LocalLessons, LESSON_TOPICS, LESSON_OUTCOMES, MAX_LESSON_CHARS, MAX_LEARNED_BY_CHARS } from './src/local-learning.mjs';
+import { LocalLessons, LESSON_TOPICS, LESSON_OUTCOMES, MAX_LEARNED_BY_CHARS } from './src/local-learning.mjs';
+import { ensureCompanionPackages, startCompanion, waitForCompanion, companionFetch } from './src/companion-host.mjs';
+import { lessonsFileFor } from './src/learning-setup.mjs';
 import { safeSupportInfo } from './src/support-info.mjs';
 import { createCalmApi } from './src/calm-api.mjs';
 import { safeLocalePath } from './src/locales-pack.mjs';
@@ -188,8 +190,8 @@ export async function createApp(opts = {}) {
         // Stage 2: with a prompt, the chosen model is really called (Gemini / OpenAI-compatible / Ollama, or offline demo).
         if (a.prompt) {
           const g = await s23.ai.generate({ task: a.task, prompt: a.prompt, estTokensIn: a.estTokensIn });
-          aiPulse(g.fallback ? 'paused' : 'thinking', g.fallback ? 'Safe $0 Mode' : 'Thinking (' + g.decision.brain + ' brain)');
-          emit('ai', { msg: g.fallback ? 'Safe $0 Mode: ' + g.note : 'AI "' + g.decision.task + '" answered by ' + g.provider + ' (' + g.model + ')' });
+          aiPulse(g.fallback ? 'paused' : 'thinking', g.fallback ? 'No AI Mode' : 'Thinking (' + g.decision.brain + ' brain)');
+          emit('ai', { msg: g.fallback ? 'No AI Mode: ' + g.note : 'AI "' + g.decision.task + '" answered by ' + g.provider + ' (' + g.model + ')' });
           return { ...g.decision, reply: g.text, provider: g.provider, ok: g.ok, fallback: !!g.fallback, safeZero: !!g.safeZero, error: g.error ? redact(String(g.error), secretValues(config)) : null, usage: g.usage || null }; // M5 (Round 5): keys never echo back
         }
         const d = budget.route(a.task, { estTokensIn: a.estTokensIn, estTokensOut: a.estTokensOut, isFree: (m) => s23.ai.isFreeModel(m) });
@@ -369,9 +371,9 @@ export async function createApp(opts = {}) {
     'POST /api/license/activate': async (b) => { const r = license.activateKey(b.key); if (!r.ok) throw new ToolError(r.error); emit('license', { msg: 'License key activated. Thank you!' }); return r; },
     'POST /api/budget/simulate': async (b) => {
       needDemo();
-      // v0.8.3 (N6): the demo meter buttons only work while the AI itself is in demo / Safe $0 / local mode. With a paid
+      // v0.8.3 (N6): the demo meter buttons only work while the AI itself is in demo / No AI Mode / local mode. With a paid
       // AI live, or any real spend today, they are refused so they can never wipe or bend the real meter.
-      if (s23?.ai?.connection?.().mode === 'cloud') throw new ToolError('Demo spend buttons are off while a paid AI is connected, so the real spend meter can\'t be changed. Switch on Safe $0 Mode to use them.', 403);
+      if (s23?.ai?.connection?.().mode === 'cloud') throw new ToolError('Demo spend buttons are off while a paid AI is connected, so the real spend meter can\'t be changed. Switch on No AI Mode to use them.', 403);
       if (budget.realSpendUsd > 0) throw new ToolError('Demo spend buttons are off because real AI spend was recorded today. The real meter can only be reset with POST /api/budget/reset (confirm: true).', 403); const s = b.ratio !== undefined ? budget.setSpendRatio(b.ratio) : budget.addSpend(b.usd); emit('budget', { msg: 'Demo: spend set to ' + s.pct + '% of the daily cap' }); return { ok: true, ...s }; },
     'POST /api/budget/reset': async (b) => {
       if (b.confirm !== true) throw new ToolError('This clears today\'s real spend meter. Send confirm: true to reset it.', 409);
@@ -409,7 +411,7 @@ export async function createApp(opts = {}) {
     return true;
   };
   const setSecrets = (on) => { settings.data.secretsHidden = !!on; settings.save(); emit('secrets', { msg: on ? '🙈 Secrets hidden (OBS safe)' : '👀 Secrets shown: careful if you are live', hidden: !!on }); return { ok: true, secretsHidden: !!on }; };
-  const setSafeZero = (on) => { settings.data.safeZero = !!on; settings.save(); ai2.forceSafeZero = !!on; emit('ai', { msg: on ? '🛡️ Safe $0 Mode on: nothing can cost money. Your saved key is kept.' : 'Safe $0 Mode off: your saved AI key (if any) is used again, within your spend cap.', safeZero: !!on }); return { ok: true, safeZero: !!on, pill: ai2.pill() }; };
+  const setSafeZero = (on) => { settings.data.safeZero = !!on; settings.save(); ai2.forceSafeZero = !!on; emit('ai', { msg: on ? '🛡️ Paid AI off: nothing can cost money. Your saved key is kept.' : 'Paid AI is on again: your saved AI key (if any) is used, within your spend cap.', safeZero: !!on }); return { ok: true, safeZero: !!on, pill: ai2.pill() }; };
   const goCtx = () => ({ settings, features, config, budget, collab: s23.collab, conn, hooks, personas: s23.personas, emit, teams: TEAMS, configFile, setSecrets, setSafeZero, aiPulse, aiPill: () => ai2.pill() });
   function fireTestAlert(by = 'Test') {
     emit('trigger', { msg: '🎉 Test alert from ' + by + '! Your OBS overlay is working.', test: true });
@@ -438,7 +440,7 @@ export async function createApp(opts = {}) {
     '',
     'My setup: dashboard at ' + (app.url || 'http://localhost:' + config.port) + '/, MCP endpoint at ' + (app.url || 'http://localhost:' + config.port) + '/mcp (JSON-RPC 2.0, ' + Object.keys(tools).length + ' tools) or stdio via mcp-stdio.mjs.',
     'Live context: call world_brief (World Notebook) and get_lessons / GET /api/lessons ($0 Local Learning notebook) first, and save helpful findings with remember_lesson. Live game coords: GET /api/arena/parkour (pads[]), GET /api/referee (Floor Is Lava islands[], Build-Off pads/votePads), POST /api/treasure/hint.',
-    'Current vibe: ' + (settings.data.vibe ? VIBES[settings.data.vibe].name : 'none picked yet') + '. PG filter: ' + (features.pg ? 'on' : 'off') + '. Safe $0: ' + (settings.data.safeZero ? 'on' : 'off') + '.',
+    'Current vibe: ' + (settings.data.vibe ? VIBES[settings.data.vibe].name : 'none picked yet') + '. PG filter: ' + (features.pg ? 'on' : 'off') + '. No AI Mode: ' + (settings.data.safeZero ? 'on' : 'off') + '.',
     'Built-in triggers: ' + triggerIds.join(', ') + '.',
     'Co-host personas: hype_man, grumpy_boss, sneaky_spy, builder_buddy, clueless_rookie.',
     '',
@@ -447,8 +449,8 @@ export async function createApp(opts = {}) {
     '2. Write a new co-host persona (name, style prompt, 4 short lines for trigger / tip / idle / win).',
     '3. Audit the code: confirm there is no telemetry, no hidden network calls and no secrets in the repo, using llms.txt as the map, and list anything that does not match.',
     '',
-    'Optional In-World AI Squad Companion (companion/squad.cjs): lets physical AI buddy avatars log into Minecraft (True Free Roam, Follow Me, Bodyguard, Auto-Regroup, holdMs on http://127.0.0.1:3855) so players can watch AIs roam, stumble, and learn from GET /api/lessons. ALWAYS ask the player for their OK first before installing or running companion/ — clearly explain that core Simple AI Bridge has ZERO npm dependencies, while companion/ installs mineflayer + mineflayer-pathfinder inside companion/ only and requires a local/LAN server with online-mode=false for offline avatars.',
-    'Rules: keep everything family-friendly, never ask me for my API keys, tokens or passwords, and keep core Simple AI Bridge 100% zero npm dependencies (only install companion/ packages if the player explicitly says yes).',
+    'The real in-world buddy starts with the app. Use buddy_status, buddy_radar, and buddy_steer to see and move it. If the real buddy cannot start, the gentle armour-stand buddy is used instead.',
+    'Rules: keep everything family-friendly, never ask me for my API keys, tokens or passwords. Fighting stays off while PG-Safe is on.',
   ].join('\n');
   const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9.\-]{0,99}$/;
   Object.assign(routes, {
@@ -535,7 +537,7 @@ export async function createApp(opts = {}) {
     tokenOk: () => calmApi.parentOk(parentTok.value),
   } });
   const arenas = new Arenas({ conn, features, emit, now, npcs, players: () => addons.realPlayers(), aiRiddle: async (prompt) => {
-    // AI Treasure Master only when an AI is really switched on (never in Safe $0 Mode); otherwise a built-in riddle.
+    // AI Treasure Master only when an AI is really switched on (never in No AI Mode); otherwise a built-in riddle.
     if (ai3.forceSafeZero || ai3.connection().mode === 'safe-zero') return null;
     const r = await ai3.generate({ task: 'chat', prompt, system: 'You are a kind Treasure Master in a family Minecraft game. Reply with a short riddle only. Never use real names.' });
     return r && r.ok !== false && !r.fallback && r.provider !== 'demo' ? r.text : null;
@@ -595,7 +597,7 @@ export async function createApp(opts = {}) {
     handler: async (a) => ({ parkour: () => arenas.parkour(a), floor_is_lava: () => arenas.lavaArena(a), lucky_drop: () => arenas.luckyDrop(a), treasure_hunt: () => arenas.treasureHunt(a), build_off: () => arenas.buildOffArena(a), zombie_fort: () => arenas.zombieFort(a) }[a.kind] || (() => { throw new ToolError('Unknown arena'); }))(),
   };
   tools.addon_packs = {
-    description: 'Free Add-On Packs (co-op mini-games and AI buddy personalities). action: list | start | stop | banter. Mini-games auto-team the real players and tidy up afterwards; personalities change the AI buddy voice ($0 in Safe $0 Mode).',
+    description: 'Free Add-On Packs (co-op mini-games and AI buddy personalities). action: list | start | stop | banter. Mini-games auto-team the real players and tidy up afterwards; personalities change the AI buddy voice ($0 in No AI Mode).',
     inputSchema: obj({ action: { type: 'string', enum: ['list', 'start', 'stop', 'banter'] }, id: { type: 'string' } }),
     handler: async (a) => ((a.action || 'list') === 'list' ? { ok: true, ...addons.view() } : addons.run(a.id, { action: a.action })),
   };
@@ -615,15 +617,47 @@ export async function createApp(opts = {}) {
   // ------------------------------------------------------------------ v0.9.2 $0 Local Learning (shared lessons)
   // ONE shared notebook (data/lessons.json) for every connected AI companion: when one AI learns a trick, all of them
   // see it in get_lessons straight away. Strictly local: no network, no cloud or paid AI, $0.
-  const lessons = new LocalLessons({ file: path.join(dataDir, 'lessons.json'), now, filter: (t) => features.filterText(t) });
+  const lessons = new LocalLessons({
+    file: lessonsFileFor(calmApi.store.data.lessonsFolder, dataDir),
+    now,
+    filter: (t) => features.filterText(t),
+    enabled: () => (calmApi.store.data.learnAsked ? calmApi.store.data.learnOn === true : true),
+  });
   tools.remember_lesson = {
-    description: '$0 Local Learning: save ONE short lesson (max ' + MAX_LESSON_CHARS + ' characters) about what worked or failed in a game, e.g. "sprint-jump the 3-block parkour gaps". Saved locally on this computer only (data/lessons.json, no network, $0) and SHARED with every connected AI companion, so they all inherit it straight away. Set learnedBy to your companion name (optional). Same lesson twice = one entry; max 50, oldest pruned.',
-    inputSchema: obj({ text: { type: 'string', description: 'The lesson, one line' }, topic: { type: 'string', enum: LESSON_TOPICS }, outcome: { type: 'string', enum: LESSON_OUTCOMES }, learnedBy: { type: 'string', description: 'Which AI companion learned it (optional, up to ' + MAX_LEARNED_BY_CHARS + ' characters; default "squad")' } }, ['text']),
+    description: 'Local Learning: save one lesson about what worked or failed in a game, e.g. "sprint-jump the 3-block parkour gaps". Saved locally on this computer only and SHARED with every connected AI companion. Set learnedBy to your companion name (optional). Same lesson twice stays one entry. If a parent turned learning off, nothing is saved.',
+    inputSchema: obj({ text: { type: 'string', description: 'The lesson' }, topic: { type: 'string', description: 'Any short topic name. Suggested: ' + LESSON_TOPICS.join(', ') }, outcome: { type: 'string', enum: LESSON_OUTCOMES }, learnedBy: { type: 'string', description: 'Which AI companion learned it (optional, up to ' + MAX_LEARNED_BY_CHARS + ' characters; default "squad")' } }, ['text']),
     handler: async (a) => { const r = lessons.remember(a); emit('lessons', { msg: '🧠 New shared lesson (' + r.lesson.topic + ', ' + r.lesson.outcome + ') from ' + r.lesson.learnedBy, silent: true }); return r; },
+  };
+  tools.buddy_status = {
+    description: 'See the real in-world buddy: positions, follow target, radar summary, and whether the armour-stand fallback is in use.',
+    inputSchema: obj(),
+    handler: async () => {
+      try { return { ok: true, ...(await companionFetch('/status')).body, radar: (await companionFetch('/radar')).body.radar }; }
+      catch { return { ok: true, fallback: true, note: 'The real buddy is not running. The gentle armour-stand buddy is used instead.' }; }
+    },
+  };
+  tools.buddy_radar = {
+    description: 'In-world radar: nearby players, mobs, blocks, and heights around the buddy.',
+    inputSchema: obj(),
+    handler: async () => {
+      try { return (await companionFetch('/radar')).body; }
+      catch { return { ok: false, fallback: true, error: 'The real buddy is not running.' }; }
+    },
+  };
+  tools.buddy_steer = {
+    description: 'Steer the real buddy: follow, goto, fly, dig, undo-dig, say, place, item, or chat. Fighting stays off while PG-Safe is on.',
+    inputSchema: obj({ action: { type: 'string' }, player: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' }, z: { type: 'number' }, message: { type: 'string' }, block: { type: 'string' }, item: { type: 'string' }, text: { type: 'string' } }, ['action']),
+    handler: async (a) => {
+      const action = String(a.action || '');
+      const map = { follow: '/follow', goto: '/goto', fly: '/fly', dig: '/dig', 'undo-dig': '/undo-dig', say: '/say', place: '/place', item: '/item', chat: '/chat' };
+      if (!map[action]) throw new ToolError('Use follow, goto, fly, dig, undo-dig, say, place, item, or chat.');
+      try { return (await companionFetch(map[action], { method: action === 'radar' ? 'GET' : 'POST', body: a })).body; }
+      catch { return { ok: false, fallback: true, error: 'The real buddy is not running. The gentle armour-stand buddy is used instead.' }; }
+    },
   };
   tools.get_lessons = {
     description: '$0 Local Learning: read the SHARED lessons every connected AI companion has saved (newest first), optionally for one topic. Check this BEFORE retrying a tricky game (parkour, ctw, lava, treasure, zombies, buildoff, building) so you reuse what another AI already learned instead of re-trying from scratch. The "prompt" field is a compact, low-token block for small local models.',
-    inputSchema: obj({ topic: { type: 'string', enum: LESSON_TOPICS }, limit: { type: 'integer', description: '1-50, default 10' } }),
+    inputSchema: obj({ topic: { type: 'string', description: 'Optional topic filter' }, limit: { type: 'integer', description: 'How many to return. Default 10. Use 0 for every lesson.' } }),
     handler: async (a) => lessons.list({ topic: a.topic, limit: a.limit }),
   };
   tools.forget_note = {
@@ -642,7 +676,7 @@ export async function createApp(opts = {}) {
   routes['POST /api/notes/clear'] = async (b) => { if (b.confirm !== true) throw new ToolError('This forgets every note. Send confirm: true.', 409); return features.clearNotes(); };
   routes['GET /api/world-brief'] = async () => callTool('world_brief', {});
   // v0.9.2 $0 Local Learning: one shared lesson notebook on this computer.
-  routes['GET /api/lessons'] = async () => callTool('get_lessons', { limit: 50 });
+  routes['GET /api/lessons'] = async () => callTool('get_lessons', { limit: 10 });
   routes['POST /api/lessons'] = async (b) => callTool('remember_lesson', { text: b.text, topic: b.topic, outcome: b.outcome, ...(b.learnedBy !== undefined ? { learnedBy: b.learnedBy } : {}) });
   routes['POST /api/lessons/import'] = async (b) => { const r = lessons.importLessons(b.json !== undefined ? b.json : b); emit('lessons', { msg: '📥 Imported ' + r.added + ' lesson(s), merged ' + r.merged, silent: true }); return r; };
   routes['DELETE /api/lessons'] = async (b) => { npcs.verifyPin(b && b.pin, 'Clearing local AI lessons'); const r = lessons.clear({}); emit('lessons', { msg: '🧹 Local AI lessons cleared', silent: true }); return r; };
@@ -654,7 +688,7 @@ export async function createApp(opts = {}) {
     return { ok: true, mcpUrl, stdioScript: stdio, toolCount: Object.keys(tools).length, claudeDesktop, cursor,
       steps: ['Claude Desktop: Settings → Developer → Edit Config, paste the Claude Desktop block, save, then restart Claude Desktop.', 'Cursor: Settings → MCP → Add new MCP server (or edit .cursor/mcp.json), paste the Cursor block.', 'Keep Simple AI Bridge running while you chat. Your AI can call world_brief first to catch up on the World Notebook.'] };
   };
-  tools.safety_status = { description: 'Peace-of-Mind Safety Card: admin rights, startup/system folders, outside websites contacted this session, Safe $0, lane.', inputSchema: obj(), handler: async () => safetyStatus() };
+  tools.safety_status = { description: 'Peace-of-Mind Safety Card: admin rights, startup/system folders, outside websites contacted this session, No AI Mode, lane.', inputSchema: obj(), handler: async () => safetyStatus() };
 
   // ------------------------------------------------------------------ v0.8 Peace-of-Mind Pack
   function safetyStatus() {
@@ -670,7 +704,7 @@ export async function createApp(opts = {}) {
         '✅ Nothing installed: nothing was added to Windows or Mac startup, system folders or the registry.',
         out.outsideCount === 0 ? '✅ 0 outside websites contacted this session.' : 'ℹ️ ' + out.outsideCount + ' outside website' + (out.outsideCount === 1 ? '' : 's') + ' contacted this session (only things you switched on): ' + hosts.join(', '),
         lanOn() ? '📱 Phone / Tablet Remote is ON: devices on your home Wi-Fi can open it with your PIN. Nobody on the internet can.' : '🏠 Only this computer can open Simple AI Bridge.',
-        safeZero ? '💸 Safe $0 Mode: nothing can cost money.' : '💸 Your spend cap is $' + budget.snapshot().capUsd.toFixed(2) + ' a day. AI pauses when it is reached.',
+        safeZero ? '💸 No AI Mode: nothing can cost money.' : '💸 Your spend cap is $' + budget.snapshot().capUsd.toFixed(2) + ' a day. AI pauses when it is reached.',
       ],
       deleteNote: 'Want it gone forever? Just delete this one folder ("' + path.basename(appRoot) + '"). Nothing else was added to your computer.',
     };
@@ -686,7 +720,7 @@ export async function createApp(opts = {}) {
       'Version: ' + VERSION + ' | Node ' + process.versions.node + ' | ' + process.platform + ' ' + process.arch,
       'Lane: ' + lane + ' (' + LANES[lane].name + ') | Tab: ' + settings.data.uiMode + ' | Onboarding done: ' + (config.onboardingComplete === true),
       'Minecraft link: ' + st.mode + (st.lastError ? ' | last error: ' + st.lastError : ''),
-      'AI: ' + (pill ? pill.label : 'unknown') + ' | Safe $0: ' + (settings.data.safeZero ? 'on' : 'auto') + ' | Dry-Run: ' + (conn.dryRun ? 'on' : 'off') + ' | PG: ' + (features.pg ? 'on' : 'off') + ' | Secrets Hidden: ' + (settings.data.secretsHidden ? 'on' : 'off'),
+      'AI: ' + (pill ? pill.label : 'unknown') + ' | No AI Mode: ' + (settings.data.safeZero ? 'on' : 'auto') + ' | Dry-Run: ' + (conn.dryRun ? 'on' : 'off') + ' | PG: ' + (features.pg ? 'on' : 'off') + ' | Secrets Hidden: ' + (settings.data.secretsHidden ? 'on' : 'off'),
       'Spend: $' + b.spendUsd.toFixed(2) + ' of $' + b.capUsd.toFixed(2) + ' | AI calls: ' + b.calls + ' | Zero-credit actions: ' + b.zeroCreditCalls,
       'Phone remote: ' + (lanOn() ? 'on' : 'off') + ' | Outside websites this session: ' + out.outsideCount + (out.outsideCount ? ' (' + out.outside.map((h) => h.host + ' x' + h.count).join(', ') + ')' : ''),
       'Add-On Packs: ' + pv.packs.length + ' loaded (' + pv.builtinCount + ' built-in)' + (pv.problems.length ? ' | problems: ' + pv.problems.map((p) => p.file + ': ' + p.error).join('; ') : '') + (pv.active ? ' | playing: ' + pv.active.id : ''),
@@ -917,7 +951,17 @@ export async function createApp(opts = {}) {
             load: '!load sky-tower',
             undo: '!undo',
             stop: '!stop',
+            buddy: { method: 'POST', url: 'http://127.0.0.1:' + port + '/mcp', body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'buddy_status', arguments: {} } } },
           },
+          setup: [
+            'Download the zip from GitHub Releases.',
+            'Unzip the folder. Do not run it from inside the zip.',
+            'Windows: double-click 01 - DOUBLE CLICK TO START.bat. Mac: Start-SimpleAIBridge.command. Linux: ./start-simple-ai-bridge.sh',
+            'Wait for the page to open, then finish the three setup steps.',
+            'Minecraft: start the private world, then join localhost.',
+            'Roblox: open roblox/starter.rbxlx in Roblox Studio, allow HTTP requests, press Play.',
+            'Keep this app open. Then connect your agent to the MCP URL above.',
+          ],
           readMore: 'AGENT.md',
         };
         return json(res, 200, help);
@@ -1029,7 +1073,7 @@ export async function createApp(opts = {}) {
         if (!handler && tm && req.method === 'POST') handler = (b) => callTool(tm[1], b);
         if (!handler) return json(res, 404, { ok: false, error: 'No such endpoint: ' + req.method + ' ' + pathname });
         let body = {};
-        if (req.method === 'POST' || req.method === 'DELETE') { const raw = await readBody(req, BIG.test(pathname) ? 8 * 1024 * 1024 : 65536); if (raw.trim()) { try { body = JSON.parse(raw); } catch { throw new ToolError('Body must be valid JSON'); } if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new ToolError('Body must be a JSON object, like {"trigger":"fireworks"}'); } }
+        if (req.method === 'POST' || req.method === 'DELETE') { const raw = await readBody(req, BIG.test(pathname) || pathname === '/api/lessons/import' ? 8 * 1024 * 1024 : 65536); if (raw.trim()) { try { body = JSON.parse(raw); } catch { throw new ToolError('Body must be valid JSON'); } if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new ToolError('Body must be a JSON object, like {"trigger":"fireworks"}'); } }
         if (req.method === 'GET' && url.searchParams.get('pin')) body.pin = url.searchParams.get('pin');
         return json(res, 200, await handler(body));
       }
@@ -1054,6 +1098,16 @@ export async function createApp(opts = {}) {
       app.port = server.address().port; app.host = host;
       if (typeof calmApi.setListenPort === 'function') calmApi.setListenPort(app.port);
       app.url = 'http://' + (host === '0.0.0.0' || host === '::' ? 'localhost' : host) + ':' + app.port;
+      if (opts.startCompanion === true || process.env.SAB_START_COMPANION === '1') {
+        Promise.resolve().then(async () => {
+          try {
+            if (process.env.SAB_COMPANION_MOCK !== '1') ensureCompanionPackages({ root: appRoot });
+            const started = startCompanion({ root: appRoot, bridgePort: app.port, lessonsFile: lessonsFileFor(calmApi.store.data.lessonsFolder, dataDir), mock: process.env.SAB_COMPANION_MOCK === '1' });
+            app.companion = started.child;
+            await waitForCompanion({ tries: 12 });
+          } catch { app.companion = null; }
+        });
+      }
       if (host === '127.0.0.1' || host === 'localhost') {
         ipv6Server = http.createServer(onRequest);
         await new Promise((resolve) => {
@@ -1077,6 +1131,7 @@ export async function createApp(opts = {}) {
       await Promise.race([addons.close().catch(() => {}), new Promise((r) => { const t = setTimeout(r, 1500); t.unref?.(); })]); // tidy a running mini-game first
       npcs.stop(); arenas.stop(); await referees.stop('closed').catch(() => {}); s23.worldPacks.stop?.(); await ctw.stop('closed').catch(() => {});
       try { await calmApi.world.stop(); } catch { /* the private world is already stopped */ }
+      try { if (app.companion) app.companion.kill(); } catch { /* companion already stopped */ }
       conn.close(); s23.stop();
       await new Promise((r) => { server.close(() => r()); server.closeAllConnections?.(); });
       if (ipv6Server) await new Promise((r) => { ipv6Server.close(() => r()); ipv6Server.closeAllConnections?.(); ipv6Server = null; });
@@ -1091,7 +1146,7 @@ if (isMain) {
   process.on('unhandledRejection', (e) => console.error('\n  [Simple AI Bridge] Something went wrong in the background (kept running): ' + String(e?.message || e)));
   process.on('uncaughtException', (e) => console.error('\n  [Simple AI Bridge] Unexpected error (kept running): ' + String(e?.message || e)));
   let app;
-  try { app = await createApp(); await app.start(); }
+  try { process.env.SAB_START_COMPANION = process.env.SAB_START_COMPANION || '1'; app = await createApp(); await app.start(); }
   catch (e) {
     if (e?.code === 'EADDRINUSE') console.error('\n  Port is already in use. Simple AI Bridge is probably already running: open http://localhost:' + (app?.config?.port || 3850) + '/ in your browser.\n  (To run a second copy, start it with PORT=3900 node server.mjs)\n');
     else console.error('\n  Could not start Simple AI Bridge: ' + (e?.message || e) + '\n  Run "node setup.mjs --check" for a plain-English health check.\n');

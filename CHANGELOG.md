@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [1.0.0] - 2026-12-18
 
+### Added
+- The real in-world buddy starts with the app. The armour-stand buddy stays as the gentle fallback. Agents can see and steer the buddy through the app.
+- A per-profile parent switch can allow redstone and admin blocks while PG-Safe stays on.
+- Named builds are no longer capped at a small box. Huge castle, manor, keep, and huge house options are included. Undo keeps more builds.
+- Setup asks once whether the AI should learn. Lessons have no count or length cap. A big lessons file is imported in packets, and a repeated packet is not counted twice.
+- Clearer AI status words: No AI Mode, Paid AI off, and Free replies.
+
 ### Fixed
 - **Minecraft world packs**: Simple home, the dropdown, the typing box, and `!pack` now build the full Family Flat, Fort Battle, Streamer Stage, and Mega Collab worlds. The reply names what was built.
 - **Lived-in builds**: houses are bigger with rooms and furniture. Village squares have a well, benches, and lamps. Roblox towers, forts, and collab cabins are hollow and furnished. Blueprint castle towers are hollow, with a keep and rooms.

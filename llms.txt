@@ -16,7 +16,10 @@ Live Paper 1.21.6 playtest + GitHub release polish, each with tests in the "v0.9
 ## New in v0.9.2
 Public-release pack audit + $0 Local Learning, each with tests in the "v0.9.2" suite of test.mjs.
 - [src/referees.mjs](src/referees.mjs): backend referees (Referees class): Parkour Sprint Emerald Finish Pad winner + times + fireworks (onFinishPad), Floor Is Lava "touched the lava" checks after a 10 s grace (touchedLava, LAVA_GRACE_MS) with survivors, Team Build-Off vote count on the Red / Blue voting pads (own team's pad does not count), Zombie Wave Defense PG-Safe / Peaceful heads-up, keepInventory on (restored after), mobs cleared + time set day on Stop, victory fireworks. Timers are unref()'d.
-- [src/local-learning.mjs](src/local-learning.mjs): $0 Local Learning: ONE shared lesson notebook (data/lessons.json, max 50 x 160 chars, topics, worked / failed, learnedBy, de-duplicated, oldest pruned) for every connected AI companion; JSON / Markdown export and safe JSON import. Never calls any network or paid AI.
+- [src/local-learning.mjs](src/local-learning.mjs): Local Learning: ONE shared lesson notebook on this computer, with no count or length cap, free topics, packet import, and duplicate packets ignored. JSON / Markdown export and safe JSON import. Never calls any network or paid AI.
+- [src/companion-host.mjs](src/companion-host.mjs): starts the real buddy with the app and forwards local buddy calls.
+- [src/extra-blocks.mjs](src/extra-blocks.mjs): redstone and admin blocks a parent can allow per profile.
+- [src/learning-setup.mjs](src/learning-setup.mjs): learning folder choice and Open folder.
 - MCP tools: remember_lesson {text, topic, outcome, learnedBy} and get_lessons {topic, limit} (check before retrying a tricky game).
 - GET /api/lessons, POST /api/lessons {text, topic, outcome, learnedBy}, DELETE /api/lessons, GET /api/lessons/export?format=json|md (attachment download), POST /api/lessons/import {json}; GET /api/referee, POST /api/referee/votes.
 - src/arenas.mjs: Team Build-Off arena (buildOffArena, buildOffLayout, BUILD_THEMES, pickTheme), Zombie fort ring (zombieFort, fortLayout), Floor Is Lava islands 2 high, Treasure Hunt with rounds and per-player warmer / colder hints (endHunt). POST /api/arena also takes kind build_off | zombie_fort.
@@ -165,7 +168,7 @@ All on this computer only, except /remote and /api/remote/*, which a phone on yo
 - GET/POST /api/dryrun: Dry-Run Preview (commands go to the demo world and are reported in the feed).
 - GET /api/presets, POST /api/presets/apply {id}: the four vibes.
 - GET /api/preflight, POST /api/preflight/fix {id}: the Go-Live Check.
-- GET/POST /api/secrets, POST /api/safe-zero: Secrets Hidden and Safe $0 switches.
+- GET/POST /api/secrets, POST /api/safe-zero: Secrets Hidden and No AI Mode switches.
 - GET /api/overlays, POST /api/overlay/test: overlay links and the Fire Test Alert broadcast over /api/events.
 - GET /api/ai-prompt: the Copy AI Setup Prompt text (no secrets).
 - POST /api/connection/save {host, port, password}: saves RCON details to config.json (blank password keeps the old one).

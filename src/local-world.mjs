@@ -38,6 +38,10 @@ const SHAPE_WORDS = {
   secret_base: ['secret_base'],
   market_stall: ['stall', 'market'],
   village_square: ['village', 'square'],
+  manor: ['manor', 'mansion'],
+  keep: ['keep'],
+  huge_castle: ['huge_castle', 'great_hall'],
+  huge_house: ['huge_house', 'townhouse'],
 };
 const UNDO_LINE = /^!?\s*undo(\s+(that|it|last|build))?[.!?]*$/i;
 const PLAY_COMMANDS = new Set(['menu', 'help', 'games', 'play', 'stop', 'undo', 'build', 'day', 'clear', 'creative', 'survival', 'hint', 'save', 'load', 'saved', 'done', 'finish', 'tag', 'guide', 'fly', 'race', 'pack', 'flat', 'treasure', 'wave']);
@@ -377,7 +381,7 @@ export function serverPropertiesText(password, version, mode = 'creative', world
     'enable-rcon=true',
     'rcon.port=25575',
     'rcon.password=' + password,
-    'online-mode=true',
+    'online-mode=false',
     'motd=Private world on this computer',
     'level-name=' + worldFolderName(version),
     'spawn-protection=0',
@@ -413,9 +417,10 @@ export function createLocalWorld({
   gameMode = () => 'creative',
   worldType = () => 'default',
   runningVersion = '',
+  companionFly = null,
 } = {}) {
   const worldDir = path.join(root, 'worlds', 'private');
-  const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false, runningClientVersion: runningVersion, lastUndo: null, undoStack: [], undoByPlayer: new Map(), activeGame: null, lastPlayer: '', players: [], feedbackOff: false, undoSlot: 0, starterPlaced: false, firstStart: false, buddyOn: false, hunt: null, gameWatch: null, playerWatch: null };
+  const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false, runningClientVersion: runningVersion, lastUndo: null, undoStack: [], undoByPlayer: new Map(), activeGame: null, lastPlayer: '', players: [], feedbackOff: false, undoSlot: 0, starterPlaced: false, firstStart: false, buddyOn: false, hunt: null, gameWatch: null, playerWatch: null, buddyWatch: null };
   const chatCool = new Map();
   const gameDir = minecraftDir({ platform, env, home });
   const modeNow = () => (typeof gameMode === 'function' ? gameMode() : gameMode) === 'survival' ? 'survival' : 'creative';
@@ -1033,10 +1038,24 @@ export function createLocalWorld({
     stopPlayerWatch();
     state.playerWatch = setInterval(() => { Promise.resolve(listPlayers()).catch(() => {}); }, 2000);
     state.playerWatch.unref?.();
+    startBuddyWatch();
   }
   function stopPlayerWatch() {
     if (state.playerWatch) clearInterval(state.playerWatch);
     state.playerWatch = null;
+    stopBuddyWatch();
+  }
+  function startBuddyWatch() {
+    stopBuddyWatch();
+    state.buddyWatch = setInterval(() => {
+      const who = state.lastPlayer || (state.players[0] || '');
+      if (who) Promise.resolve(tickBuddy(who)).catch(() => {});
+    }, 1500);
+    state.buddyWatch.unref?.();
+  }
+  function stopBuddyWatch() {
+    if (state.buddyWatch) clearInterval(state.buddyWatch);
+    state.buddyWatch = null;
   }
 
   async function ensureBuddy(name) {
@@ -1063,8 +1082,15 @@ export function createLocalWorld({
 
   async function flyBuddy(name) {
     const pos = await playerPos(name || state.lastPlayer);
+    if (typeof companionFly === 'function') {
+      try {
+        const real = await companionFly(name || state.lastPlayer, pos);
+        if (real && real.ok) return { ok: true, real: true };
+      } catch { /* armour-stand fallback below */ }
+    }
     for (const cmd of flyAlongCommands(pos)) await rcon(cmd);
-    return { ok: true };
+    await rcon('tp @e[tag=sab_buddy,limit=1] ' + Math.round(pos.x + 2) + ' ' + Math.round((pos.y || 64) + 8) + ' ' + Math.round(pos.z));
+    return { ok: true, real: false };
   }
 
   async function huntHint(name) {

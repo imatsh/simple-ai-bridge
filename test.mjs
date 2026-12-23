@@ -320,7 +320,7 @@ describe('Stage 1 fun & safety modules', () => {
     const n = t.ctx.conn.demo.chat.length; await t.get('/api/players'); assert.equal(t.ctx.conn.demo.chat.length, n, 'no repeat welcomes');
   });
 
-  test('build_with_undo + undo_last_build restore blocks exactly; keeps last 5 snapshots', async () => {
+  test('build_with_undo + undo_last_build restore blocks exactly; keeps a long undo history', async () => {
     const demo = t.ctx.conn.demo;
     await t.ctx.conn.command('setblock 1 70 1 minecraft:gold_block');
     const b = (await t.post('/api/build', { x: 0, y: 70, z: 0, width: 3, height: 3, depth: 3, block: 'stone', shape: 'box', label: 'stone cube' })).body;
@@ -328,17 +328,18 @@ describe('Stage 1 fun & safety modules', () => {
     const u = (await t.post('/api/undo')).body; assert.equal(u.ok, true); assert.equal(u.undone, 'stone cube');
     assert.equal(demo.blockAt(1, 70, 1), 'gold_block'); assert.equal(demo.blockAt(0, 70, 0), 'air'); assert.equal(demo.blockAt(2, 72, 2), 'air');
     for (let i = 0; i < 6; i++) await t.post('/api/build', { x: 200 + i * 10, y: 70, z: 0, width: 2, height: 2, depth: 2, block: 'dirt', shape: 'box' });
-    assert.equal(t.ctx.features.history.length, 5);
-    for (let i = 0; i < 5; i++) assert.equal((await t.post('/api/undo')).body.ok, true);
+    assert.equal(t.ctx.features.history.length, 6);
+    for (let i = 0; i < 6; i++) assert.equal((await t.post('/api/undo')).body.ok, true);
     const none = (await t.post('/api/undo')).body; assert.equal(none.ok, false); assert.match(none.error, /Nothing to undo/);
-    assert.equal(demo.blockAt(250, 70, 0), 'air'); assert.equal(demo.blockAt(200, 70, 0), 'dirt', 'the oldest (6th) build is beyond the 5-snapshot window');
+    assert.equal(demo.blockAt(250, 70, 0), 'air'); assert.equal(demo.blockAt(200, 70, 0), 'air');
   });
 
   test('hollow house builds a shell; builds are validated and size-limited', async () => {
     const demo = t.ctx.conn.demo;
     await t.post('/api/build', { x: 300, y: 70, z: 300, width: 5, height: 4, depth: 5, block: 'oak_planks' });
     assert.equal(demo.blockAt(300, 70, 300), 'oak_planks'); assert.equal(demo.blockAt(302, 71, 302), 'air');
-    assert.equal((await t.post('/api/build', { x: 0, y: 0, z: 0, width: 64, height: 64, depth: 64, block: 'stone' })).status, 400);
+    assert.equal((await t.post('/api/build', { x: 0, y: 0, z: 0, width: 8, height: 8, depth: 8, block: 'stone' })).status, 200);
+    await t.post('/api/undo');
     assert.equal((await t.post('/api/build', { x: 0, y: 0, z: 0, block: 'stone; op me' })).status, 400);
     assert.equal((await t.post('/api/build', { x: 'abc', y: 0, z: 0 })).status, 400);
     await t.post('/api/undo');
@@ -1007,7 +1008,7 @@ describe('Safe $0 Mode (the default)', () => {
     const ai = new AiClient(c, { budget: b, fetchImpl: f, env, now: () => clock });
     const r = await ai.generate({ task: 'chat', prompt: 'hello' });
     assert.equal(r.ok, true); assert.equal(r.provider, 'demo'); assert.equal(f.calls.length, 0); assert.equal(b.snapshot().spendUsd, 0);
-    const s = ai.status(); assert.equal(s.safeZeroMode, true); assert.equal(s.pill.state, 'safe-zero'); assert.equal(s.pill.label, 'Safe $0 Mode (No API Key)');
+    const s = ai.status(); assert.equal(s.safeZeroMode, true); assert.equal(s.pill.state, 'safe-zero'); assert.equal(s.pill.label, 'No AI Mode');
     assert.equal(s.envKeyFallbackAllowed, false); assert.deepEqual(s.envKeysIgnored, ['GEMINI_API_KEY', 'OPENAI_API_KEY']);
     assert.ok(!JSON.stringify(s).includes('env-gem') && !JSON.stringify(s).includes('env-oai'), 'key values never appear in status');
     // opt in
@@ -1022,11 +1023,11 @@ describe('Safe $0 Mode (the default)', () => {
     try {
       const t = await boot();
       const st = (await t.get('/api/status')).body;
-      assert.equal(st.version, '1.0.0'); assert.equal(st.pill.state, 'safe-zero'); assert.equal(st.pill.label, 'Safe $0 Mode (No API Key)'); assert.equal(st.safeZeroMode, true);
+      assert.equal(st.version, '1.0.0'); assert.equal(st.pill.state, 'safe-zero'); assert.equal(st.pill.label, 'No AI Mode'); assert.equal(st.safeZeroMode, true);
       assert.deepEqual(st.envKeysIgnored.sort(), ['GEMINI_API_KEY', 'OPENAI_API_KEY']); assert.ok(!JSON.stringify(st).includes('leaky-key'));
       const r = await t.tool('route_ai_task', { task: 'chat', prompt: 'hi' }); assert.equal(r.data.ok, true); assert.notEqual(r.data.provider, 'gemini');
       assert.equal(ONE(t).spendUsd, 0); assert.equal(externalCalls.length, 0);
-      assert.equal((await t.get('/api/state')).body.status.pill.label, 'Safe $0 Mode (No API Key)');
+      assert.equal((await t.get('/api/state')).body.status.pill.label, 'No AI Mode');
     } finally { delete process.env.GEMINI_API_KEY; delete process.env.OPENAI_API_KEY; }
   });
   test('rate limit, error and cap mid-stream drop into Safe $0 fallback lines, set the pill, then recover', async () => {
@@ -1037,15 +1038,15 @@ describe('Safe $0 Mode (the default)', () => {
     assert.equal(ai.pill().state, 'connected');
     const r1 = await ai.generate({ task: 'chat', prompt: 'a' });
     assert.equal(r1.ok, true); assert.equal(r1.fallback, true); assert.equal(r1.reason, 'rate-limit'); assert.ok(Object.values(SAFE_ZERO_LINES).flat().includes(r1.text));
-    let s = ai.status(); assert.equal(s.safeZeroFallbackActive, true); assert.equal(s.fallbackReason, 'rate-limit'); assert.equal(s.pill.state, 'fallback'); assert.match(s.pill.label, /Safe \$0 Mode Active/);
+    let s = ai.status(); assert.equal(s.safeZeroFallbackActive, true); assert.equal(s.fallbackReason, 'rate-limit'); assert.equal(s.pill.state, 'fallback'); assert.match(s.pill.label, /Paid AI off/);
     assert.ok(b.snapshot().spendUsd > 0, 'post-send HTTP error keeps reserved charge (S1)');
     const n = f.calls.length; const r2 = await ai.generate({ task: 'chat', prompt: 'b' }); assert.equal(r2.fallback, true); assert.equal(f.calls.length, n, 'cooldown: no hammering the provider');
     clock += 61000; mode = 200;
     const r3 = await ai.generate({ task: 'chat', prompt: 'c' }); assert.equal(r3.text, 'fine'); assert.equal(ai.pill().state, 'connected'); assert.equal(ai.stats.recoveries, 1);
-    mode = 500; clock += 61000; const r4 = await ai.generate({ task: 'chat', prompt: 'd' }); assert.equal(r4.reason, 'error'); assert.match(ai.pill().label, /^AI Error/);
+    mode = 500; clock += 61000; const r4 = await ai.generate({ task: 'chat', prompt: 'd' }); assert.equal(r4.reason, 'error'); assert.match(ai.pill().label, /Paid AI off/);
     clock += 61000; mode = 200; await ai.generate({ task: 'chat', prompt: 'e' });
     b.setSpendRatio(1); const r5 = await ai.generate({ task: 'build', prompt: 'f' });
-    assert.equal(r5.blocked, true); assert.equal(r5.fallback, true); assert.equal(r5.reason, 'cap'); assert.equal(ai.pill().label, 'Cap Hit → Safe $0 Mode Active'); assert.equal(ai.status().safeZeroFallbackActive, true);
+    assert.equal(r5.blocked, true); assert.equal(r5.fallback, true); assert.equal(r5.reason, 'cap'); assert.equal(ai.pill().label, 'Paid AI off'); assert.equal(ai.status().safeZeroFallbackActive, true);
     assert.ok(seen.includes('fallback') && seen.includes('connected'), 'onModeChange fired for both directions');
   });
   test('Ollama is opt-in, local-only, detected with a short timeout, and costs $0', async () => {
@@ -1155,7 +1156,7 @@ describe('What Would Tonight Cost? (Dry-Run Spend Simulator)', () => {
   });
   test('index.html has the What Would Tonight Cost? panel with presets, caps, race bars, callouts and Use This Cap', async () => {
     const t = await boot(); const html = await (await fetch(t.base + '/index.html')).text();
-    for (const s of ['What Would Tonight Cost?', 'Simulation Only — $0.00 Real Spend', 'My Cap', 'Raw token details', 'Use This Cap', 'id="simPlain"', 'id="simBridge"', 'id="calEco"', 'id="calCap"', '/api/demo/spend-sim', '/api/demo/spend-sim/apply', '80% Eco-Mode', 'Safe $0 Mode']) assert.ok(html.includes(s), 'missing ' + s);
+    for (const s of ['What Would Tonight Cost?', 'Simulation Only — $0.00 Real Spend', 'My Cap', 'Raw token details', 'Use This Cap', 'id="simPlain"', 'id="simBridge"', 'id="calEco"', 'id="calCap"', '/api/demo/spend-sim', '/api/demo/spend-sim/apply', '80% Eco-Mode', 'No AI Mode']) assert.ok(html.includes(s), 'missing ' + s);
   });
 });
 
@@ -1191,11 +1192,11 @@ describe('Launchers, HTML sanity, setup wizard, server hardening', () => {
   test('setup wizard: piped answers work, an existing env key is NOT used unless you opt in, and the question is worded plainly', () => {
     const run = (answers, extraEnv = {}) => { const d = mkTmp(); const cfg = path.join(d, 'config.json'); const r = spawnSync(process.execPath, [path.join(ROOT, 'setup.mjs')], { encoding: 'utf8', input: answers, env: { ...process.env, GEMINI_API_KEY: 'abc', CONNECTOR_CONFIG: cfg, CHECK_SKIP_PORT: '1', DATA_DIR: path.join(d, 'data'), ...extraEnv }, timeout: 20000 }); return { r, cfg: fs.existsSync(cfg) ? JSON.parse(fs.readFileSync(cfg, 'utf8')) : null }; };
     const stay = run('y\n\n\n\n\n\n\n\n'); assert.equal(stay.r.status, 0, stay.r.stderr);
-    assert.match(stay.r.stdout, /We spotted an existing key on your PC \(GEMINI_API_KEY\) — stay in Safe \$0 Mode \(default\) or opt in to use it\?/); assert.equal(stay.cfg.ai.allowEnvKeyFallback, false); assert.equal(stay.cfg.ai.gemini.apiKey, '');
+    assert.match(stay.r.stdout, /We spotted an existing key on your PC \(GEMINI_API_KEY\) — stay in No AI Mode \(default\) or opt in to use it\?/); assert.equal(stay.cfg.ai.allowEnvKeyFallback, false); assert.equal(stay.cfg.ai.gemini.apiKey, '');
     const use = run('y\n\n\n\n\nuse\n\n\n'); assert.equal(use.cfg.ai.allowEnvKeyFallback, true);
     const yes = spawnSync(process.execPath, [path.join(ROOT, 'setup.mjs'), '--yes'], { encoding: 'utf8', env: { ...process.env, GEMINI_API_KEY: 'abc', CONNECTOR_CONFIG: path.join(mkTmp(), 'c.json'), CHECK_SKIP_PORT: '1', DATA_DIR: mkTmp() }, timeout: 20000 }); assert.equal(yes.status, 0);
     const chk = spawnSync(process.execPath, [path.join(ROOT, 'setup.mjs'), '--check'], { encoding: 'utf8', env: { ...process.env, GEMINI_API_KEY: 'abc', CHECK_SKIP_PORT: '1', DATA_DIR: mkTmp() }, timeout: 20000 });
-    assert.equal(chk.status, 0); assert.match(chk.stdout, /Safe \$0 Mode/); assert.match(chk.stdout, /NOT used/); assert.ok(!chk.stdout.includes('Gemini key set'));
+    assert.equal(chk.status, 0); assert.match(chk.stdout, /No AI Mode/); assert.match(chk.stdout, /NOT used/); assert.ok(!chk.stdout.includes('Gemini key set'));
   });
   test('setup wizard survives a corrupt config.json (keeps a .bak) instead of crashing', () => {
     const d = mkTmp(); const cfg = path.join(d, 'config.json'); fs.writeFileSync(cfg, '{not json');
@@ -1845,7 +1846,7 @@ describe('v0.7: Pre-Flight Go-Live Check', () => {
     await t.post('/api/pg', { on: false }); await t.post('/api/secrets', { hidden: false }); t.ctx.s23.collab.setShield({ maxMobs: 100, maxExplosions: 40, windowMs: 15000 }); t.ctx.conn.mode = 'rcon';
     let p = (await t.get('/api/preflight')).body;
     assert.deepEqual(p.items.map((i) => i.id), ['secrets', 'spend', 'pg', 'lag', 'undo']);
-    assert.deepEqual(p.items.map((i) => i.label), ['Secrets Hidden (OBS Safe)', 'Spend Cap / Safe $0 Mode', 'PG / Sponsor Filter', 'Lag Shield Ready', 'World Backup / Undo Ready']);
+    assert.deepEqual(p.items.map((i) => i.label), ['Secrets Hidden (OBS Safe)', 'Spend Cap / Paid AI off', 'PG / Sponsor Filter', 'Lag Shield Ready', 'World Backup / Undo Ready']);
     assert.equal(p.ready, 0); assert.ok(p.items.every((i) => i.status === 'amber' && i.fix));
     for (const i of p.items) { const r = await t.post('/api/preflight/fix', { id: i.id }); assert.equal(r.status, 200); assert.equal(r.body.items.find((x) => x.id === i.id).status, 'green', i.id); }
     p = (await t.get('/api/preflight')).body; assert.equal(p.allGreen, true); assert.match(p.headline, /All green/);
@@ -2701,9 +2702,9 @@ describe('v0.8.1: World Notebook, Connect My AI, MCP checks and hardening', () =
   });
   test('Connect My AI settings, /llms.txt and the tool count', async () => {
     const t = await boot(); const c = (await t.get('/api/connect-ai')).body;
-    assert.equal(c.toolCount, 57); assert.match(c.mcpUrl, /^http:\/\/localhost:\d+\/mcp$/);
+    assert.equal(c.toolCount, 60); assert.match(c.mcpUrl, /^http:\/\/localhost:\d+\/mcp$/);
     assert.match(c.claudeDesktop.mcpServers['simple-ai-bridge'].args[0], /mcp-stdio\.mjs$/); assert.equal(c.cursor.mcpServers['simple-ai-bridge'].url, c.mcpUrl);
-    assert.equal((await t.mcp('tools/list', {})).result.tools.length, 57);
+    assert.equal((await t.mcp('tools/list', {})).result.tools.length, 60);
     const r = await fetch(t.base + '/llms.txt'); assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/plain/); assert.match(await r.text(), /Version 1\.0\.0\./);
   });
   test('MCP rejects bad ids, params and arguments without crashing', async () => {
@@ -2734,13 +2735,13 @@ describe('v0.8.1: World Notebook, Connect My AI, MCP checks and hardening', () =
   });
   test('mcp-stdio.mjs forwards to this computer only and explains when the bridge is off', async () => {
     const m = await import('./mcp-stdio.mjs'); assert.match(m.MCP_URL, /^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
-    const t = await boot(); const ok = await m.forward({ jsonrpc: '2.0', id: 7, method: 'tools/list' }, { url: t.base + '/mcp' }); assert.equal(ok.id, 7); assert.equal(ok.result.tools.length, 57);
+    const t = await boot(); const ok = await m.forward({ jsonrpc: '2.0', id: 7, method: 'tools/list' }, { url: t.base + '/mcp' }); assert.equal(ok.id, 7); assert.equal(ok.result.tools.length, 60);
     const off = await m.forward({ jsonrpc: '2.0', id: 8, method: 'tools/list' }, { url: 'http://127.0.0.1:9/mcp' }); assert.equal(off.error.code, -32000); assert.match(off.error.message, /not running/);
     assert.equal(await m.forward({ jsonrpc: '2.0', method: 'notifications/initialized' }, { url: 'http://127.0.0.1:9/mcp' }), null);
   });
   test('docs: v0.8.1 section, no stale undo or relay names, banned licence words absent', () => {
     const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'), setup = fs.readFileSync(path.join(ROOT, 'SETUP.md'), 'utf8'), help = fs.readFileSync(path.join(ROOT, 'HELP.md'), 'utf8');
-    assert.match(readme, /Simple AI Bridge/); assert.match(setup, /176 × 176/); assert.doesNotMatch(setup + help, /512 blocks apart|512 × 512/);
+    assert.match(readme, /Simple AI Bridge/); assert.match(setup, /256 × 256/); assert.doesNotMatch(setup + help, /512 blocks apart|512 × 512/);
     assert.doesNotMatch(setup, /umac-/); assert.ok(fs.existsSync(path.join(ROOT, 'mcp-stdio.mjs')));
     for (const f of ['README.md', 'SETUP.md', 'HELP.md', 'FAQ.md', 'llms.txt', 'src/license.mjs', 'public/index.html']) assert.doesNotMatch(fs.readFileSync(path.join(ROOT, f), 'utf8'), /honou?r system|no hard[ ]lockout|never[ ]locks/i, f);
   });
@@ -2916,7 +2917,8 @@ describe('v0.8.2: blind QA regressions (spend cap, PG-Safe, strict numbers, onbo
   test('B9: strict numbers: booleans, arrays, hex strings, NaN and Infinity are refused, sizes are not silently changed', async () => {
     for (const [v, ok] of [[5, true], ['5', true], ['-2.5', true], [true, false], [[5], false], ['0x10', false], ['1e3', false], [NaN, false], [Infinity, false], ['', false], [null, false]]) assert.equal(Number.isFinite(strictNumber(v)), ok, JSON.stringify(v));
     const t = await boot();
-    for (const width of [true, [5], '0x10', 0, -4, 65, 1000, 'abc']) { const r = await t.post('/api/build', { x: 0, y: 64, z: 0, width }); assert.equal(r.status, 400, 'width ' + JSON.stringify(width)); }
+    for (const width of [true, [5], '0x10', 0, -4, 'abc']) { const r = await t.post('/api/build', { x: 0, y: 64, z: 0, width }); assert.equal(r.status, 400, 'width ' + JSON.stringify(width)); }
+    assert.equal((await t.post('/api/build', { x: 0, y: 64, z: 0, width: 65, height: 1, depth: 1, block: 'stone', shape: 'box' })).status, 200);
     for (const x of [true, [5], '0x10']) { const r = await t.post('/api/build', { x, y: 64, z: 0 }); assert.equal(r.status, 400, 'x ' + JSON.stringify(x)); }
     assert.equal((await t.post('/api/build', { x: 0, y: 64, z: 0, width: '6', height: 3, depth: 4 })).status, 200);
     for (const capUsd of [true, [5], '0x10', 'Infinity', '1e1']) { const r = await t.post('/api/demo/spend-sim/apply', { capUsd, confirm: true }); assert.equal(r.status, 400, 'capUsd ' + JSON.stringify(capUsd)); }
@@ -2968,8 +2970,8 @@ describe('v0.8.2: blind QA regressions (spend cap, PG-Safe, strict numbers, onbo
 
   test('onboarding: the banner does not say "No API Key" when a custom provider address is set', async () => {
     const { c, b } = mkBudget({ ai: { openai: { baseUrl: 'https://my-proxy.example.net/v1' } } }); const ai = new AiClient(c, { budget: b, fetchImpl: mockFetch(() => [500, {}]), now: () => clock });
-    assert.notEqual(ai.pill().label, 'Safe $0 Mode (No API Key)'); assert.match(ai.pill().label, /Custom AI address/); assert.equal(ai.pill().state, 'safe-zero');
-    const { c: c0, b: b0 } = mkBudget(); assert.equal(new AiClient(c0, { budget: b0, now: () => clock }).pill().label, 'Safe $0 Mode (No API Key)');
+    assert.notEqual(ai.pill().label, 'No AI Mode'); assert.match(ai.pill().label, /Custom AI address/); assert.equal(ai.pill().state, 'safe-zero');
+    const { c: c0, b: b0 } = mkBudget(); assert.equal(new AiClient(c0, { budget: b0, now: () => clock }).pill().label, 'No AI Mode');
   });
 
   test('onboarding: non-interactive setup stops cleanly when the answers run out (nothing saved, exit 1)', () => {
@@ -4301,22 +4303,22 @@ describe('v0.9.2: release-ready packs (backend referees) + $0 Local Learning', (
     const cp = new ChallengePacks(); assert.equal(cp.get('floor_is_lava').id, 'lava_bridge_dash', 'the old id still finds the renamed pack');
   });
 
-  test('$0 Local Learning: caps, 160 chars, topics, dedupe, oldest pruned, privacy refusals, compact prompt', async () => {
-    const { LocalLessons, MAX_LESSONS, MAX_LESSON_CHARS, cleanLearnedBy, lessonPrompt } = await import('./src/local-learning.mjs');
-    assert.equal(MAX_LESSONS, 50); assert.equal(MAX_LESSON_CHARS, 160);
+  test('$0 Local Learning: no caps, free topics, dedupe, privacy refusals, compact prompt', async () => {
+    const { LocalLessons, cleanLearnedBy, lessonPrompt } = await import('./src/local-learning.mjs');
     let now = 1; const file = path.join(mkTmp(), 'lessons.json'); const L = new LocalLessons({ file, now: () => now++ });
     const a = L.remember({ text: 'Sprint-jump the 3-block gaps', topic: 'parkour', outcome: 'worked' }); assert.equal(a.lesson.learnedBy, 'squad'); assert.equal(a.shared, true); assert.match(a.message, /shared with every connected AI/);
-    const dup = L.remember({ text: '  sprint-jump THE 3-block gaps!! ', topic: 'parkour' }); assert.equal(dup.duplicate, true); assert.equal(dup.count, 1); assert.equal(dup.lesson.times, 2);
-    assert.equal(L.remember({ text: 'x'.repeat(400), topic: 'general' }).lesson.text.length, 160);
+    const dup = L.remember({ text: '  sprint-jump THE 3-block gaps!! ', topic: 'parkour' }); assert.equal(dup.duplicate, true); assert.equal(dup.count, 1); assert.equal(dup.lesson.times, 1);
+    assert.equal(L.remember({ text: 'x'.repeat(400), topic: 'general' }).lesson.text.length, 400);
     assert.equal(L.remember({ text: 'line one\nline two', topic: 'general' }).lesson.text, 'line one line two');
     for (const bad of ['see https://example.com', 'mail me at a' + '@' + 'b.co', 'call 04' + '00 000 ' + '000', '']) assert.throws(() => L.remember({ text: bad }), bad || 'empty');
-    assert.throws(() => L.remember({ text: 'ok', topic: 'banana' })); assert.throws(() => L.remember({ text: 'ok', outcome: 'maybe' }));
+    assert.equal(L.remember({ text: 'ok banana tip', topic: 'banana' }).lesson.topic, 'banana'); assert.throws(() => L.remember({ text: 'ok', outcome: 'maybe' }));
     assert.equal(cleanLearnedBy('  <Bot>{A}  '), 'Bot A'); assert.equal(cleanLearnedBy(''), 'squad'); assert.equal(cleanLearnedBy('x'.repeat(80)).length, 32);
     for (let i = 0; i < 60; i++) L.remember({ text: 'tip number ' + i, topic: 'building' });
-    assert.equal(L.lessons.length, 50); assert.ok(!L.lessons.some((l) => l.text === 'Sprint-jump the 3-block gaps'), 'oldest pruned');
-    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).lessons.length, 50, 'saved to data/lessons.json');
-    assert.equal(new LocalLessons({ file }).lessons.length, 50, 'survives a restart');
+    assert.ok(L.lessons.length >= 60); assert.ok(L.lessons.some((l) => l.text === 'Sprint-jump the 3-block gaps'), 'old lessons stay');
+    assert.ok(JSON.parse(fs.readFileSync(file, 'utf8')).lessons.length >= 60, 'saved to data/lessons.json');
+    assert.ok(new LocalLessons({ file }).lessons.length >= 60, 'survives a restart');
     const top = L.list({ topic: 'building', limit: 3 }); assert.equal(top.count, 3); assert.equal(top.lessons[0].text, 'tip number 59');
+    const many = L.list({ topic: 'building', limit: 0 }); assert.ok(many.count >= 60);
     assert.match(lessonPrompt([{ topic: 'ctw', outcome: 'failed', text: 'rushing alone', learnedBy: 'BotA' }]), /^Lessons from past games.*\n- ctw: rushing alone \(BotA\)$/);
     assert.equal(L.clear({ topic: 'building' }).count, L.lessons.length);
     for (const f of ['local-learning.mjs', 'referees.mjs']) { const src = fs.readFileSync(path.join(ROOT, 'src', f), 'utf8'); assert.ok(!/fetch\(|node:https?|node:net|WebSocket|import\(/.test(src), f + ' never touches the network'); }
@@ -4351,16 +4353,17 @@ describe('v0.9.2: release-ready packs (backend referees) + $0 Local Learning', (
     const md = await em.text(); assert.match(md, /^# Simple AI Bridge: lessons from past games/); assert.match(md, /## Parkour\n\n- Failed \(avoid\): Jumping straight at pad 7 falls short/); assert.match(md, /## Lava\n\n- Worked: Place blocks .* \(learned by HelperBot\)/);
     const d = await fetch(t.base + '/api/lessons', { method: 'DELETE' }).then((r) => r.json()); assert.equal(d.cleared, 2); assert.equal((await t.get('/api/lessons')).body.total, 0);
     // Import the backup back, plus junk that must be cleaned or skipped.
-    exp.lessons.push({ text: 'x'.repeat(300), topic: 'general', learnedBy: '<b>Evil</b>{}' }, { text: 'see https://example.com', topic: 'general' }, { text: 'ok', topic: 'banana' }, 'not a lesson', { text: exp.lessons[0].text, topic: exp.lessons[0].topic });
+    exp.lessons.push({ text: 'x'.repeat(300), topic: 'general', learnedBy: '<b>Evil</b>{}' }, { text: 'see https://example.com', topic: 'general' }, { text: 'ok banana', topic: 'banana' }, 'not a lesson', { text: exp.lessons[0].text, topic: exp.lessons[0].topic });
     const im = await t.post('/api/lessons/import', { json: JSON.stringify(exp) }); assert.equal(im.status, 200, JSON.stringify(im.body));
-    assert.equal(im.body.added, 3); assert.equal(im.body.merged, 1); assert.equal(im.body.skipped, 3);
-    const after = (await t.get('/api/lessons')).body.lessons; const long = after.find((l) => l.topic === 'general');
-    assert.equal(long.text.length, 160); assert.equal(long.learnedBy, 'b Evil b');
+    assert.equal(im.body.added, 4); assert.equal(im.body.merged, 1); assert.equal(im.body.skipped, 2);
+    const after = (await t.tool('get_lessons', { limit: 0 })).data.lessons; const long = after.find((l) => l.topic === 'general' && l.text.length === 300);
+    assert.equal(long.text.length, 300); assert.equal(long.learnedBy, 'b Evil b');
     const many = { lessons: Array.from({ length: 120 }, (_, i) => ({ text: 'imported tip ' + i, topic: 'building' })) };
-    const big = await t.post('/api/lessons/import', many); assert.equal(big.body.count, 50, 'never more than 50'); assert.ok(big.body.pruned > 0);
-    assert.equal((await t.post('/api/lessons/import', { lessons: Array.from({ length: 201 }, () => ({ text: 'a' })) })).status, 400, 'too many in one file');
+    const big = await t.post('/api/lessons/import', many); assert.ok(big.body.count >= 120);
+    const again = await t.post('/api/lessons/import', many); assert.ok(again.body.repeatedPackets >= 1);
+    assert.equal((await t.post('/api/lessons/import', { lessons: Array.from({ length: 201 }, (_, i) => ({ text: 'packet tip ' + i })) })).status, 200);
     assert.equal((await t.post('/api/lessons/import', { json: '{nope' })).status, 400);
-    assert.equal((await t.post('/api/lessons/import', { json: 'x'.repeat(65 * 1024) })).status >= 400, true, 'too big');
+    assert.equal((await t.post('/api/lessons/import', { json: 'x'.repeat(65 * 1024) })).status >= 400, true, 'invalid json still refused');
     const h = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
     for (const s of ['Local AI Lessons ($0)', 'Download (.json)', 'Download for Any AI (.md)', 'Import (.json)', 'Your lessons belong to you', '/api/lessons/export?format=md', 'wipes everything your AI companions have learned', 'Download (.json)" first']) assert.ok(h.includes(s), s);
     assert.ok(h.indexOf("confirm('⚠️ Clear ALL lessons?") < h.indexOf("fetch('/api/lessons', { method: 'DELETE' })"), 'warning comes before the delete');
@@ -5206,6 +5209,9 @@ describe('Phase 3: Cosmo fixes and worldwide PII', () => {
     assert.equal(blockAllowed('lava', { pg: false }), true);
     assert.equal(blockAllowed('command_block', { pg: false }), false);
     assert.equal(blockAllowed('bedrock', { pg: false }), false);
+    assert.equal(blockAllowed('command_block', { pg: true, extraBlocks: true }), true);
+    assert.equal(blockAllowed('redstone_wire', { pg: true, extraBlocks: true }), true);
+    assert.equal(blockAllowed('redstone_wire', { pg: true }), false);
     const skills = loadStarterSkills(path.join(ROOT, 'skills'));
     assert.ok(skills.some((s) => s.id === 'wave-hello'));
     assert.ok(skills.every((s) => s.format === 'simple-ai-bridge-skill'));
@@ -7575,6 +7581,99 @@ describe('v1 connected packs, lived-in builds, and saved-build dropdown', () => 
     assert.match(said.join(' | '), /stage, screen, podium, and seats/);
   });
 });
+
+describe('v1 full buddy, extra blocks, lessons, and builds', () => {
+  test('buddy brain follows, radars, fights only when unlocked, and keeps lessons', async () => {
+    const brain = await import('./companion/buddy-brain.cjs');
+    assert.equal(brain.buddyNameFor('Alex'), 'Buddy_Alex');
+    assert.equal(brain.fightAllowed({ pgSafe: true, fightUnlocked: true }), false);
+    assert.equal(brain.fightAllowed({ pgSafe: false, fightUnlocked: true }), true);
+    assert.equal(brain.digAllowed({ canDig: true, familyBuilt: true }), false);
+    const radar = brain.radarFromWorld({ x: 0, y: 70, z: 0 }, { players: [{ name: 'Alex', pos: { x: 3, y: 80, z: 0 } }], entities: [{ name: 'zombie', kind: 'hostile', pos: { x: 2, y: 70, z: 1 } }], blocks: [{ name: 'stone', y: 69 }] });
+    assert.match(radar.lines.join(' '), /Alex/);
+    assert.match(radar.lines.join(' '), /zombie/);
+    assert.equal(brain.flyStep({ x: 0, y: 64, z: 0 }, { x: 4, y: 90, z: 0 }).sky, true);
+    assert.equal(brain.parseChatOrder('follow me', 'Sam').action, 'follow');
+    const file = path.join(mkTmp(), 'lessons.json');
+    const saved = brain.saveLesson(fs, file, { text: 'jump the gap', topic: 'parkour' });
+    assert.equal(saved.ok, true);
+    assert.equal(brain.loadLessonsFile(fs, file)[0].text, 'jump the gap');
+  });
+
+  test('mock companion starts, one buddy per player, goto stays until done', async () => {
+    const { startCompanion, waitForCompanion, companionFetch } = await import('./src/companion-host.mjs');
+    const port = 3866;
+    const started = startCompanion({ port, mock: true, lessonsFile: path.join(mkTmp(), 'lessons.json') });
+    try {
+      const ready = await waitForCompanion({ port, tries: 25 });
+      assert.ok(ready && ready.ok);
+      await companionFetch('/players', { method: 'POST', port, body: { players: [{ name: 'Alex', pos: { x: 0, y: 64, z: 0 } }, { name: 'Sam', pos: { x: 8, y: 64, z: 0 } }] } });
+      const st = await companionFetch('/status', { port });
+      assert.equal(st.body.bots.length, 2);
+      await companionFetch('/goto', { method: 'POST', port, body: { player: 'Alex', x: 20, y: 70, z: 4 } });
+      const mid = await companionFetch('/status', { port });
+      const alex = mid.body.bots.find((b) => b.owner === 'Alex');
+      assert.ok(alex);
+      await companionFetch('/follow', { method: 'POST', port, body: { player: 'Sam' } });
+      const radar = await companionFetch('/radar', { port });
+      assert.equal(radar.body.ok, true);
+    } finally {
+      try { started.child.kill(); } catch { /* already stopped */ }
+    }
+  });
+
+  test('per-profile extra blocks work with PG-Safe on, and stay off by default', async () => {
+    const t = await boot();
+    await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '2468', learnOn: true });
+    const unlock = await t.post('/api/calm/unlock', { pin: '2468' });
+    const token = unlock.body.token;
+    const denied = await t.post('/api/calm/part-check', { block: 'redstone_wire' });
+    assert.equal(denied.body.ok, false);
+    const on = await t.post('/api/calm/extra-blocks', { profile: 'young', on: true }, { 'x-parent-token': token });
+    assert.equal(on.status, 200);
+    const allowed = await t.post('/api/calm/part-check', { block: 'command_block' });
+    assert.equal(allowed.body.ok, true);
+    const off = await t.post('/api/calm/extra-blocks', { profile: 'young', on: false }, { 'x-parent-token': token });
+    assert.equal(off.status, 200);
+    const back = await t.post('/api/calm/part-check', { block: 'command_block' });
+    assert.equal(back.body.ok, false);
+  });
+
+  test('uncapped lessons, packet import, and huge builds', async () => {
+    const { LocalLessons } = await import('./src/local-learning.mjs');
+    const { shapeFills, shapeBox } = await import('./src/full-builds.mjs');
+    const L = new LocalLessons({ file: path.join(mkTmp(), 'lessons.json') });
+    for (let i = 0; i < 80; i++) L.remember({ text: 'lesson ' + i + ' ' + 'x'.repeat(200), topic: 'free-topic' });
+    assert.equal(L.lessons.length, 80);
+    const packet = { lessons: Array.from({ length: 90 }, (_, i) => ({ text: 'packet lesson ' + i, topic: 'building' })) };
+    const first = L.importLessons(packet);
+    const second = L.importLessons(packet);
+    assert.ok(first.added >= 90);
+    assert.ok(second.repeatedPackets >= 1);
+    assert.equal(L.list({ limit: 0 }).count, L.lessons.length);
+    const huge = shapeBox('huge_castle', { x: 0, y: 64, z: 0 });
+    assert.ok(huge.x2 - huge.x1 + 1 > 32);
+    assert.ok(shapeFills('huge_castle', { x: 0, y: 64, z: 0 }).length > 10);
+    assert.ok(shapeFills('manor', { x: 0, y: 64, z: 0 }).length > 8);
+  });
+
+  test('homepage, agent guide, and Safe $0 wording', async () => {
+    const docs = fs.readFileSync(path.join(ROOT, 'docs', 'index.html'), 'utf8');
+    const agent = fs.readFileSync(path.join(ROOT, 'AGENT.md'), 'utf8');
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+    assert.match(docs, /Download/);
+    assert.match(docs, /Unzip it/);
+    assert.match(docs, /Your own AI helper can play alongside the kids/);
+    assert.match(docs, /Ask any free AI for setup help/);
+    assert.doesNotMatch(docs, /Download Free \(GitHub Releases\)[\s\S]{0,40}changed/);
+    assert.match(agent, /Unzip/);
+    assert.match(agent, /buddy_steer/);
+    assert.match(html, /No AI Mode/);
+    assert.match(html, /Free replies/);
+    assert.doesNotMatch(html, /Safe \$0/);
+  });
+});
+
 
 
 

@@ -1,0 +1,76 @@
+// Starts the real in-world buddy with the app. Core bridge stays free of Mineflayer imports.
+// What this file does: installs companion packages if needed, starts companion/squad.cjs, and forwards local buddy calls.
+// What it never does: no telemetry, no public listen, no player-name spoofing.
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { ROOT } from './config.mjs';
+
+export const COMPANION_PORT = 3855;
+
+export function companionDir(root = ROOT) {
+  return path.join(root, 'companion');
+}
+
+export function companionReady(root = ROOT) {
+  return fs.existsSync(path.join(companionDir(root), 'node_modules', 'mineflayer', 'package.json'));
+}
+
+export function ensureCompanionPackages({ root = ROOT, spawnSyncImpl = spawnSync, npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm' } = {}) {
+  if (companionReady(root)) return { ok: true, installed: false };
+  const dir = companionDir(root);
+  if (!fs.existsSync(path.join(dir, 'package.json'))) return { ok: false, error: 'The buddy folder is missing from this download.' };
+  const run = spawnSyncImpl(npmCmd, ['install', '--omit=dev', '--no-fund', '--no-audit'], { cwd: dir, encoding: 'utf8', timeout: 180000, windowsHide: true });
+  if (run.status !== 0) return { ok: false, error: 'The real buddy packages could not be installed. The gentle armour-stand buddy will be used.', detail: String(run.stderr || run.stdout || '').slice(0, 240) };
+  return { ok: companionReady(root), installed: true };
+}
+
+export function startCompanion({
+  root = ROOT,
+  port = COMPANION_PORT,
+  bridgePort = 3850,
+  lessonsFile = path.join(root, 'data', 'lessons.json'),
+  mock = process.env.SAB_COMPANION_MOCK === '1',
+  spawnImpl = spawn,
+  nodeBin = process.execPath,
+} = {}) {
+  const dir = companionDir(root);
+  const script = path.join(dir, 'squad.cjs');
+  if (!fs.existsSync(script)) return { ok: false, child: null, error: 'companion/squad.cjs is missing.' };
+  const child = spawnImpl(nodeBin, [script], {
+    cwd: dir,
+    env: {
+      ...process.env,
+      SQUAD_PORT: String(port),
+      BRIDGE_URL: 'http://127.0.0.1:' + bridgePort,
+      LESSONS_FILE: lessonsFile,
+      SAB_COMPANION_MOCK: mock ? '1' : (process.env.SAB_COMPANION_MOCK || ''),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  return { ok: true, child, port };
+}
+
+export async function companionFetch(pathname, { method = 'GET', body = null, port = COMPANION_PORT, fetchImpl = globalThis.fetch } = {}) {
+  const url = 'http://127.0.0.1:' + port + pathname;
+  const init = { method, headers: { host: '127.0.0.1:' + port } };
+  if (method === 'POST') {
+    init.headers['content-type'] = 'application/json';
+    init.body = JSON.stringify(body || {});
+  }
+  const res = await fetchImpl(url, init);
+  const data = await res.json().catch(() => ({ ok: false, error: 'The buddy did not answer.' }));
+  return { status: res.status, body: data };
+}
+
+export async function waitForCompanion({ port = COMPANION_PORT, tries = 20, fetchImpl = globalThis.fetch } = {}) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await companionFetch('/status', { port, fetchImpl });
+      if (r.body && r.body.ok) return r.body;
+    } catch { /* still starting */ }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return null;
+}

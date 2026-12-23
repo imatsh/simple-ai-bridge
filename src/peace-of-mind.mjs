@@ -1,7 +1,7 @@
 // Peace-of-Mind Pack: the "Is This Safe?" card, Verify Files, the Safe Debug Report and the outside-website counter.
 // What this file does:
 //   - OutboundLog counts every outside website Simple AI Bridge contacts this session (it wraps the app's fetch and
-//     WebSocket, so nothing can slip past it). In Safe $0 Mode with nothing switched on, the count stays at 0.
+//     WebSocket, so nothing can slip past it). In No AI Mode with nothing switched on, the count stays at 0.
 //   - listAppFiles() lists the app's own files (never config.json, data/, .env, backups, logs, node_modules or .git).
 //     The release builder (scripts/build-release.mjs) uses the same list, so what you verify is what ships.
 //   - verifyFiles() checks those files against SHA256SUMS.txt when it is there (release downloads include it),

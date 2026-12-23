@@ -19,7 +19,7 @@ function defaults() {
     },
     bots: { buddy: { filter: 80, scary: 80, gore: 90, violence: 80, language: 90 } },
     notice: '', checkNote: '', homeNotice: '', testResult: false, minutes: 45, setupDone: false,
-    askingParent: false, bonusPin: '', aiBadge: '', aiModels: [], aiModel: '', cloudProvider: 'gemini', keyDraft: '', keyNote: '', launchNote: '', aiReady: false, gameReady: false, pulling: false, pullPercent: 0,
+    askingParent: false, bonusPin: '', aiBadge: '', aiModels: [], aiModel: '', cloudProvider: 'gemini', keyDraft: '', keyNote: '', launchNote: '', aiReady: false, gameReady: false, pulling: false, pullPercent: 0, learnOn: null, lessonsFolder: '',
     homeTab: '', world: null, eulaTick: false, matePin: '', mateHost: '', mateOwner: '', mateNote: '', worldMode: 'creative', clickLockUntil: {}, miniGame: { active: false, id: '', game: '' }, packNote: '', savedBuilds: [], emptySavedMessage: 'No saved builds yet. Build something, then type !save.',
   };
 }
@@ -165,7 +165,11 @@ function renderStep3() {
     <label class="field" for="pin"><span class="lbl">${esc(L.step3.pinLabel)}</span>
       <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="4" value="${esc(state.pinDraft)}">
       <span class="hint">${esc(L.step3.pinHint)}</span>
-    </label>`;
+    </label>
+    <fieldset><legend>${esc(L.step3.learnLegend || 'Should the AI learn?')}</legend>
+      ${choice('learn', 'yes', L.step3.learnYes || 'Yes, save lessons', L.step3.learnYesHint || 'Lessons stay on this computer.', state.learnOn === true)}
+      ${choice('learn', 'no', L.step3.learnNo || 'No, do not save lessons', L.step3.learnNoHint || 'Nothing is saved.', state.learnOn === false)}
+    </fieldset>`;
   return wizard(3, body, btn('primary', 'finish', 'check', L.step3.finish));
 }
 function renderHome() {
@@ -501,6 +505,10 @@ function profile(id, title) {
     <label class="field"><span class="lbl">${esc(L.parent.scheduleStart)}</span><input type="time" value="${esc(p.scheduleStart || '08:00')}" data-profile="${id}" data-key="scheduleStart"></label>
     <label class="field"><span class="lbl">${esc(L.parent.scheduleEnd)}</span><input type="time" value="${esc(p.scheduleEnd || '19:00')}" data-profile="${id}" data-key="scheduleEnd"></label>
     <button type="button" class="btn quiet" data-action="school-toggle" data-profile="${id}">${esc(L.parent.schoolNights || 'School nights')} ${esc(p.schoolNights ? L.common.on : L.common.off)}</button>
+    <button type="button" class="btn quiet" data-action="extra-blocks" data-profile="${id}">${esc(L.parent.extraBlocks || 'Redstone and admin blocks')} ${esc(p.extraBlocks ? L.common.on : L.common.off)}</button>
+    <p class="hint">${esc(L.parent.extraBlocksHint || 'Off by default. PG-Safe stays on. A parent PIN is needed to change this.')}</p>
+    <button type="button" class="btn quiet" data-action="fight-ok" data-profile="${id}">${esc(L.parent.fightOk || 'Buddy fighting')} ${esc(p.fightOk ? L.common.on : L.common.off)}</button>
+    <p class="hint">${esc(L.parent.fightHint || 'Fighting stays off while PG-Safe is on. Turn PG-Safe off and use the parent PIN to unlock it.')}</p>
   </section>`;
 }
 function botBox() {
@@ -588,6 +596,14 @@ function renderParent() {
     </div>
     ${block}
     ${profiles}
+    <section class="box">
+      <h2>${esc(L.parent.learnTitle || 'Learning folder')}</h2>
+      <p class="hint">${esc(state.learnOn ? (L.parent.learnOnHint || 'Lessons are saved on this computer.') : (L.parent.learnOffHint || 'Learning is off. Nothing is saved.'))}</p>
+      <p class="hint">${esc(state.lessonsFolder || L.parent.learnDefaultFolder || 'The app data folder')}</p>
+      <p class="pair"><button type="button" class="btn quiet" data-action="learn-open">${esc(L.parent.openFolder || 'Open folder')}</button></p>
+      <label class="field" for="learn-folder"><span class="lbl">${esc(L.parent.learnFolderLabel || 'Another folder')}</span><input id="learn-folder" type="text" value="${esc(state.learnFolderDraft || '')}"></label>
+      <button type="button" class="btn quiet" data-action="learn-folder">${esc(L.parent.learnFolderSave || 'Use this folder')}</button>
+    </section>
     <section class="box">
       <h2>${esc(L.parent.logTitle)}</h2>
       <p class="flagged">${esc(L.parent.logFlagged)}</p>
@@ -709,6 +725,8 @@ function applyServer(data) {
   if (typeof data.game === 'string') state.game = data.game;
   if (typeof data.ai === 'string') state.ai = data.ai;
   if (typeof data.port === 'number' && data.port > 0) state.port = data.port;
+  if (typeof data.learnOn === 'boolean') state.learnOn = data.learnOn;
+  if (typeof data.lessonsFolder === 'string') state.lessonsFolder = data.lessonsFolder;
   if (data.safety) state.safety = data.safety;
   state.pinSet = !!data.pinSet;
   state.setupDone = !!data.setupDone;
@@ -776,7 +794,8 @@ async function finish() {
   const pin = state.pinDraft;
   if (pin && !/^\d{4}$/.test(pin)) { state.notice = L.step3.pinBad; return render(); }
   if (state.safety === 'adult' && !state.pinSet && !/^\d{4}$/.test(pin)) { state.safety = 'family'; state.notice = L.step3.adultNeedPin; return render(); }
-  const res = await api('POST', '/api/calm/setup', { lang: state.lang, game: state.game, ai: state.ai, safety: state.safety, pin });
+  if (state.learnOn !== true && state.learnOn !== false) { state.notice = L.step3.learnNeed || 'Choose whether the AI should learn.'; return render(); }
+  const res = await api('POST', '/api/calm/setup', { lang: state.lang, game: state.game, ai: state.ai, safety: state.safety, pin, learnOn: state.learnOn === true });
   if (!res.data || res.status >= 400) { state.notice = (res.data && res.data.error) || L.common.saveFailed; return render(); }
   rememberToken(res.data.token);
   applyServer(res.data);
@@ -905,6 +924,7 @@ app.addEventListener('click', (e) => {
   if (action === 'copy-agent-mcp') return copyAgentLink(agentMcpUrl());
   if (action === 'copy-agent-help') return copyAgentLink(agentHelpUrl());
   if (action === 'mate-join') return joinMate();
+  if (action === 'learn') { state.learnOn = value === 'yes'; return render(); }
   if (action === 'safety') return pickSafety(value);
   if (action === 'back') { state.notice = ''; state.step = state.step === 3 ? 2 : 1; return render(); }
   if (action === 'next') return goNext();
@@ -925,6 +945,32 @@ app.addEventListener('click', (e) => {
     const res = await api('POST', '/api/calm/profile', { profile: value });
     if (res.status >= 400) { state.notice = (res.data && res.data.error) || L.common.saveFailed; return render(); }
     applyServer(res.data); state.activeProfile = value; state.safety = value === 'adult' ? 'adult' : 'family'; render();
+  })();
+  if (action === 'extra-blocks') return (async () => {
+    const id = el.dataset.profile;
+    const on = !(state.profiles[id] && state.profiles[id].extraBlocks);
+    const res = await api('POST', '/api/calm/extra-blocks', { profile: id, on });
+    if (res.status >= 400) { state.notice = (res.data && res.data.error) || L.common.saveFailed; return render(); }
+    applyServer(res.data); render();
+  })();
+  if (action === 'fight-ok') return (async () => {
+    const id = el.dataset.profile;
+    const on = !(state.profiles[id] && state.profiles[id].fightOk);
+    const res = await api('POST', '/api/calm/fight', { profile: id, on });
+    if (res.status >= 400) { state.notice = (res.data && res.data.error) || L.common.saveFailed; return render(); }
+    applyServer(res.data); render();
+  })();
+  if (action === 'learn-open') return (async () => {
+    const res = await api('POST', '/api/calm/learn-open', {});
+    state.notice = (res.data && (res.data.folder || res.data.error)) || '';
+    render();
+  })();
+  if (action === 'learn-folder') return (async () => {
+    const input = document.getElementById('learn-folder');
+    const folder = input ? input.value.trim() : '';
+    const res = await api('POST', '/api/calm/learn-folder', { folder });
+    if (res.status >= 400) { state.notice = (res.data && res.data.error) || L.common.saveFailed; return render(); }
+    state.lessonsFolder = res.data.folder; state.notice = L.parent.learnFolderSaved || 'Learning folder saved. Old lessons were kept.'; render();
   })();
   if (action === 'school-toggle') {
     const id = el.dataset.profile;

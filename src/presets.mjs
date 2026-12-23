@@ -40,7 +40,7 @@ export async function applyVibe(id, ctx) {
   settings.data.uiMode = v.uiMode;
   if (v.pgSafe !== null) features.setPg(v.pgSafe);
   ctx.setSecrets(v.secretsHidden);
-  ctx.setSafeZero(true); // Safe $0: saved keys stay saved but are not used, so nothing can cost money. One click turns it off.
+  ctx.setSafeZero(true); // No AI Mode: saved keys stay saved but are not used, so nothing can cost money. One click turns it off.
   hooks.perViewerMs = v.cooldowns.perViewerMs; hooks.globalMs = v.cooldowns.globalMs;
   if (typeof v.allowChatTriggers === 'boolean') hooks.allowChatTriggers = v.allowChatTriggers;
   settings.data.cooldowns = { ...v.cooldowns };
@@ -53,7 +53,7 @@ export async function applyVibe(id, ctx) {
   let teams = 0;
   if (v.teams) for (const [tid, t] of Object.entries(ctx.teams)) { await conn.command('team add collab_' + tid); await conn.command('team modify collab_' + tid + ' color ' + t.mc); teams++; }
   settings.data.vibe = id; settings.save();
-  ctx.emit('vibe', { msg: v.emoji + ' Vibe set: ' + v.name + '. Safe $0 is on, and your saved keys and server details are untouched.' });
+  ctx.emit('vibe', { msg: v.emoji + ' Vibe set: ' + v.name + '. No AI Mode is on, and your saved keys and server details are untouched.' });
   return { ok: true, vibe: id, name: v.name, uiMode: v.uiMode, pgSafe: features.pg, secretsHidden: !!settings.data.secretsHidden, safeZero: true, persona: v.persona,
     cooldowns: v.cooldowns, lagShield: collab.shield.view(), teamsReady: teams, credentialsTouched: false };
 }
@@ -69,8 +69,8 @@ export function preflight(ctx) {
   const items = [
     { id: 'secrets', label: 'Secrets Hidden (OBS Safe)', ok: settings.data.secretsHidden === true,
       detail: settings.data.secretsHidden === true ? 'Addresses, keys and codes are masked on screen.' : 'Your server address, keys and codes would show on stream.', fix: 'Hide my secrets' },
-    { id: 'spend', label: 'Spend Cap / Safe $0 Mode', ok: pill.state === 'safe-zero' || pill.state === 'ollama' || (cap > 0 && cap <= 5),
-      detail: pill.state === 'safe-zero' ? 'Safe $0 Mode: nothing can cost money.' : pill.state === 'ollama' ? 'Local Ollama: free, on your own PC.' : cap > 0 && cap <= 5 ? 'AI key in use with a daily cap of $' + cap.toFixed(2) + '.' : cap > 5 ? 'Daily cap is $' + cap.toFixed(2) + ', which is high for a stream.' : 'An AI key is in use with no daily cap.', fix: 'Switch on Safe $0' },
+    { id: 'spend', label: 'Spend Cap / Paid AI off', ok: pill.state === 'safe-zero' || pill.state === 'ollama' || (cap > 0 && cap <= 5),
+      detail: pill.state === 'safe-zero' ? 'No AI Mode: nothing can cost money.' : pill.state === 'ollama' ? 'Local Ollama: free, on your own PC.' : cap > 0 && cap <= 5 ? 'AI key in use with a daily cap of $' + cap.toFixed(2) + '.' : cap > 5 ? 'Daily cap is $' + cap.toFixed(2) + ', which is high for a stream.' : 'An AI key is in use with no daily cap.', fix: 'Switch on No AI Mode' },
     { id: 'pg', label: 'PG / Sponsor Filter', ok: features.pg, detail: features.pg ? 'Chat and AI text are filtered and the scary triggers are swapped for friendly ones.' : 'Unfiltered: fine with mates, risky on a sponsored stream.', fix: 'Turn PG on' },
     { id: 'lag', label: 'Lag Shield Ready', ok: sh.maxMobs <= 20 && sh.maxExplosions <= 3 && sh.windowMs >= 10000,
       detail: 'Max ' + sh.maxMobs + ' mobs and ' + sh.maxExplosions + ' explosions per ' + Math.round(sh.windowMs / 1000) + 's, all chats combined.', fix: 'Use safe limits' },

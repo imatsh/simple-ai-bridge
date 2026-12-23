@@ -253,7 +253,7 @@
     <button data-lane="streamer">🎥 Streamer Pro</button>
   </div>
   <div class="row" style="gap:14px">
-    <span class="sp safe" id="aiPill" title="What the AI is doing right now">Safe $0 Mode (No API Key)</span>
+    <span class="sp safe" id="aiPill" title="What the AI is doing right now">No AI Mode</span>
     <span class="badge" id="conn">connecting...</span>
     <span class="badge dry off" id="dryBadge" role="button" title="Dry-Run Preview: test everything with no server">🧪 Dry-Run off</span>
     <span class="badge safebadge" id="safeBadge" role="button" title="Is this safe? Click to see exactly what Simple AI Bridge does on your computer">🛡️ Local Only · Nothing Installed</span>
@@ -273,10 +273,10 @@
       <button data-lane="home"><b>🏡 Home &amp; Mates (Free)</b>Playing at home with family and friends. No streaming accounts, no keys. Co-op mini-games, Family Flat and Fort Battle. Free forever.</button>
       <button data-lane="streamer"><b>🎥 Streamer Pro</b>Going live: chat triggers, OBS overlays, Stream Deck, Mega Collab and the Streamer Chaos Stage. Safety stays on either way.</button>
     </div>
-    <p style="margin:4px 0">One click sets up the dashboard, the PG filter, Secrets Hidden, cooldowns and a co-host voice. Every vibe starts in <b>Safe $0 Mode</b>, so nothing can cost money, and your saved keys and server details are never touched. This card only shows once.</p>
+    <p style="margin:4px 0">One click sets up the dashboard, the PG filter, Secrets Hidden, cooldowns and a co-host voice. Every vibe starts in <b>No AI Mode</b>, so nothing can cost money, and your saved keys and server details are never touched. This card only shows once.</p>
     <div><b>Your AI brain (nothing is downloaded for you):</b></div>
     <div class="aicards">
-      <div class="aicard def"><b>🛡️ Safe $0 Mode (No AI — Default)</b><code class="tag">$0 forever · 100% private · Ready right now</code><div class="muted">Instant builds, mini-games, undo, and stream triggers. Nothing leaves your PC.</div></div>
+      <div class="aicard def"><b>🛡️ No AI Mode (Default)</b><code class="tag">$0 forever · 100% private · Ready right now</code><div class="muted">Instant builds, mini-games, undo, and stream triggers. Nothing leaves your PC.</div></div>
       <div class="aicard"><b>💻 Free Offline AI (Ollama — Optional)</b><code class="tag">$0 forever · Unlimited · Stays on your PC</code><div class="muted">Private AI chat plus our big mix-and-match blueprint library — no daily limits or cloud accounts. Uses your PC's CPU/RAM; builds stick to our blueprint packs.</div>
         <div class="muted" style="margin-top:4px">Get it from <a href="https://ollama.com" target="_blank" rel="noopener noreferrer">https://ollama.com</a>, then run: <code>ollama pull llama3.2:3b</code> <button class="sm ghost copyPull" type="button">Copy</button> <button class="sm ghost recheckOll" type="button">Re-check Ollama</button></div>
         <div class="muted ollRecheckRes"></div></div>
@@ -288,7 +288,7 @@
   </div>
   <div class="hero" id="demoHero" hidden>
     <div class="row"><h2>👋 Try it in 10 seconds. No key, no setup.</h2><span class="spendbig" id="heroSpend" title="Real money spent this session">$0.00</span></div>
-    <p>You are in <b>Demo / Safe $0 Mode</b>: nothing is sent to any AI service and nothing costs money. Press a button and watch.</p>
+    <p>You are in <b>Demo / No AI Mode</b>: nothing is sent to any AI service and nothing costs money. Press a button and watch.</p>
     <div class="btns">
       <button class="try" id="heroFlat">🏡 Build Family Flat</button>
       <button class="try" id="heroFire">🎆 Trigger Fireworks</button>
@@ -391,7 +391,7 @@
 
     <details class="panel" id="lessonsPanel">
       <summary><h2 style="display:inline">🧠 Local AI Lessons ($0)</h2></summary>
-      <div class="muted">One-line tips your AI companions learned while playing (what worked, what failed). One shared notebook on this computer (data/lessons.json, up to 50): when one AI learns a trick, every connected AI gets it. Never sent anywhere, costs $0.</div>
+      <div class="muted">One-line tips your AI companions learned while playing (what worked, what failed). One shared notebook on this computer: when one AI learns a trick, every connected AI gets it. Never sent anywhere, costs $0.</div>
       <div class="note" id="lessonTip" style="margin-top:6px">💡 Tip: Your lessons belong to you — download a backup anytime to reuse with Ollama or any other free local AI.</div>
       <div class="row" style="margin-top:6px;gap:6px"><select id="lessonTopic" aria-label="Lesson topic"><option value="">All topics</option><option>general</option><option>parkour</option><option>ctw</option><option>building</option><option>lava</option><option>treasure</option><option>zombies</option><option>buildoff</option></select><button class="sm ghost" id="lessonRefresh">↻ Refresh</button></div>
       <ul class="plain" id="lessonList" style="margin-top:8px"></ul>
@@ -453,7 +453,7 @@
     <div class="panel" id="aiPanel">
       <h2>AI brain</h2>
       <div class="aicards">
-      <div class="aicard def"><b>🛡️ Safe $0 Mode (No AI — Default)</b><code class="tag">$0 forever · 100% private · Ready right now</code><div class="muted">Instant builds, mini-games, undo, and stream triggers. Nothing leaves your PC.</div></div>
+      <div class="aicard def"><b>🛡️ No AI Mode (Default)</b><code class="tag">$0 forever · 100% private · Ready right now</code><div class="muted">Instant builds, mini-games, undo, and stream triggers. Nothing leaves your PC.</div></div>
       <div class="aicard"><b>💻 Free Offline AI (Ollama — Optional)</b><code class="tag">$0 forever · Unlimited · Stays on your PC</code><div class="muted">Private AI chat plus our big mix-and-match blueprint library — no daily limits or cloud accounts. Uses your PC's CPU/RAM; builds stick to our blueprint packs.</div>
         <div class="muted" style="margin-top:4px">Get it from <a href="https://ollama.com" target="_blank" rel="noopener noreferrer">https://ollama.com</a>, then run: <code>ollama pull llama3.2:3b</code> <button class="sm ghost copyPull" type="button">Copy</button> <button class="sm ghost recheckOll" type="button">Re-check Ollama</button></div>
         <div class="muted ollRecheckRes"></div></div>
@@ -889,7 +889,7 @@ window.renderHooks.push((s) => {
 });
 </script>
 <script>
-// Safe $0 status pill, first-60-seconds banner, connection helper, viral moment and "What Would Tonight Cost?"
+// No AI Mode status pill, first-60-seconds banner, connection helper, viral moment and "What Would Tonight Cost?"
 const money = (n) => '$' + Number(n || 0).toFixed(2);
 function paintStatus(st) {
   if (!st || !st.pill) return;
@@ -918,8 +918,8 @@ $('#heroHide').onclick = () => { lsSet('heroHidden', '1'); $('#demoHero').hidden
 const ollCall = (action) => api('/api/ai/ollama', { action });
 $('#ollDetect').onclick = async () => { note('#ollInfo', 'Looking...'); try { const r = await ollCall('detect'); note('#ollInfo', r.found ? '✔ Found Ollama at ' + r.baseUrl + (r.models.length ? ' with ' + r.models.slice(0, 4).join(', ') : ' (no models downloaded yet)') : '✖ ' + (r.error || 'Ollama not found.')); paintStatus({ pill: r.pill, spend: { usd: S ? S.budget.spendUsd : 0 }, demo: S ? S.status.demo : true }); } catch (e) { note('#ollInfo', '✖ ' + e.message, true); } };
 $('#ollUse').onclick = async () => { try { const r = await ollCall('enable'); note('#ollInfo', '✔ Using Ollama' + (r.model ? ' (' + r.model + ')' : '') + '. Replies cost $0.'); } catch (e) { note('#ollInfo', '✖ ' + e.message, true); } };
-$('#ollOff').onclick = async () => { try { await ollCall('disable'); note('#ollInfo', 'Back to Safe $0 Mode (or your key, if you set one).'); } catch (e) { note('#ollInfo', '✖ ' + e.message, true); } };
-window.renderHooks.push((s) => { const k = s.status && s.status.envKeysIgnored; $('#envInfo').textContent = k && k.length ? 'Ignoring ' + k.join(', ') + ' found on this PC (Safe $0 Mode). To use it, set ai.allowEnvKeyFallback to true in config.json.' : ''; });
+$('#ollOff').onclick = async () => { try { await ollCall('disable'); note('#ollInfo', 'Back to No AI Mode (or your key, if you set one).'); } catch (e) { note('#ollInfo', '✖ ' + e.message, true); } };
+window.renderHooks.push((s) => { const k = s.status && s.status.envKeysIgnored; $('#envInfo').textContent = k && k.length ? 'Ignoring ' + k.join(', ') + ' found on this PC (No AI Mode). To use it, set ai.allowEnvKeyFallback to true in config.json.' : ''; });
 
 // Connection helper
 function snippet() {
@@ -1090,10 +1090,10 @@ function paintSim(j) {
   const pct = (v) => Math.min(100, (v / (Math.max(j.plain.totalUsd, j.bridge.totalUsd, j.capUsd) * 1.03 || 1)) * 100) + '%';
   $('#simCapMarkP').style.left = pct(j.capUsd); $('#simCapMarkB').style.left = pct(j.capUsd);
   $('#calEco').textContent = j.bridge.ecoModeAtClock ? '⚡ 80% Eco-Mode at ' + j.bridge.ecoModeAtClock + ': replies get shorter instead of cutting out.' : '⚡ 80% Eco-Mode never needed tonight: you stay under 80% of your cap.';
-  $('#calCap').textContent = j.bridge.hardCapHit ? '🛡️ 100% Hard Cap at ' + j.bridge.hardCapAtClock + ': Safe $0 Mode takes over, ' + j.bridge.triggersContinued + ' more instant triggers still fire and the game never crashes.' : '🛡️ The hard cap was never reached. If it were, Safe $0 Mode would take over and triggers would keep going.';
+  $('#calCap').textContent = j.bridge.hardCapHit ? '🛡️ 100% Hard Cap at ' + j.bridge.hardCapAtClock + ': Paid AI off takes over, ' + j.bridge.triggersContinued + ' more instant triggers still fire and the game never crashes.' : '🛡️ The hard cap was never reached. If it were, Paid AI off would take over and triggers would keep going.';
   $('#simSummary').textContent = j.summary + ' (Plain ' + money(j.plain.totalUsd) + ' vs Bridge ' + money(j.bridge.totalUsd) + ', ' + j.savedPct + '% saved.)';
   const L = (n, x) => n + ': ' + money(x.totalUsd) + ', ' + (x.calls !== undefined ? x.calls : x.aiCalls) + ' AI calls, ' + x.tokensIn.toLocaleString() + ' tokens in, ' + x.tokensOut.toLocaleString() + ' tokens out';
-  $('#simRaw').textContent = [L('Plain AI Mode', j.plain), L('Simple AI Bridge', j.bridge), 'Zero-Credit triggers run free: ' + j.bridge.zeroCreditCalls, 'Safe $0 replies: ' + j.bridge.safeZeroReplies, 'Prices: ' + j.provider + ' (estimates)', j.note].join(String.fromCharCode(10));
+  $('#simRaw').textContent = [L('Plain AI Mode', j.plain), L('Simple AI Bridge', j.bridge), 'Zero-Credit triggers run free: ' + j.bridge.zeroCreditCalls, 'Free replies: ' + j.bridge.safeZeroReplies, 'Prices: ' + j.provider + ' (estimates)', j.note].join(String.fromCharCode(10));
   $('#calEco').classList.remove('on'); $('#calCap').classList.remove('on');
   const frames = j.timeline; let i = 0;
   simTimer = setInterval(() => { if (i >= frames.length) { clearInterval(simTimer); paintSimFrame(j, { plainUsd: j.plain.totalUsd, bridgeUsd: j.bridge.totalUsd, bridgeMode: 'normal' }, true); return; } paintSimFrame(j, frames[i++], false); }, 90);
@@ -1123,9 +1123,9 @@ $('#simCap').onchange = runSim; $('#simProv').onchange = runSim; $('#simRun').on
 $('#simApply').onclick = async () => {
   const pick = Number($('#simCap').value);
   let live = simLiveCap; try { live = Number((await api('/api/demo/spend-sim')).currentCapUsd) || 0; } catch { /* use the last known cap */ }
-  const warn = live === 0 && pick > 0 ? ' Your cap is $0.00 right now (Safe $0 Mode: no paid AI calls), so this would allow paid AI calls up to ' + money(pick) + ' a day.' : '';
+  const warn = live === 0 && pick > 0 ? ' Your cap is $0.00 right now (Paid AI off: no paid AI calls), so this would allow paid AI calls up to ' + money(pick) + ' a day.' : '';
   if (!confirm('Change your REAL daily AI spend cap from ' + money(live) + ' to ' + money(pick) + '?' + warn + ' Continue?')) { note('#simApplyRes', 'Cancelled. Your live cap is still ' + money(live) + '.'); return; }
-  try { const r = await withPin((pin) => api('/api/demo/spend-sim/apply', { capUsd: pick, confirm: true, ...(pin ? { pin } : {}) })); simLiveCap = Number(r.capUsd) || 0; note('#simApplyRes', '✔ Live cap is now ' + money(r.capUsd) + (r.capUsd > 0 ? '. Eco-Mode starts at 80% of it.' : ' (Safe $0 Mode: no paid AI calls).')); }
+  try { const r = await withPin((pin) => api('/api/demo/spend-sim/apply', { capUsd: pick, confirm: true, ...(pin ? { pin } : {}) })); simLiveCap = Number(r.capUsd) || 0; note('#simApplyRes', '✔ Live cap is now ' + money(r.capUsd) + (r.capUsd > 0 ? '. Eco-Mode starts at 80% of it.' : ' (Paid AI off: no paid AI calls).')); }
   catch (e) { note('#simApplyRes', '✖ ' + e.message, true); }
 };
 
@@ -1136,7 +1136,7 @@ async function copyText(t) {
   let ok = false; try { ok = document.execCommand('copy'); } catch { ok = false; } ta.remove(); return ok;
 }
 let VIBE_LIST = [];
-async function useVibe(id, where) { const r = await api('/api/presets/apply', { id }); note(where, '✔ ' + r.name + ' is set. Safe $0 is on and your saved keys are untouched.'); setMode(r.uiMode, true); loadPreflight(); }
+async function useVibe(id, where) { const r = await api('/api/presets/apply', { id }); note(where, '✔ ' + r.name + ' is set. No AI Mode is on and your saved keys are untouched.'); setMode(r.uiMode, true); loadPreflight(); }
 async function loadVibes() {
   const r = await api('/api/presets'); VIBE_LIST = r.vibes;
   $('#obVibes').innerHTML = r.vibes.map((v) => '<button class="vibe" data-vibe="' + esc(v.id) + '"><b>' + esc(v.emoji + ' ' + v.name) + '</b>' + esc(v.blurb) + '</button>').join('');

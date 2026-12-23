@@ -28,7 +28,7 @@ export const MAX_COMMAND_BYTES = 1446;
 export const MAX_REPLY_CHUNK = 4096;
 const MAX_BODY_BYTES = MAX_REPLY_CHUNK * 4;
 /** Undo parking: 5 slots, each 176 x 176 blocks (11 x 11 chunks = 121 chunks), side by side along X. */
-export const UNDO_SLOTS = 5, SLOT_SIZE = 176;
+export const UNDO_SLOTS = 8, SLOT_SIZE = 256;
 /** v0.9.0: where undo snapshots park when you haven't picked a spot: far from spawn and high in the empty sky. */
 export const AUTO_STAGING = Object.freeze({ x: 10000, y: 240, z: 10000 });
 /** How long to wait for the rest of a reply after a full 4096-character packet (there is no end marker any more). */

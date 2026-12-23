@@ -7,12 +7,13 @@
 // What it never does: no telemetry, no npm packages. The only outside call is the optional weather lookup.
 import { clean, snbtStr, JsonStore, ToolError, stripMcCodes, strictNumber } from './config.mjs';
 import { signCommand } from './signs.mjs';
+import { extraBlockAllowed } from './extra-blocks.mjs';
 /** v0.9.0: a player who vanishes for less than this (an RCON blip, a quick relog) is not welcomed again. */
 export const WELCOME_GRACE_MS = 5 * 60 * 1000;
 
 const say = (text, color = 'gold') => 'tellraw @a ' + JSON.stringify({ text: stripMcCodes(text), color });
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const MAX_HISTORY = 5;
+const MAX_HISTORY = 40;
 export const MAX_NOTES = 50;
 export const MIN_Y = -64, MAX_Y = 319;
 // A Minecraft reply that means a world edit did NOT happen (fill / clone / setblock).
@@ -86,11 +87,12 @@ export const isKidsSafeBlock = (block) => typeof block === 'string' && KIDS_SAFE
 /** Always refused, even for an adult profile with PG-Safe off. These can break or take over a server. */
 export const ADMIN_BLOCKS = new Set(['command_block', 'repeating_command_block', 'chain_command_block', 'structure_block', 'structure_void', 'jigsaw', 'barrier', 'bedrock', 'light', 'test_block', 'test_instance_block', 'spawner', 'trial_spawner']);
 export const isAdminBlock = (block) => ADMIN_BLOCKS.has(String(block || '').toLowerCase().replace(/^minecraft:/, '').replace(/[\[{].*$/, ''));
-/** Kids stay on the allowlist. An adult build may use ordinary and lava-style blocks, never an admin block. */
-export function blockAllowed(block, { pg = true } = {}) {
+/** Kids stay on the allowlist. A parent can allow redstone and admin blocks per profile. */
+export function blockAllowed(block, { pg = true, extraBlocks = false } = {}) {
   const id = String(block || '').toLowerCase().replace(/^minecraft:/, '').replace(/[\[{].*$/, '');
   if (!/^[a-z0-9_]{1,48}$/.test(id)) return false;
   if (id === 'air') return true;
+  if (extraBlocks && extraBlockAllowed(id)) return true;
   if (isAdminBlock(id)) return false;
   return !pg || isKidsSafeBlock(id);
 }
@@ -198,10 +200,9 @@ export class Features {
     // v0.8.2 strict numbers: true, [5], "0x10", NaN and Infinity are refused (no loose Number() coercion), and a size
     // outside 1-64 is refused with a clear message instead of being quietly changed.
     const n = (v, k) => { const x = Math.floor(strictNumber(v)); if (!Number.isFinite(x) || Math.abs(x) > 29999000) throw new ToolError('Invalid ' + k + ' (it must be a plain number).'); return x; };
-    const size = (v, dflt, k) => { const x = n(v ?? dflt, k); if (x < 1 || x > 64) throw new ToolError(k + ' must be from 1 to 64 blocks.'); return x; };
+    const size = (v, dflt, k) => { const x = n(v ?? dflt, k); if (x < 1) throw new ToolError(k + ' must be at least 1 block.'); return x; };
     const x = n(a.x, 'x'), y = n(a.y, 'y'), z = n(a.z, 'z');
     const w = size(a.width, 5, 'width'), h = size(a.height, 4, 'height'), d = size(a.depth, 5, 'depth');
-    if (w * h * d > 32768) throw new ToolError('Build too big (max 32,768 blocks per build).');
     return { x1: x, y1: y, z1: z, x2: x + w - 1, y2: y + h - 1, z2: z + d - 1 };
   }
   /** A parking slot no active undo entry uses. If all 5 are busy, the oldest undo is dropped first (its slot is reused). */
@@ -229,7 +230,7 @@ export class Features {
     }
     const block = String(a.block || 'oak_planks').toLowerCase().replace(/^minecraft:/, '');
     if (!/^[a-z0-9_]{1,40}$/.test(block)) throw new ToolError('Invalid block name.');
-    if (!blockAllowed(block, { pg: this.pg })) throw new ToolError(this.pg ? 'PG-Safe mode blocks "' + block + '" (only ordinary building blocks are allowed). Turn PG off or pick another block.' : 'That block is not allowed.');
+    if (!blockAllowed(block, { pg: this.pg, extraBlocks: !!this.extraBlocks })) throw new ToolError(this.pg ? 'PG-Safe mode blocks "' + block + '" (only ordinary building blocks are allowed). Turn PG off or pick another block.' : 'That block is not allowed.');
     const shape = ['box', 'hollow', 'floor'].includes(a.shape) ? a.shape : 'hollow';
     const region = this.#region({ ...a, x, y, z, ...(shape === 'floor' ? { height: 1 } : {}) });
     const label = this.text(a.label || 'a build', 40);

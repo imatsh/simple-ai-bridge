@@ -30,6 +30,9 @@ import { launchTarget, maskSecret, readLocalModels, pickModel, STARTER_MODELS, d
 import { createLocalWorld, createMateWorld, detectBuildShape, findNamedShape, minecraftHelpLines, parsePlayCommand, unknownBuildThing, unknownBuildReply, PLAYER_NAME } from './local-world.mjs';
 import { articleFor, builtBeside, connectGamePrompt, createRiddleSession, gamesListLines, gamesListReply, isGameTalk, isHintRequest, playReply, riddlePrompt, robloxMenuLines, starterPacks, stopReply } from './mini-games.mjs';
 import { createRobloxQueue, isRobloxSpawnAction, ROBLOX_PACK_ACTIONS } from './roblox-starter.mjs';
+import { companionFetch } from './companion-host.mjs';
+import { extraBlockAllowed } from './extra-blocks.mjs';
+import { lessonsFileFor, openFolder, moveLessonsFolder } from './learning-setup.mjs';
 
 const LANG = /^[A-Za-z0-9_-]{1,40}$/;
 const GAMES = new Set(['', 'minecraft', 'roblox', 'both']);
@@ -55,7 +58,11 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   let launcherOpened = false;
   const lanWatch = createLanWatch({ now });
   store.listenPort = listenPort;
-  const world = createLocalWorld({ root: appRoot, now, fetchImpl, lowSpec: () => !!store.data.lowSpec, gameMode: () => store.data.worldMode === 'survival' ? 'survival' : 'creative', worldType: () => store.data.worldType === 'flat' || store.data.worldType === 'huge_flat' ? 'flat' : 'default', onChat: (name, text) => { worldChat(name, text); }, ...(worldDeps || {}) });
+  const extraBlocksOn = () => !!(store.profile() && store.profile().extraBlocks);
+  const fightOk = () => store.data.safety !== 'family' ? !!(store.profile() && store.profile().fightOk) : false;
+  const world = createLocalWorld({ root: appRoot, now, fetchImpl, lowSpec: () => !!store.data.lowSpec, gameMode: () => store.data.worldMode === 'survival' ? 'survival' : 'creative', worldType: () => store.data.worldType === 'flat' || store.data.worldType === 'huge_flat' ? 'flat' : 'default', onChat: (name, text) => { worldChat(name, text); }, companionFly: async (name) => {
+    try { return (await companionFetch('/fly', { method: 'POST', body: { player: name } })).body; } catch { return { ok: false }; }
+  }, ...(worldDeps || {}) });
   let gameMasterAt = 0;
   const lastBuildHint = new Map();
   const mate = createMateWorld({ now });
@@ -221,6 +228,13 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'POST' && sub === 'pin/reset') return pinReset(body);
     if (method === 'POST' && sub === 'play-time') return playTime(body, token);
     if (method === 'POST' && sub === 'profile') return setProfile(body, token);
+    if (method === 'POST' && sub === 'learn') return learnChoice(body, token);
+    if (method === 'POST' && sub === 'learn-folder') return learnFolder(body, token);
+    if (method === 'POST' && sub === 'learn-open') return learnOpen(token);
+    if (method === 'GET' && sub === 'buddy') return buddyStatus();
+    if (method === 'POST' && sub === 'buddy') return buddySteer(body, token);
+    if (method === 'POST' && sub === 'extra-blocks') return extraBlocksSet(body, token);
+    if (method === 'POST' && sub === 'fight') return fightSet(body, token);
     return { status: 404, body: { ok: false, error: 'No such calm action.' } };
   }
 
@@ -244,6 +258,10 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       if (!validPin(body.pin)) return { status: 400, body: { ok: false, error: 'Use exactly four digits.' } };
       if (store.pinSet() && !store.checkPin(body.pin) && !authed(token)) return { status: 401, body: { ok: false, error: 'That PIN does not match.' } };
       if (!store.pinSet()) store.setPin(body.pin);
+    }
+    if (typeof body.learnOn === 'boolean') {
+      d.learnOn = body.learnOn;
+      d.learnAsked = true;
     }
     d.setupDone = true;
     applyFamilyLocks();
@@ -1430,6 +1448,17 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const backup = backupOptions({ optionsFile, backupDir: path.join(dataDir, 'controller-backup') });
     const loader = detectLoader({ minecraftDir: minecraftDir({ platform: process.platform, env: process.env, home }) });
     const plan = controllerPlan({ pinOk: true, loader, backup });
+    if (plan.ok && plan.ready && loader && loader.modsDir) {
+      const bundled = path.join(appRoot, 'controller-mods');
+      try {
+        if (fs.existsSync(bundled)) {
+          fs.mkdirSync(loader.modsDir, { recursive: true });
+          for (const name of fs.readdirSync(bundled)) {
+            if (/\.jar$/i.test(name)) fs.copyFileSync(path.join(bundled, name), path.join(loader.modsDir, name));
+          }
+        }
+      } catch { /* a missing mods folder stays a manual step */ }
+    }
     if (plan.ok) { store.data.controllerOn = !!plan.ready; store.save(); }
     return { status: plan.ok ? 200 : 400, body: plan };
   }
@@ -1453,7 +1482,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       const ok = robloxPartOk({ shape: body.shape, material: body.material, script: body.script }, { kids });
       return { status: 200, body: { ok, kids } };
     }
-    const ok = blockAllowed(body.block, { pg: kids });
+    const ok = blockAllowed(body.block, { pg: kids, extraBlocks: extraBlocksOn() }) || (extraBlocksOn() && extraBlockAllowed(body.block));
     return { status: 200, body: { ok, kids } };
   }
   function pinSetLater(body, token) {
@@ -1503,6 +1532,85 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
     store.setActiveProfile(id);
     if (body && body.bot === 'buddy') { store.data.activeBot = 'buddy'; store.save(); }
+    return { status: 200, body: store.view() };
+  }
+  function learnChoice(body, token) {
+    const denied = parentNeeded(token, body, 'choose learning');
+    if (denied) return denied;
+    store.data.learnOn = body && body.learnOn === true;
+    store.data.learnAsked = true;
+    if (!store.data.lessonsFolder) store.data.lessonsFolder = dataDir;
+    store.save();
+    return { status: 200, body: { ...store.view(), folder: store.data.lessonsFolder } };
+  }
+  function learnFolder(body, token) {
+    const denied = parentNeeded(token, body, 'change the learning folder');
+    if (denied) return denied;
+    const next = String((body && body.folder) || '').trim();
+    if (!next) return { status: 400, body: { ok: false, error: 'Pick a folder on this computer.' } };
+    const from = lessonsFileFor(store.data.lessonsFolder, dataDir);
+    const dest = moveLessonsFolder({ fromFile: from, toDir: next });
+    store.data.lessonsFolder = next;
+    store.save();
+    return { status: 200, body: { ok: true, folder: next, file: dest } };
+  }
+  function learnOpen(token) {
+    const denied = parentNeeded(token, {}, 'open the learning folder');
+    if (denied) return denied;
+    const folder = store.data.lessonsFolder || dataDir;
+    return { status: 200, body: openFolder(folder) };
+  }
+  async function buddyStatus() {
+    try {
+      const st = await companionFetch('/status');
+      const radar = await companionFetch('/radar');
+      return { status: 200, body: { ok: true, companion: st.body, radar: radar.body && radar.body.radar, fallback: !(st.body && st.body.real) } };
+    } catch {
+      return { status: 200, body: { ok: true, fallback: true, companion: null, note: 'The real buddy is not running. The gentle armour-stand buddy is used instead.' } };
+    }
+  }
+  async function buddySteer(body, token) {
+    const action = String((body && body.action) || 'status');
+    if (action === 'fight' || action === 'safety') {
+      const denied = parentNeeded(token, body, 'change buddy fighting');
+      if (denied) return denied;
+    }
+    try {
+      if (action === 'follow') return { status: 200, body: (await companionFetch('/follow', { method: 'POST', body })).body };
+      if (action === 'goto') return { status: 200, body: (await companionFetch('/goto', { method: 'POST', body })).body };
+      if (action === 'fly') return { status: 200, body: (await companionFetch('/fly', { method: 'POST', body })).body };
+      if (action === 'dig') return { status: 200, body: (await companionFetch('/dig', { method: 'POST', body })).body };
+      if (action === 'undo-dig') return { status: 200, body: (await companionFetch('/undo-dig', { method: 'POST', body: {} })).body };
+      if (action === 'radar') return { status: 200, body: (await companionFetch('/radar')).body };
+      if (action === 'say') return { status: 200, body: (await companionFetch('/say', { method: 'POST', body })).body };
+      if (action === 'place') return { status: 200, body: (await companionFetch('/place', { method: 'POST', body })).body };
+      if (action === 'item') return { status: 200, body: (await companionFetch('/item', { method: 'POST', body })).body };
+      if (action === 'chat') return { status: 200, body: (await companionFetch('/chat', { method: 'POST', body })).body };
+      return buddyStatus();
+    } catch {
+      return { status: 200, body: { ok: false, fallback: true, error: 'The real buddy is not running. The gentle armour-stand buddy is used instead.' } };
+    }
+  }
+  function extraBlocksSet(body, token) {
+    const denied = parentNeeded(token, body, 'allow redstone and admin blocks');
+    if (denied) return denied;
+    const id = PROFILES.includes(body.profile) ? body.profile : store.activeProfile();
+    store.data.profiles[id].extraBlocks = body.on === true;
+    store.save();
+    return { status: 200, body: store.view() };
+  }
+  async function fightSet(body, token) {
+    const denied = parentNeeded(token, body, 'unlock buddy fighting');
+    if (denied) return denied;
+    const id = PROFILES.includes(body.profile) ? body.profile : store.activeProfile();
+    if (body.on === true && id !== 'adult' && store.data.safety !== 'adult') {
+      return { status: 400, body: { ok: false, error: 'Fighting stays off while PG-Safe is on. Turn PG-Safe off and use the parent PIN.' } };
+    }
+    store.data.profiles[id].fightOk = body.on === true;
+    store.save();
+    try {
+      await companionFetch('/safety', { method: 'POST', body: { pgSafe: !store.data.profiles[id].fightOk, fightUnlocked: !!store.data.profiles[id].fightOk, canDig: true } });
+    } catch { /* fallback buddy stays gentle */ }
     return { status: 200, body: store.view() };
   }
   function remember(body) {

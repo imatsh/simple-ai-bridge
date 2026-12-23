@@ -27,15 +27,16 @@ export function defaultCalm() {
     toggles: { pii: true, buddy: true, block: false },
     blockText: '',
     profiles: {
-      young: { filter: 80, start: '19:00', end: '07:00', quietOn: false, scary: 80, gore: 90, violence: 80, language: 90, scheduleOn: false, scheduleStart: '08:00', scheduleEnd: '19:00', scheduleDays: ALL_DAYS.slice(), schoolNights: false },
-      older: { filter: 55, start: '21:00', end: '07:00', quietOn: false, scary: 55, gore: 70, violence: 55, language: 70, scheduleOn: false, scheduleStart: '08:00', scheduleEnd: '21:00', scheduleDays: ALL_DAYS.slice(), schoolNights: false },
-      guest: { filter: 70, start: '20:00', end: '07:00', quietOn: false, scary: 70, gore: 80, violence: 70, language: 80, scheduleOn: false, scheduleStart: '09:00', scheduleEnd: '20:00', scheduleDays: ALL_DAYS.slice(), schoolNights: false },
-      adult: { filter: 0, start: '23:00', end: '07:00', quietOn: false, scary: 0, gore: 0, violence: 0, language: 0, scheduleOn: false, scheduleStart: '00:00', scheduleEnd: '23:59', scheduleDays: ALL_DAYS.slice(), schoolNights: false },
+      young: { filter: 80, start: '19:00', end: '07:00', quietOn: false, scary: 80, gore: 90, violence: 80, language: 90, scheduleOn: false, scheduleStart: '08:00', scheduleEnd: '19:00', scheduleDays: ALL_DAYS.slice(), schoolNights: false, extraBlocks: false, fightOk: false },
+      older: { filter: 55, start: '21:00', end: '07:00', quietOn: false, scary: 55, gore: 70, violence: 55, language: 70, scheduleOn: false, scheduleStart: '08:00', scheduleEnd: '21:00', scheduleDays: ALL_DAYS.slice(), schoolNights: false, extraBlocks: false, fightOk: false },
+      guest: { filter: 70, start: '20:00', end: '07:00', quietOn: false, scary: 70, gore: 80, violence: 70, language: 80, scheduleOn: false, scheduleStart: '09:00', scheduleEnd: '20:00', scheduleDays: ALL_DAYS.slice(), schoolNights: false, extraBlocks: false, fightOk: false },
+      adult: { filter: 0, start: '23:00', end: '07:00', quietOn: false, scary: 0, gore: 0, violence: 0, language: 0, scheduleOn: false, scheduleStart: '00:00', scheduleEnd: '23:59', scheduleDays: ALL_DAYS.slice(), schoolNights: false, extraBlocks: false, fightOk: false },
     },
     bots: { buddy: { filter: 80, scary: 80, gore: 90, violence: 80, language: 90, scheduleOn: false, scheduleStart: '08:00', scheduleEnd: '19:00', scheduleDays: ALL_DAYS.slice(), schoolNights: false } },
     sessionMinutes: 45, bonusMinutes: 0, quietPauseUntil: 0, playedMs: 0, dayKey: '', bridgeStartedAt: null, running: false,
     autoWipe: false, log: [], lowSpec: false, publicGuard: true, streamer: false, voiceOn: false, patient: true,
     worldMode: 'creative', worldType: 'default', clockHigh: 0, controllerOn: false,
+    learnOn: null, lessonsFolder: '', learnAsked: false,
   };
 }
 
@@ -45,7 +46,7 @@ export function mergeProfiles(saved) {
   const out = {};
   for (const id of PROFILES) {
     const extra = saved && saved[id] && typeof saved[id] === 'object' && !Array.isArray(saved[id]) ? saved[id] : {};
-    out[id] = { ...base[id], ...extra, quietOn: extra.quietOn === true, scheduleDays: daysOf(extra.scheduleDays, base[id].scheduleDays), schoolNights: extra.schoolNights === true };
+    out[id] = { ...base[id], ...extra, quietOn: extra.quietOn === true, scheduleDays: daysOf(extra.scheduleDays, base[id].scheduleDays), schoolNights: extra.schoolNights === true, extraBlocks: extra.extraBlocks === true, fightOk: extra.fightOk === true };
   }
   return out;
 }
@@ -143,6 +144,7 @@ export class CalmStore {
       worldMode: d.worldMode === 'survival' ? 'survival' : 'creative',
       worldType: d.worldType === 'flat' || d.worldType === 'huge_flat' ? 'flat' : 'default',
       controllerOn: !!d.controllerOn,
+      learnOn: d.learnOn === true, learnAsked: d.learnAsked === true, lessonsFolder: d.lessonsFolder || '',
     };
   }
   profile(profile) {
@@ -293,6 +295,8 @@ export function cleanProfile(input, prev) {
   if (typeof input.end === 'string' && TIME.test(input.end)) out.end = input.end;
   if (typeof input.quietOn === 'boolean') out.quietOn = input.quietOn;
   if (typeof input.schoolNights === 'boolean') out.schoolNights = input.schoolNights;
+  if (typeof input.extraBlocks === 'boolean') out.extraBlocks = input.extraBlocks;
+  if (typeof input.fightOk === 'boolean') out.fightOk = input.fightOk;
   if (Array.isArray(input.scheduleDays)) out.scheduleDays = daysOf(input.scheduleDays, out.scheduleDays || ALL_DAYS);
   return out;
 }

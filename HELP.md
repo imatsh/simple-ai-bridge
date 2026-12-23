@@ -89,7 +89,7 @@ Since v0.8 it shows in every tab and both lanes (top bar). If the top bar is squ
 
 ## Starter worlds and big builds
 - Every `/fill` is split under 32,768 blocks automatically. If you still see errors, the area isn't loaded: stand closer or `/forceload` it.
-- Real-server undo needs `rcon.stagingOrigin` (SETUP.md §2). Each of the 5 snapshots can be up to 176 × 176 blocks wide (every starter world fits); the slots sit side by side along X.
+- Real-server undo needs `rcon.stagingOrigin` (SETUP.md §2). Each undo snapshot can cover a huge build. The slots sit side by side along X.
 - "Snapshot failed" or "not loaded": the parking area isn't force-loaded. Press **Fix** on the Go-Live Check (it runs the 5 `/forceload add` commands) or paste them from SETUP.md §2.
 - "No blocks were cloned" during a snapshot is fine: that spot already matched, so there was nothing to copy.
 - "Not connected": your real server can't be reached. Nothing runs until it connects again (it retries every 10 seconds). Check the server is on and RCON is enabled.
@@ -108,7 +108,7 @@ Re-run it and sign in to the spare Microsoft account again (sign-ins expire). Ma
 Commands use Java **1.21+** syntax (`count:` item components, `front_text` signs). For older versions edit `src/triggers.mjs`, `src/features.mjs` and `src/blocks.mjs`.
 
 ## Pick Your Vibe card / first launch
-The welcome card shows once. **Skip — take me straight in**, picking a vibe, or saving your connection hides it for good (`"onboardingComplete": true` in `config.json`). To see it again, set that to `false` and restart. Vibes never change your API keys, Discord token or RCON details. They do switch on **free local mode**, so a saved key isn't used until you press **Fix** / turn Safe $0 off (`POST /api/safe-zero {"on": false}`).
+The welcome card shows once. **Skip — take me straight in**, picking a vibe, or saving your connection hides it for good (`"onboardingComplete": true` in `config.json`). To see it again, set that to `false` and restart. Vibes never change your API keys, Discord token or RCON details. They do switch on **free local mode**, so a saved key isn't used until you press **Fix** / turn Paid AI off off (`POST /api/safe-zero {"on": false}`).
 
 ## Dry-Run Preview
 The 🧪 badge in the top bar turns it on and off. While it's on, nothing reaches your Minecraft server: commands run in a pretend world and the feed says how many were simulated. Overlays, Guest Passes and starter worlds all still work, so you can rehearse a stream. Turn it off before you go live.
@@ -128,7 +128,7 @@ There are three Browser Sources: `/overlay` (1920 × 1080), `/overlay/subtitles`
 It copies a prompt you can paste into Grok, ChatGPT or Claude. It includes your trigger names and the local addresses, but never your keys, tokens, passwords or server address.
 
 ## Overlay is blank in OBS
-Open the URL in a normal browser first. The pill should say "Buddy ready" (or "Buddy ready · Safe $0"). In OBS right-click the source → **Refresh cache**.
+Open the URL in a normal browser first. The pill should say "Buddy ready" (or "Buddy ready · No AI Mode"). In OBS right-click the source → **Refresh cache**.
 
 ## The phone remote won't load
 - Is it switched on? The **📱 Phone / Tablet Remote** box on the computer must say it's on, and you need to **restart** Simple AI Bridge once after switching it on.

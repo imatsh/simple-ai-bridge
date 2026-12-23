@@ -76,7 +76,7 @@ Yes, with **Mega Collab SMP** (Streamer Live mode). The host presses **Make a fr
 - Only real Minecraft-style names are accepted, so nobody can slip a server command in.
 
 ## What are the Pick Your Vibe presets?
-Four one-click setups shown on first launch: Tactical Squad Chaos, Chat Runs My World, Mega Collab Night and Family / Chill Co-Op. Each sets the mode, PG filter, cooldowns, co-host voice and Lag Shield, and switches on Secrets Hidden and Safe $0. They never touch your API keys, Discord token or RCON details.
+Four one-click setups shown on first launch: Tactical Squad Chaos, Chat Runs My World, Mega Collab Night and Family / Chill Co-Op. Each sets the mode, PG filter, cooldowns, co-host voice and Lag Shield, and switches on Secrets Hidden and Paid AI off. They never touch your API keys, Discord token or RCON details.
 
 ## Can I test everything without a server?
 Yes. **Dry-Run Preview** (the 🧪 badge) runs triggers, Guest Passes, starter worlds and the OBS overlays in a pretend world, and the activity feed shows what would have been sent.
@@ -91,7 +91,7 @@ In `data/` next to the server: settings, budget, licence, world memory, `landmar
 Commands go through RCON, so any Java server that accepts vanilla commands works. Modded blocks aren't used by the packs or presets.
 
 ## Home & Mates or Streamer Pro: which lane should I pick?
-**Home & Mates (Free)** if you're playing at home with family or friends: all the streaming bits are hidden and the words are friendlier. **Streamer Pro** if you go live. You can switch any time in the top bar, and every safety feature (Secrets Hidden, Anti-Lag, PG-Safe, Spend Cap / Safe $0, Undo, Check My Server, the Safety Card) works in both.
+**Home & Mates (Free)** if you're playing at home with family or friends: all the streaming bits are hidden and the words are friendlier. **Streamer Pro** if you go live. You can switch any time in the top bar, and every safety feature (Secrets Hidden, Anti-Lag, PG-Safe, Spend Cap / Paid AI off, Undo, Check My Server, the Safety Card) works in both.
 
 ## What are the Free Add-On Packs?
 Twelve free extras on the Free Add-On Packs shelf: seven co-op mini-games for your home or LAN server (Team Build-Off, Floor Is Lava, Capture the Wool, kids-friendly Treasure Hunt Race, Zombie Wave Defense, Parkour Sprint, Lucky Drop Chaos) and five AI buddy personalities (Tactical Squad Commander, Grumpy Dwarf Builder, Game-Show Host, Overly Dramatic Narrator, Friendly Kids Builder). They need no streaming account and no AI key.

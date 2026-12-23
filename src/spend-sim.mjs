@@ -1,7 +1,7 @@
 // "What Would Tonight Cost?" Dry-Run Spend Simulator.
 // 100% pretend: no AI call, no network, no real spend. It replays an imaginary 2-hour session twice:
 //   Plain AI mode  = every viewer action is an AI call on the smart model, with the full chat history re-sent each time.
-//   Simple AI Bridge = Zero-Credit Instant Triggers ($0) + Two-Brain routing + 80% Eco-Mode + Hard Spend Cap -> Safe $0 Mode.
+//   Simple AI Bridge = Zero-Credit Instant Triggers ($0) + Two-Brain routing + 80% Eco-Mode + Hard Spend Cap -> No AI Mode.
 // Prices are editable ESTIMATES (config.models for Gemini; typical small/large model prices for OpenAI-style APIs).
 import { ToolError, own } from './config.mjs';
 
@@ -89,7 +89,7 @@ export function simulateSpend({ preset = 'family_night', capUsd = 1, provider = 
   const steps = [{ atMin: 0, clock: '0:00', type: 'start', text: 'Stream starts. Both setups begin at $0.00.' }];
   if (plainCrossMin !== null && (capAtMin === null || plainCrossMin < capAtMin)) steps.push({ atMin: r2(plainCrossMin), clock: fmtClock(plainCrossMin), type: 'plain-over', text: 'Plain AI Mode passes your ' + usd(cap) + ' cap with nothing to stop it. It keeps spending.' });
   if (ecoAtMin !== null) steps.push({ atMin: r2(ecoAtMin), clock: fmtClock(ecoAtMin), type: 'eco', text: '80% Auto Eco-Mode kicks in at ' + usd(cap * eco) + ': replies get shorter and polling slows so the budget stretches instead of cutting out.' });
-  if (capAtMin !== null) steps.push({ atMin: r2(capAtMin), clock: fmtClock(capAtMin), type: 'cap', text: 'Hard Spend Cap reached (' + usd(cap) + '). Simple AI Bridge drops into Safe $0 Mode: Zero-Credit triggers keep firing and the buddy switches to built-in witty lines. No crash, no bill.' });
+  if (capAtMin !== null) steps.push({ atMin: r2(capAtMin), clock: fmtClock(capAtMin), type: 'cap', text: 'Hard Spend Cap reached (' + usd(cap) + '). Simple AI Bridge drops into No AI Mode: Zero-Credit triggers keep firing and the buddy switches to built-in witty lines. No crash, no bill.' });
   steps.push({ atMin: DURATION_MIN, clock: fmtClock(DURATION_MIN), type: 'end', text: 'Stream ends. Plain AI Mode: ' + usd(plain.usd) + '. Simple AI Bridge: ' + usd(finalBridge) + (savedPct > 0 ? ' (' + savedPct + '% saved).' : '.') });
   steps.sort((a, b) => a.atMin - b.atMin);
 
