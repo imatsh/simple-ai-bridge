@@ -2589,7 +2589,7 @@ describe('v0.8: version, docs, audit headers and calm launchers', () => {
   test('SAB_CALM=1 prints three calm lines and Stop & Close ends the process cleanly', async () => {
     const { spawn } = await import('node:child_process');
     const dd = mkTmp(); const cf = path.join(mkTmp(), 'config.json');
-    const child = spawn(process.execPath, [path.join(ROOT, 'server.mjs')], { env: { ...process.env, SAB_CALM: '1', PORT: '0', DATA_DIR: dd, CONNECTOR_CONFIG: cf, DEMO_MODE: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [path.join(ROOT, 'server.mjs')], { env: { ...process.env, SAB_CALM: '1', PORT: '0', DATA_DIR: dd, CONNECTOR_CONFIG: cf, DEMO_MODE: '1', SAB_COMPANION_MOCK: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = ''; child.stdout.on('data', (c) => { out += c; }); child.stderr.on('data', (c) => { out += c; });
     const exited = new Promise((r) => child.on('exit', (code) => r(code)));
     for (let i = 0; i < 100 && !(/http:\/\/localhost:\d+/.test(out) && /Stop & Close Completely/.test(out)); i++) await sleep(50);

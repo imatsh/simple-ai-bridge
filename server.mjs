@@ -1101,7 +1101,7 @@ export async function createApp(opts = {}) {
       if (opts.startCompanion === true || process.env.SAB_START_COMPANION === '1') {
         Promise.resolve().then(async () => {
           try {
-            if (process.env.SAB_COMPANION_MOCK !== '1') ensureCompanionPackages({ root: appRoot });
+            if (process.env.SAB_COMPANION_MOCK !== '1') await ensureCompanionPackages({ root: appRoot });
             const started = startCompanion({ root: appRoot, bridgePort: app.port, lessonsFile: lessonsFileFor(calmApi.store.data.lessonsFolder, dataDir), mock: process.env.SAB_COMPANION_MOCK === '1' });
             app.companion = started.child;
             await waitForCompanion({ tries: 12 });

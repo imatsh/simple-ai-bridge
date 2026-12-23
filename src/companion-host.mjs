@@ -3,7 +3,7 @@
 // What it never does: no telemetry, no public listen, no player-name spoofing.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { ROOT } from './config.mjs';
 
 export const COMPANION_PORT = 3855;
@@ -16,13 +16,27 @@ export function companionReady(root = ROOT) {
   return fs.existsSync(path.join(companionDir(root), 'node_modules', 'mineflayer', 'package.json'));
 }
 
-export function ensureCompanionPackages({ root = ROOT, spawnSyncImpl = spawnSync, npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm' } = {}) {
-  if (companionReady(root)) return { ok: true, installed: false };
+export function ensureCompanionPackages({ root = ROOT, spawnImpl = spawn, npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm' } = {}) {
+  if (companionReady(root)) return Promise.resolve({ ok: true, installed: false });
   const dir = companionDir(root);
-  if (!fs.existsSync(path.join(dir, 'package.json'))) return { ok: false, error: 'The buddy folder is missing from this download.' };
-  const run = spawnSyncImpl(npmCmd, ['install', '--omit=dev', '--no-fund', '--no-audit'], { cwd: dir, encoding: 'utf8', timeout: 180000, windowsHide: true });
-  if (run.status !== 0) return { ok: false, error: 'The real buddy packages could not be installed. The gentle armour-stand buddy will be used.', detail: String(run.stderr || run.stdout || '').slice(0, 240) };
-  return { ok: companionReady(root), installed: true };
+  if (!fs.existsSync(path.join(dir, 'package.json'))) return Promise.resolve({ ok: false, error: 'The buddy folder is missing from this download.' });
+  return new Promise((resolve) => {
+    const child = spawnImpl(npmCmd, ['install', '--omit=dev', '--no-fund', '--no-audit'], { cwd: dir, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let detail = '';
+    const take = (chunk) => { detail = (detail + String(chunk)).slice(-240); };
+    child.stdout?.on('data', take);
+    child.stderr?.on('data', take);
+    const timer = setTimeout(() => { try { child.kill(); } catch { /* already stopped */ } }, 180000);
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      resolve({ ok: false, error: 'The real buddy packages could not be installed. The gentle armour-stand buddy will be used.', detail: String(err.message || err).slice(0, 240) });
+    });
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      if (code !== 0) resolve({ ok: false, error: 'The real buddy packages could not be installed. The gentle armour-stand buddy will be used.', detail });
+      else resolve({ ok: companionReady(root), installed: true });
+    });
+  });
 }
 
 export function startCompanion({
