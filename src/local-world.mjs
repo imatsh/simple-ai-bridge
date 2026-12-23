@@ -15,6 +15,7 @@ import { flattenBox, planFlatten, flattenCommands, parseExecuteHit, isAir, block
 import { miniGamePlan as fullMiniGamePlan, nearPad, arcadeStartCommands, confettiCommands, treasureHidePlan, hotColdHint } from './mc-games.mjs';
 import { starterVillagePlan, hugeFlatCommands } from './starter-world.mjs';
 import { summonBuddyCommands, followCommands, waveCommands, flyAlongCommands, unstickCommands, parseEntityPos } from './buddy-mc.mjs';
+import { collectWorldPackCommands, WORLD_PACKS } from './world-packs.mjs';
 
 export const CHAT_LINE = /^\[[^\]]+\] \[Server thread\/INFO\]: <([A-Za-z0-9_.]{1,16})> (.+)$/;
 export const JOIN_LINE = /^\[[^\]]+\] \[Server thread\/INFO\]: ([A-Za-z0-9_]{1,16}) joined the game$/;
@@ -683,6 +684,26 @@ export function createLocalWorld({
     return { ok: true, shape: id, origin, box };
   }
 
+  async function buildWorldPack(name, pack, { kids = true } = {}) {
+    if (!PLAYER_NAME.test(String(name || ''))) return { ok: false, error: 'That player name is not allowed.' };
+    const id = String(pack || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+    if (!WORLD_PACKS[id]) return { ok: false, error: 'Pick family_flat, fort_battle, streamer_stage, or mega_collab.' };
+    const pos = await playerPos(name);
+    const half = Math.ceil(Number(String(WORLD_PACKS[id].size).split(' x ')[0]) / 2);
+    const origin = { x: Math.floor(pos.x) + half + 8, y: clampY(pos.y), z: Math.floor(pos.z) };
+    const planned = await collectWorldPackCommands(id, origin, { pg: !!kids });
+    if (!planned || !planned.cmds.length) return { ok: false, error: 'That pack did not finish.' };
+    const box = planned.bounds;
+    const snapBox = expandBox(flattenBox(box), 0, 0, 0);
+    const park = nextPark();
+    await snapshotBox(snapBox, park);
+    const flat = await flattenForBuild(box, origin.y);
+    for (const cmd of flat.cmds || []) await rcon(cmd);
+    for (const cmd of planned.cmds) await rcon(cmd);
+    rememberUndo(name, { box: snapBox, park, game: '' });
+    return { ok: true, pack: id, name: planned.name, origin, box, size: planned.size, ready: planned.ready, commands: planned.cmds.length };
+  }
+
   function nextPark() {
     const slot = state.undoSlot++;
     return { x: UNDO_PARK.x + slot * UNDO_SLOT, y: UNDO_PARK.y, z: UNDO_PARK.z };
@@ -1080,7 +1101,7 @@ export function createLocalWorld({
   }
   detectRunningClient();
 
-  return { view, acceptEula, start, stop, deleteWorld, findJava, worldDir, readPassword, propsPath, probeRcon, say, rcon, grantOp, buildShape, undoLast, spawnMiniGame, clearActiveGame, gameView, applyGameMode, runSafe, writeProps, listPlayers, playersNow, ensureBuddy, tickBuddy, waveBuddy, flyBuddy, huntHint, afterReady };
+  return { view, acceptEula, start, stop, deleteWorld, findJava, worldDir, readPassword, propsPath, probeRcon, say, rcon, grantOp, buildShape, buildWorldPack, undoLast, spawnMiniGame, clearActiveGame, gameView, applyGameMode, runSafe, writeProps, listPlayers, playersNow, ensureBuddy, tickBuddy, waveBuddy, flyBuddy, huntHint, afterReady };
 }
 
 export function createMateWorld({ now = () => Date.now() } = {}) {

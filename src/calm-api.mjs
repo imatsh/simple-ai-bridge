@@ -179,7 +179,10 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'POST' && sub === 'shortcut') return shortcut(body, token);
     if (method === 'POST' && sub === 'game-chat') return gameChat(body, token);
     if (method === 'POST' && sub === 'play-line') return playLine(body, token);
-    if (method === 'GET' && sub === 'play-choices') return { status: 200, body: { ok: true, choices: PLAY_CHOICES } };
+    if (method === 'GET' && sub === 'play-choices') {
+      const saved = builds.list();
+      return { status: 200, body: { ok: true, choices: PLAY_CHOICES, savedBuilds: saved, emptySaved: saved.length === 0, emptySavedMessage: saved.length ? '' : 'No saved builds yet. Build something, then type !save.' } };
+    }
     if (method === 'GET' && sub === 'guide') return { status: 200, body: { ok: true, pages: guideBook(menu().catalog) } };
     if (method === 'GET' && sub === 'saved-export') return savedExport(query);
     if (method === 'POST' && sub === 'controller') return controllerSetup(body, token);
@@ -1360,10 +1363,15 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
     if (live === 'minecraft' && world.view().ready) {
       const who = world.gameView().lastPlayer;
-      const built = await world.buildShape(who, id === 'family_flat' ? 'village_square' : id === 'fort_battle' ? 'castle' : 'village_square', { kids: kidsWorld() });
-      const reply = built.ok ? ('The ' + id.replace(/_/g, ' ') + ' pack is ready beside you. Type !undo to put it back.') : (built.error || 'That pack did not finish.');
+      const built = typeof world.buildWorldPack === 'function'
+        ? await world.buildWorldPack(who, id, { kids: kidsWorld() })
+        : { ok: false, error: 'That pack did not finish.' };
+      const title = id.replace(/_/g, ' ');
+      const reply = built.ok
+        ? ('The ' + title + ' pack is ready beside you: ' + (built.ready || 'the full pack world') + '. Type !undo to put it back.')
+        : (built.error || 'That pack did not finish.');
       if (built.ok) await world.say('[AI Buddy] ' + reply);
-      return { status: built.ok ? 200 : 409, body: { ok: built.ok, game: 'minecraft', action: id, reply } };
+      return { status: built.ok ? 200 : 409, body: { ok: built.ok, game: 'minecraft', action: id, reply, size: built.size || '', ready: built.ready || '' } };
     }
     if (live === 'roblox') {
       const title = id.replace(/_/g, ' ');
@@ -1390,6 +1398,10 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     return { status: 200, body: { ok: true, file: (full.title || 'saved-build') + '.json', build: full } };
   }
   async function playLine(body, token) {
+    if (body && body.id === 'saved-none') {
+      const empty = 'No saved builds yet. Build something, then type !save.';
+      return { status: 200, body: { ok: false, error: empty, reply: empty, progress: '' } };
+    }
     const text = String((body && body.text) || '').trim() || choiceToLine(body && body.id);
     if (!text) return { status: 400, body: { ok: false, error: 'Pick something to build or play, or type a line.', reply: 'Pick something to build or play, or type a line.' } };
     if (parentOnlyLine(text)) return { status: 403, body: { ok: false, error: 'That command is for a parent.', reply: 'That command is for a parent. Ask a parent to use Parent & Pro.' } };

@@ -46,8 +46,8 @@ export function shapeBox(shape, origin) {
   const o = origin;
   const id = resolveBuildShape(shape) || shape;
   if (id === 'tower') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 6, y2: o.y + 16, z2: o.z + 6 };
-  if (id === 'house' || id === 'cottage') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 12, y2: o.y + 8, z2: o.z + 10 };
-  if (id === 'cabin') return { x1: o.x, y1: o.y, z1: o.z - 3, x2: o.x + 12, y2: o.y + 8, z2: o.z + 10 };
+  if (id === 'house' || id === 'cottage') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 16, y2: o.y + 9, z2: o.z + 14 };
+  if (id === 'cabin') return { x1: o.x, y1: o.y, z1: o.z - 3, x2: o.x + 16, y2: o.y + 9, z2: o.z + 14 };
   if (id === 'arch') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 10, y2: o.y + 8, z2: o.z + 4 };
   if (id === 'bridge') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 20, y2: o.y + 5, z2: o.z + 4 };
   if (id === 'ferris') return { x1: o.x, y1: o.y, z1: o.z, x2: o.x + 12, y2: o.y + 14, z2: o.z + 6 };
@@ -66,43 +66,50 @@ function spanOk(box) {
   return w <= MAX_SPAN.w && h <= MAX_SPAN.h && d <= MAX_SPAN.d;
 }
 
-function houseFills(o, { cabin = false } = {}) {
-  const x = o.x, y = o.y, z = o.z, x2 = x + 12, z2 = z + 10, cx = x + 6;
-  const wall = cabin ? 'spruce_log' : 'oak_planks';
+function houseFills(o, { cabin = false, cottage = false } = {}) {
+  const x = o.x, y = o.y, z = o.z, x2 = x + 16, z2 = z + 14, cx = x + 8;
+  const wall = cabin ? 'spruce_log' : (cottage ? 'oak_planks' : 'oak_planks');
   const floor = cabin ? 'oak_planks' : 'spruce_planks';
   const roof = cabin ? 'dark_oak_stairs' : 'spruce_stairs';
   const cmds = [
     fill(x, y, z, x2, y, z2, floor),
-    fill(x, y + 1, z, x2, y + 5, z2, wall, 'hollow'),
-    fill(x + 1, y + 1, z + 1, x2 - 1, y + 5, z2 - 1, 'air'),
-    fill(x + 6, y + 1, z + 1, x + 6, y + 4, z2 - 1, wall),
+    fill(x, y + 1, z, x2, y + 6, z2, wall, 'hollow'),
+    fill(x + 1, y + 1, z + 1, x2 - 1, y + 6, z2 - 1, 'air'),
+    fill(cx, y + 1, z + 1, cx, y + 5, z2 - 1, wall),
     setb(cx, y + 1, z, 'oak_door[half=lower,facing=south]'),
     setb(cx, y + 2, z, 'oak_door[half=upper,facing=south]'),
-    setb(cx, y + 1, z + 6, 'air'),
-    setb(cx, y + 2, z + 6, 'air'),
-    setb(x + 2, y + 2, z, 'glass_pane'),
-    setb(x + 10, y + 2, z, 'glass_pane'),
-    setb(x + 2, y + 2, z2, 'glass_pane'),
-    setb(x + 10, y + 2, z2, 'glass_pane'),
-    setb(x, y + 2, z + 3, 'glass_pane'),
-    setb(x2, y + 2, z + 7, 'glass_pane'),
-    fill(x - 1, y + 6, z - 1, x2 + 1, y + 6, z2 + 1, roof.replace('_stairs', '_slab')),
-    fill(x, y + 7, z, x2, y + 7, z2, roof.replace('_stairs', '_slab')),
+    setb(cx, y + 1, z + 7, 'air'),
+    setb(cx, y + 2, z + 7, 'air'),
+    setb(x + 3, y + 2, z, 'glass_pane'),
+    setb(x + 13, y + 2, z, 'glass_pane'),
+    setb(x + 3, y + 2, z2, 'glass_pane'),
+    setb(x + 13, y + 2, z2, 'glass_pane'),
+    setb(x, y + 2, z + 4, 'glass_pane'),
+    setb(x2, y + 2, z + 10, 'glass_pane'),
+    fill(x - 1, y + 7, z - 1, x2 + 1, y + 7, z2 + 1, roof.replace('_stairs', '_slab')),
+    fill(x, y + 8, z, x2, y + 8, z2, roof.replace('_stairs', '_slab')),
     setb(x + 2, y + 1, z + 2, 'red_bed[facing=east,part=foot]'),
     setb(x + 3, y + 1, z + 2, 'red_bed[facing=east,part=head]'),
-    setb(x + 2, y + 1, z + 8, 'chest[facing=north]'),
-    setb(x + 3, y + 1, z + 8, 'crafting_table'),
-    setb(x + 10, y + 1, z + 2, 'furnace[facing=west]'),
-    setb(x + 10, y + 1, z + 8, 'bookshelf'),
-    setb(cx, y + 4, z + 3, 'lantern[hanging=true]'),
-    setb(cx, y + 4, z + 8, 'lantern[hanging=true]'),
+    setb(x + 2, y + 1, z + 12, 'chest[facing=north]'),
+    setb(x + 3, y + 1, z + 12, 'crafting_table'),
+    setb(x + 14, y + 1, z + 2, 'furnace[facing=west]'),
+    setb(x + 14, y + 1, z + 12, 'bookshelf'),
+    setb(x + 14, y + 1, z + 8, 'barrel'),
+    setb(x + 4, y + 1, z + 8, 'oak_stairs[facing=east]'),
+    setb(cx, y + 5, z + 4, 'lantern[hanging=true]'),
+    setb(cx, y + 5, z + 11, 'lantern[hanging=true]'),
     setb(x + 1, y + 1, z - 1, 'lantern'),
     setb(x2 - 1, y + 1, z - 1, 'lantern'),
   ];
+  if (cottage) {
+    cmds.push(setb(x + 5, y + 1, z + 12, 'flower_pot'));
+    cmds.push(fill(x + 6, y, z - 1, x + 10, y, z - 1, 'dirt_path'));
+  }
   if (cabin) {
     cmds.push(fill(x, y, z - 3, x2, y, z - 1, 'spruce_planks'));
     cmds.push(fill(x, y + 1, z - 3, x, y + 2, z - 1, 'spruce_fence'));
     cmds.push(fill(x2, y + 1, z - 3, x2, y + 2, z - 1, 'spruce_fence'));
+    cmds.push(setb(x + 2, y + 1, z - 2, 'lantern'));
   }
   return cmds;
 }
@@ -239,7 +246,7 @@ export function shapeFills(shape, origin, { kids = true } = {}) {
   const box = shapeBox(id, origin);
   if (!spanOk(box)) return [];
   if (id === 'house') return houseFills(origin);
-  if (id === 'cottage') return houseFills(origin);
+  if (id === 'cottage') return houseFills(origin, { cottage: true });
   if (id === 'cabin') return houseFills(origin, { cabin: true });
   if (id === 'castle') return castleFills(origin);
   if (id === 'tower') return towerFills(origin);
@@ -252,8 +259,16 @@ export function shapeFills(shape, origin, { kids = true } = {}) {
       fill(x, y, z, x, y + 8, z, 'oak_log'),
       fill(x, y, z - 1, x, y + 7, z - 1, 'ladder[facing=north]'),
       fill(x - 4, y + 8, z - 4, x + 4, y + 8, z + 4, 'oak_planks'),
+      fill(x - 4, y + 9, z - 4, x + 4, y + 9, z - 4, 'oak_fence'),
+      fill(x - 4, y + 9, z + 4, x + 4, y + 9, z + 4, 'oak_fence'),
       fill(x - 2, y + 9, z + 1, x + 2, y + 12, z + 4, 'oak_planks', 'hollow'),
-      setb(x, y + 10, z + 2, 'lantern[hanging=true]'),
+      fill(x - 1, y + 9, z + 2, x + 1, y + 11, z + 3, 'air'),
+      setb(x, y + 9, z + 1, 'oak_door[half=lower,facing=south]'),
+      setb(x, y + 10, z + 1, 'oak_door[half=upper,facing=south]'),
+      setb(x - 1, y + 9, z + 3, 'red_bed[facing=east,part=foot]'),
+      setb(x, y + 9, z + 3, 'chest[facing=south]'),
+      setb(x, y + 11, z + 2, 'lantern[hanging=true]'),
+      fill(x - 5, y + 13, z - 5, x + 5, y + 14, z + 5, 'oak_leaves[persistent=true]'),
     ];
   }
   if (id === 'fountain') {
@@ -266,15 +281,41 @@ export function shapeFills(shape, origin, { kids = true } = {}) {
     ];
   }
   if (id === 'garden') {
+    const x = origin.x, y = origin.y, z = origin.z;
     return [
-      fill(origin.x, origin.y, origin.z, origin.x + 12, origin.y, origin.z + 10, 'grass_block'),
-      fill(origin.x + 5, origin.y, origin.z, origin.x + 7, origin.y, origin.z + 10, 'dirt_path'),
-      setb(origin.x + 2, origin.y + 1, origin.z + 2, 'poppy'),
-      setb(origin.x + 10, origin.y + 1, origin.z + 8, 'dandelion'),
-      setb(origin.x + 1, origin.y + 1, origin.z + 1, 'lantern'),
+      fill(x, y, z, x + 12, y, z + 10, 'grass_block'),
+      fill(x + 5, y, z, x + 7, y, z + 10, 'dirt_path'),
+      fill(x, y + 1, z, x + 12, y + 1, z, 'oak_leaves[persistent=true]'),
+      fill(x, y + 1, z + 10, x + 12, y + 1, z + 10, 'oak_leaves[persistent=true]'),
+      fill(x, y + 1, z, x, y + 1, z + 10, 'oak_leaves[persistent=true]'),
+      fill(x + 12, y + 1, z, x + 12, y + 1, z + 10, 'oak_leaves[persistent=true]'),
+      fill(x + 5, y + 1, z, x + 7, y + 1, z, 'air'),
+      setb(x + 2, y + 1, z + 2, 'poppy'),
+      setb(x + 3, y + 1, z + 4, 'cornflower'),
+      setb(x + 10, y + 1, z + 8, 'dandelion'),
+      setb(x + 9, y + 1, z + 3, 'oxeye_daisy'),
+      setb(x + 4, y + 1, z + 8, 'oak_stairs[facing=south]'),
+      setb(x + 8, y + 1, z + 8, 'oak_stairs[facing=south]'),
+      setb(x + 1, y + 1, z + 1, 'lantern'),
+      setb(x + 11, y + 1, z + 9, 'lantern'),
     ];
   }
-  if (id === 'statue') return simplePad(origin, 7, 7, 8, 'stone_bricks', 'cobblestone');
+  if (id === 'statue') {
+    const x = origin.x, y = origin.y, z = origin.z, cx = x + 3, cz = z + 3;
+    return [
+      fill(x, y, z, x + 6, y, z + 6, 'cobblestone'),
+      fill(x + 1, y + 1, z + 1, x + 5, y + 1, z + 5, 'stone_bricks'),
+      fill(cx, y + 2, z + 3, cx, y + 5, z + 3, 'stone_bricks'),
+      fill(cx - 1, y + 4, z + 3, cx + 1, y + 6, z + 3, 'stone_bricks'),
+      setb(cx, y + 7, z + 3, 'stone_bricks'),
+      setb(cx - 2, y + 5, z + 3, 'stone_bricks'),
+      setb(cx + 2, y + 6, z + 3, 'stone_bricks'),
+      setb(x, y + 1, z, 'lantern'),
+      setb(x + 6, y + 1, z, 'lantern'),
+      setb(x, y + 1, z + 6, 'lantern'),
+      setb(x + 6, y + 1, z + 6, 'lantern'),
+    ];
+  }
   if (id === 'secret_base') {
     return [
       fill(origin.x, origin.y, origin.z, origin.x + 10, origin.y + 5, origin.z + 10, 'mossy_cobblestone', 'hollow'),
@@ -295,12 +336,26 @@ export function shapeFills(shape, origin, { kids = true } = {}) {
     ];
   }
   if (id === 'village_square') {
+    const x = origin.x, y = origin.y, z = origin.z, cx = x + 8, cz = z + 8;
     return [
-      fill(origin.x, origin.y, origin.z, origin.x + 16, origin.y, origin.z + 16, 'cobblestone'),
-      fill(origin.x + 6, origin.y + 1, origin.z + 6, origin.x + 10, origin.y + 1, origin.z + 10, 'stone_bricks'),
-      setb(origin.x + 8, origin.y + 2, origin.z + 8, 'lantern'),
-      setb(origin.x + 1, origin.y + 1, origin.z + 1, 'lantern'),
-      setb(origin.x + 15, origin.y + 1, origin.z + 15, 'lantern'),
+      fill(x, y, z, x + 16, y, z + 16, 'cobblestone'),
+      fill(x + 2, y, z + 2, x + 14, y, z + 14, 'dirt_path'),
+      fill(cx - 3, y, cz - 3, cx + 3, y, cz + 3, 'stone_bricks'),
+      fill(cx - 1, y + 1, cz - 1, cx + 1, y + 1, cz + 1, 'stone_bricks hollow'),
+      setb(cx, y + 1, cz, 'light_blue_stained_glass'),
+      fill(cx - 1, y + 2, cz - 1, cx - 1, y + 3, cz - 1, 'oak_fence'),
+      fill(cx + 1, y + 2, cz + 1, cx + 1, y + 3, cz + 1, 'oak_fence'),
+      fill(cx - 1, y + 4, cz - 1, cx + 1, y + 4, cz + 1, 'oak_slab'),
+      setb(cx, y + 3, cz, 'lantern[hanging=true]'),
+      setb(cx - 5, y + 1, cz, 'oak_stairs[facing=east]'),
+      setb(cx + 5, y + 1, cz, 'oak_stairs[facing=west]'),
+      setb(x + 1, y + 1, z + 1, 'lantern'),
+      setb(x + 15, y + 1, z + 1, 'lantern'),
+      setb(x + 1, y + 1, z + 15, 'lantern'),
+      setb(x + 15, y + 1, z + 15, 'lantern'),
+      setb(cx, y + 1, z + 2, 'oak_sign[rotation=0]'),
+      setb(cx - 4, y + 1, cz - 4, 'flower_pot'),
+      setb(cx + 4, y + 1, cz + 4, 'flower_pot'),
     ];
   }
   return [];

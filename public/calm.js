@@ -20,7 +20,7 @@ function defaults() {
     bots: { buddy: { filter: 80, scary: 80, gore: 90, violence: 80, language: 90 } },
     notice: '', checkNote: '', homeNotice: '', testResult: false, minutes: 45, setupDone: false,
     askingParent: false, bonusPin: '', aiBadge: '', aiModels: [], aiModel: '', cloudProvider: 'gemini', keyDraft: '', keyNote: '', launchNote: '', aiReady: false, gameReady: false, pulling: false, pullPercent: 0,
-    homeTab: '', world: null, eulaTick: false, matePin: '', mateHost: '', mateOwner: '', mateNote: '', worldMode: 'creative', clickLockUntil: {}, miniGame: { active: false, id: '', game: '' }, packNote: '',
+    homeTab: '', world: null, eulaTick: false, matePin: '', mateHost: '', mateOwner: '', mateNote: '', worldMode: 'creative', clickLockUntil: {}, miniGame: { active: false, id: '', game: '' }, packNote: '', savedBuilds: [], emptySavedMessage: 'No saved builds yet. Build something, then type !save.',
   };
 }
 let state = defaults();
@@ -353,11 +353,16 @@ function playBox() {
     ['obby', 'Obby'], ['race', 'Race'], ['hide', 'Hide and Seek'], ['riddle', 'Riddle'], ['carnival', 'Carnival'],
     ['tag', 'Tag'], ['treasure', 'Treasure hunt'],
   ];
+  const saved = Array.isArray(state.savedBuilds) ? state.savedBuilds : [];
+  const savedOptions = saved.length
+    ? saved.map((row) => `<option value="${esc('saved:' + (row.title || row.id))}">${esc('Saved: ' + (row.title || row.id))}</option>`).join('')
+    : '<option value="saved-none" disabled>No saved builds yet</option>';
   return `<section class="box" id="play-box"><h2>Build or play</h2>
     <p class="hint">Pick something, or type a line. This works in No AI Mode after a game is connected. Parent-only commands stay off here.</p>
     <label class="field" for="play-choice"><span class="lbl">Things to build or play</span>
-      <select id="play-choice">${choices.map(([id, title]) => `<option value="${esc(id)}">${esc(title)}</option>`).join('')}</select>
+      <select id="play-choice">${choices.map(([id, title]) => `<option value="${esc(id)}">${esc(title)}</option>`).join('')}${savedOptions}</select>
     </label>
+    ${saved.length ? '' : `<p class="hint" id="saved-empty">${esc(state.emptySavedMessage || 'No saved builds yet. Build something, then type !save.')}</p>`}
     <p>${btn('primary', 'play-choice-go', 'play', 'Go')}</p>
     <label class="field" for="play-text"><span class="lbl">Type a play line</span><input id="play-text" type="text" maxlength="240" value="${esc(state.playDraft || '')}"></label>
     <p>${btn('quiet', 'play-line-go', 'check', 'Send')}</p>
@@ -382,6 +387,17 @@ function starterPacksBox() {
     ['bridge', L.home.packBridge || 'Bridge', 'build'],
     ['arch', L.home.packArch || 'Arch', 'build'],
     ['ferris', L.home.packFerris || 'Ferris wheel', 'build'],
+    ['treehouse', 'Treehouse', 'build'],
+    ['fountain', 'Town Fountain', 'build'],
+    ['garden', 'Flower Garden', 'build'],
+    ['statue', 'Hero Statue', 'build'],
+    ['secret_base', 'Secret Base', 'build'],
+    ['market_stall', 'Market Stall', 'build'],
+    ['village_square', 'Village Square', 'build'],
+    ['family_flat', 'Family Flat pack', 'pack'],
+    ['fort_battle', 'Fort Battle pack', 'pack'],
+    ['streamer_stage', 'Streamer Stage pack', 'pack'],
+    ['mega_collab', 'Mega Collab pack', 'pack'],
   ];
   const games = [
     ['obby', L.home.packObby || 'Obby', 'game'],
@@ -393,7 +409,7 @@ function starterPacksBox() {
     ['treasure', 'Treasure hunt', 'game'],
   ];
   const card = ([id, title, kind]) => {
-    const cue = kind === 'game' ? ('Try: !play ' + id) : ('Try: !build ' + id);
+    const cue = kind === 'game' ? ('Try: !play ' + id) : (kind === 'pack' ? ('Try: !pack ' + id) : ('Try: !build ' + id));
     const label = kind === 'game' ? (L.home.playNow || 'Play now') : (L.home.buildNow || 'Build now');
     const locked = clickLocked('pack-' + id);
     return `<article class="pack-card"><h3>${esc(title)}</h3><p class="pack-cue">${esc(cue)}</p><button type="button" class="btn primary" data-action="pack-start" data-value="${esc(id)}" ${locked ? 'disabled' : ''}>${esc(L.home.clickToStart || 'Click to start')} · ${esc(label)}</button></article>`;
@@ -1124,6 +1140,13 @@ async function refreshConnect() {
     if (res.data.world && res.data.world.gameMode) state.worldMode = res.data.world.gameMode;
     if (res.data.miniGame) state.miniGame = res.data.miniGame;
   }
+  try {
+    const saved = await api('GET', '/api/calm/play-choices');
+    if (saved.data && saved.status < 400) {
+      state.savedBuilds = Array.isArray(saved.data.savedBuilds) ? saved.data.savedBuilds : [];
+      state.emptySavedMessage = saved.data.emptySavedMessage || 'No saved builds yet. Build something, then type !save.';
+    }
+  } catch { /* the dropdown still lists the built-in choices */ }
   if (state.step === 'home' && typingNow()) return;
   render();
 }
@@ -1195,6 +1218,11 @@ async function sendPlayLine(fromChoice) {
   const typed = document.getElementById('play-text');
   if (typed) state.playDraft = typed.value;
   const id = fromChoice && choice ? choice.value : '';
+  if (fromChoice && id === 'saved-none') {
+    state.playNote = state.emptySavedMessage || 'No saved builds yet. Build something, then type !save.';
+    render();
+    return;
+  }
   const text = fromChoice ? '' : (state.playDraft || '');
   state.playNote = 'Building…';
   render();

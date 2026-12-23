@@ -103,15 +103,27 @@ export const BLUEPRINTS = {
     } },
   castle: { name: 'Mini Castle', desc: 'Four corner towers, battlements, a gate and lanterns along the walls.', dims: [17, 10, 17],
     draw(p, o, P, f) {
-      const s = odd(sc(17, f, 13, 29)), h = sc(6, f, 5, 9), { x, y, z } = o, x2 = x + s - 1, z2 = z + s - 1, cx = x + (s >> 1);
+      const s = odd(sc(17, f, 13, 29)), h = sc(6, f, 5, 9), { x, y, z } = o, x2 = x + s - 1, z2 = z + s - 1, cx = x + (s >> 1), cz = z + (s >> 1);
       p.fill(x, y - 1, z, x2, y - 1, z2, P.trim);
       p.hollow(x, y, z, x2, y + h - 1, z2, P.wall); p.fill(x + 1, y, z + 1, x2 - 1, y + h - 1, z2 - 1, 'air');
       for (let i = x; i <= x2; i += 2) { p.set(i, y + h, z, P.wall); p.set(i, y + h, z2, P.wall); }
       for (let i = z; i <= z2; i += 2) { p.set(x, y + h, i, P.wall); p.set(x2, y + h, i, P.wall); }
-      for (const [tx, tz] of [[x, z], [x2 - 2, z], [x, z2 - 2], [x2 - 2, z2 - 2]]) { p.fill(tx, y, tz, tx + 2, y + h + 3, tz + 2, P.accent); p.fill(tx, y + h + 4, tz, tx + 2, y + h + 4, tz + 2, P.slab); p.set(tx + 1, y + h + 5, tz + 1, 'lantern'); }
+      for (const [tx, tz] of [[x, z], [x2 - 2, z], [x, z2 - 2], [x2 - 2, z2 - 2]]) {
+        p.hollow(tx, y, tz, tx + 2, y + h + 3, tz + 2, P.accent);
+        p.fill(tx + 1, y, tz + 1, tx + 1, y + h + 2, tz + 1, 'air');
+        p.fill(tx, y + h + 4, tz, tx + 2, y + h + 4, tz + 2, P.slab);
+        p.set(tx + 1, y + h + 5, tz + 1, 'lantern');
+        p.set(tx + 1, y, tz, 'air');
+      }
+      p.fill(cx - 2, y, cz - 2, cx + 2, y + h + 2, cz + 2, P.wall);
+      p.fill(cx - 1, y, cz - 1, cx + 1, y + h + 1, cz + 1, 'air');
+      p.fill(cx - 1, y + 3, cz - 1, cx + 1, y + 3, cz + 1, P.floor);
+      p.door(cx, y, cz - 2, P.door, 'north');
       p.fill(cx - 1, y, z, cx + 1, y + 2, z, 'air');
       p.set(cx - 2, y + 3, z - 1, 'lantern'); p.set(cx + 2, y + 3, z - 1, 'lantern');
       for (let i = x + 4; i <= x2 - 4; i += 4) { p.set(i, y + 2, z + 1, 'lantern'); p.set(i, y + 2, z2 - 1, 'lantern'); }
+      p.set(x + 2, y, z + 2, 'red_bed[facing=east,part=foot]'); p.set(x + 3, y, z + 2, 'red_bed[facing=east,part=head]');
+      p.set(x2 - 2, y, z2 - 2, 'chest[facing=west]');
       p.set(cx, y, cx - x + z, 'glowstone');
       return box(x - 1, y - 1, z - 2, x2 + 1, y + h + 6, z2 + 1);
     } },

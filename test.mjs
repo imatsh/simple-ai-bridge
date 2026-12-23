@@ -7435,5 +7435,146 @@ describe('test14 release candidate: AI mode lock, agent card, buddy, and play co
   });
 });
 
+describe('v1 connected packs, lived-in builds, and saved-build dropdown', () => {
+  test('Minecraft world packs collect distinct full worlds, not village or castle stand-ins', async () => {
+    const { collectWorldPackCommands, WORLD_PACKS, PACK_READY } = await import('./src/world-packs.mjs');
+    const api = fs.readFileSync(path.join(ROOT, 'src', 'calm-api.mjs'), 'utf8');
+    assert.doesNotMatch(api, /id === 'family_flat' \? 'village_square'/);
+    assert.match(api, /buildWorldPack/);
+    const origin = { x: 0, y: 64, z: 0 };
+    const seen = {};
+    for (const id of ['family_flat', 'fort_battle', 'streamer_stage', 'mega_collab']) {
+      const planned = await collectWorldPackCommands(id, origin, { pg: true });
+      assert.ok(planned.cmds.length > 80, id + ' command count ' + planned.cmds.length);
+      const joined = planned.cmds.join('\n');
+      seen[id] = joined;
+      assert.equal(planned.size, WORLD_PACKS[id].size);
+      assert.ok(PACK_READY[id]);
+    }
+    assert.match(seen.family_flat, /dirt_path|chest|campfire|lantern/);
+    assert.match(seen.family_flat, /spruce_fence|oak_planks/);
+    assert.match(seen.fort_battle, /red_wool|blue_wool|dark_oak/);
+    assert.match(seen.fort_battle, /water|blue_stained_glass/);
+    assert.match(seen.streamer_stage, /lectern|red_carpet|quartz/);
+    assert.match(seen.mega_collab, /banner|chest|oak_door|stone_bricks/);
+    assert.notEqual(seen.family_flat, seen.streamer_stage);
+    assert.notEqual(seen.fort_battle, seen.mega_collab);
+    const house = (await import('./src/full-builds.mjs')).shapeBox('house', { x: 0, y: 64, z: 0 });
+    assert.ok(house.x2 - house.x1 + 1 >= 17);
+    const fills = (await import('./src/full-builds.mjs')).shapeFills('village_square', { x: 0, y: 64, z: 0 });
+    assert.ok(fills.some((c) => /oak_slab|light_blue_stained_glass|oak_stairs/.test(c)));
+    const castle = (await import('./src/blueprints.mjs'));
+    const plannedCastle = castle.planBlueprint({ blueprint: 'castle', style: 'stone', size: 'medium' }, { x: 0, y: 64, z: 0 }, { pg: true });
+    assert.ok(plannedCastle.ops.some((op) => op.t === 'fill' && op.mode === 'hollow'));
+    const lua = fs.readFileSync(path.join(ROOT, 'roblox', 'SimpleAIBridge.luau'), 'utf8');
+    assert.match(lua, /BuddyCottage|kind == "cottage"/);
+    assert.match(lua, /FamilyHome/);
+    assert.match(lua, /HallFloor/);
+    assert.match(lua, /buildVillageSquare/);
+    assert.match(lua, /TowerLintel/);
+    assert.doesNotMatch(lua, /TowerBlock/);
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    assert.match(js, /saved:/);
+    assert.match(js, /No saved builds yet/);
+    assert.match(js, /family_flat/);
+  });
+
+  test('Simple home play-choices lists saved builds and empty state, and quiet hours still block Go', async () => {
+    const t = await boot();
+    await t.post('/api/calm/setup', { lang: 'en', game: 'roblox', ai: 'none', safety: 'family' });
+    await t.post('/api/calm/bridge', { action: 'start' });
+    const empty = await t.get('/api/calm/play-choices');
+    assert.equal(empty.body.emptySaved, true);
+    assert.match(empty.body.emptySavedMessage, /No saved builds yet/);
+    const none = await t.post('/api/calm/play-line', { id: 'saved-none', game: 'roblox' });
+    assert.equal(none.body.ok, false);
+    assert.match(none.body.reply, /No saved builds yet/);
+    clock += 2000;
+    await t.post('/api/calm/roblox/chat', { text: 'build a tower', player: 'Saver', userId: 41 });
+    clock += 2000;
+    await t.post('/api/calm/roblox/chat', { text: '!save sky-tower', player: 'Saver', userId: 41 });
+    const listed = await t.get('/api/calm/play-choices');
+    assert.equal(listed.body.emptySaved, false);
+    assert.ok(listed.body.savedBuilds.some((b) => b.title === 'sky-tower'));
+    await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    clock += 2000;
+    const loaded = await t.post('/api/calm/play-line', { id: 'saved:sky-tower', game: 'roblox' });
+    assert.equal(loaded.status, 200);
+    assert.match(String(loaded.body.reply || ''), /Loaded sky-tower|Done|tower/i);
+    const token = (await t.post('/api/calm/pin/set', { pin: '2468' })).body.token;
+    await t.post('/api/calm/safety', { profiles: { young: { quietOn: true, start: '00:00', end: '23:59' } } }, { 'x-parent-token': token });
+    const blocked = await t.post('/api/calm/play-line', { id: 'saved:sky-tower', game: 'roblox' });
+    assert.match(String(blocked.body.reply || blocked.body.error || ''), /Quiet hours/);
+  });
+
+  test('Minecraft Simple pack start uses the full pack builder and reports what was built', async () => {
+    const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+    const said = [];
+    const cmds = [];
+    let stdoutFn = null;
+    const jar = Buffer.from('fake-server-jar-pack');
+    const sha1 = crypto.createHash('sha1').update(jar).digest('hex');
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      if (u.includes('version_manifest')) return new Response(JSON.stringify({ latest: { release: '1.21.6' }, versions: [
+        { id: '1.21.6', type: 'release', url: 'https://piston-meta.mojang.com/v1/packages/demo/1.21.6.json' },
+      ] }), { status: 200 });
+      if (u.includes('1.21.6.json')) return new Response(JSON.stringify({ javaVersion: { majorVersion: 21 }, downloads: { server: { url: 'https://piston-data.mojang.com/v1/objects/' + sha1 + '/server.jar', sha1 } } }), { status: 200 });
+      if (u.includes('server.jar') || u.includes(sha1)) return new Response(jar, { status: 200 });
+      return new Response('{}', { status: 404 });
+    };
+    const rconFactory = () => ({
+      connect: async () => {},
+      send: async (cmd) => {
+        cmds.push(String(cmd));
+        if (String(cmd).startsWith('tellraw ')) {
+          try { said.push(JSON.parse(String(cmd).replace(/^tellraw @a /, '')).text); } catch { said.push(String(cmd)); }
+        }
+        if (String(cmd).startsWith('data get entity')) return 'Alex has the following entity data: [10.0d, 64.0d, 10.0d]';
+        return 'ok';
+      },
+      close() {},
+    });
+    const spawnImpl = () => {
+      const listeners = { exit: [] };
+      return {
+        stdout: { on(ev, fn) { if (ev === 'data') stdoutFn = fn; } },
+        stderr: { on() {} },
+        stdin: { write() { for (const fn of listeners.exit) fn(0); } },
+        on(ev, fn) { if (ev === 'exit') listeners.exit.push(fn); },
+        unref() {},
+        kill() { for (const fn of listeners.exit) fn(0); },
+      };
+    };
+    const root = mkTmp();
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.6'), { recursive: true });
+    const t = await boot({}, { appRoot: root, fetchImpl, worldDeps: { fetchImpl, spawnImpl, rconFactory, execFileImpl: (_b, _a, _o, cb) => cb(null, '', 'openjdk version "21.0.2"'), platform: 'linux', home: root, env: { HOME: root } } });
+    await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family' });
+    await t.post('/api/calm/bridge', { action: 'start' });
+    await t.post('/api/calm/world/eula', { accept: true });
+    const started = await t.post('/api/calm/world/start', { version: '1.21.6' });
+    assert.equal(started.status, 200, started.body && started.body.error);
+    if (stdoutFn) stdoutFn(Buffer.from('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"\n'));
+    await wait(80);
+    if (stdoutFn) stdoutFn(Buffer.from('[12:00:01] [Server thread/INFO]: Alex joined the game\n'));
+    await wait(80);
+    const before = cmds.length;
+    const pack = await t.post('/api/calm/starter', { id: 'family_flat', game: 'minecraft' });
+    assert.equal(pack.body.ok, true, pack.body && (pack.body.error || pack.body.reply));
+    assert.match(pack.body.reply, /family flat pack is ready/);
+    assert.match(pack.body.reply, /plots, homes, paths, chests/);
+    assert.doesNotMatch(pack.body.reply, /village square/i);
+    const placed = cmds.slice(before).join('\n');
+    assert.match(placed, /dirt_path|chest|spruce_fence/);
+    const fort = await t.post('/api/calm/play-line', { id: 'fort_battle', game: 'minecraft' });
+    assert.match(String(fort.body.reply || ''), /fort battle pack is ready/);
+    assert.match(String(fort.body.reply || ''), /two team forts, a moat, and a bridge/);
+    if (stdoutFn) stdoutFn(Buffer.from('[12:00:02] [Server thread/INFO]: <Alex> !pack streamer_stage\n'));
+    await wait(120);
+    assert.match(said.join(' | '), /streamer stage pack is ready/);
+    assert.match(said.join(' | '), /stage, screen, podium, and seats/);
+  });
+});
+
 
 

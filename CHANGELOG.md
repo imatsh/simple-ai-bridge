@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [1.0.0] - 2026-12-18
 
+### Fixed
+- **Minecraft world packs**: Simple home, the dropdown, the typing box, and `!pack` now build the full Family Flat, Fort Battle, Streamer Stage, and Mega Collab worlds. The reply names what was built.
+- **Lived-in builds**: houses are bigger with rooms and furniture. Village squares have a well, benches, and lamps. Roblox towers, forts, and collab cabins are hollow and furnished. Blueprint castle towers are hollow, with a keep and rooms.
+- **Saved builds**: the Simple home dropdown lists saved builds. Picking one loads it through the same safety filters, quiet hours, play schedule, and play-time limit. An empty list says there are no saved builds yet.
+
 ### Added
 - Fuller Simple builds: houses with rooms and furniture, and an old English stone castle with corner towers, a keep, a courtyard, and rooms. Minecraft levels the ground under a build, then `!undo` puts the hill back.
 - Bigger Minecraft mini-games, finish and tag checks, more riddles with rewards, treasure hunt from Simple view, and a Minecraft Ferris wheel.

@@ -53,7 +53,12 @@ export function progressWords(state) {
 }
 
 export function choiceToLine(id) {
-  const row = PLAY_CHOICES.find((item) => item.id === id);
+  const raw = String(id || '');
+  if (raw.startsWith('saved:')) {
+    const name = raw.slice(6).trim();
+    return name ? ('!load ' + name) : '';
+  }
+  const row = PLAY_CHOICES.find((item) => item.id === raw);
   if (!row) return '';
   if (row.kind === 'game') return '!play ' + row.id;
   if (row.kind === 'pack') return '!pack ' + row.id;
