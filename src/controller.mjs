@@ -47,17 +47,38 @@ export function detectLoader({ minecraftDir, exists = fs.existsSync, readdir = (
   return { modsDir: mods, fabric, forge, any: fabric || forge };
 }
 
-export function detectGameVersion({ minecraftDir, exists = fs.existsSync, readdir = (d) => fs.readdirSync(d) } = {}) {
+export function isMinecraftJavaVersion(id) {
+  return /^1\.\d+(\.\d+)?$/.test(String(id || '').trim());
+}
+
+export function listMinecraftJavaVersions({ minecraftDir, exists = fs.existsSync, readdir = (d) => fs.readdirSync(d) } = {}) {
   const versions = path.join(minecraftDir || '', 'versions');
   let names = [];
   try { names = exists(versions) ? readdir(versions) : []; } catch { names = []; }
-  const ids = names.filter((n) => /^\d+\.\d+(\.\d+)?$/.test(n));
+  const ids = names.filter((n) => isMinecraftJavaVersion(n));
   ids.sort((a, b) => {
     const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
     for (let i = 0; i < 3; i++) { const d = (pb[i] || 0) - (pa[i] || 0); if (d) return d; }
     return 0;
   });
-  return ids[0] || '';
+  return ids;
+}
+
+export function detectGameVersion({ minecraftDir, exists = fs.existsSync, readdir = (d) => fs.readdirSync(d), readFile = (f) => fs.readFileSync(f, 'utf8'), preferred = '' } = {}) {
+  if (isMinecraftJavaVersion(preferred)) return String(preferred).trim();
+  const profiles = path.join(minecraftDir || '', 'launcher_profiles.json');
+  if (minecraftDir && exists(profiles)) {
+    try {
+      const data = JSON.parse(readFile(profiles));
+      const rows = Object.values(data.profiles || {}).filter((row) => row && typeof row === 'object');
+      rows.sort((a, b) => String(b.lastUsed || '').localeCompare(String(a.lastUsed || '')));
+      for (const row of rows) {
+        const id = String(row.lastVersionId || '').replace(/^.*?(1\.\d+(?:\.\d+)?).*$/, '$1');
+        if (isMinecraftJavaVersion(id)) return id;
+      }
+    } catch { /* a broken launcher file is ignored */ }
+  }
+  return listMinecraftJavaVersions({ minecraftDir, exists, readdir })[0] || '';
 }
 
 export function backupFile({ file, backupDir, label, readFile = (f) => fs.readFileSync(f), writeFile = (f, t) => fs.writeFileSync(f, t), exists = fs.existsSync, mkdir = (d) => fs.mkdirSync(d, { recursive: true }) } = {}) {
@@ -176,7 +197,7 @@ export async function installControllerSupport({
   }
   fs.mkdirSync(minecraftDir, { recursive: true });
   let loader = detectLoader({ minecraftDir });
-  const version = gameVersion || detectGameVersion({ minecraftDir });
+  let version = detectGameVersion({ minecraftDir, preferred: gameVersion });
   const manual = [];
   if (!loader.any) {
     if (!version) {
@@ -202,10 +223,26 @@ export async function installControllerSupport({
   if (version && loader.fabric) {
     try {
       fs.mkdirSync(downloadDir, { recursive: true });
-      for (const slug of ['fabric-api', 'yacl', 'controlify']) {
-        downloaded.push(path.basename(await modrinthJar(fetchImpl, slug, version, 'fabric', downloadDir)));
+      const tryVersions = [version, ...listMinecraftJavaVersions({ minecraftDir }).filter((id) => id !== version)];
+      let lastErr = null;
+      let used = version;
+      for (const candidate of tryVersions) {
+        try {
+          const got = [];
+          for (const slug of ['fabric-api', 'yacl', 'controlify']) {
+            got.push(path.basename(await modrinthJar(fetchImpl, slug, candidate, 'fabric', downloadDir)));
+          }
+          downloaded = got;
+          used = candidate;
+          lastErr = null;
+          break;
+        } catch (err) {
+          lastErr = err;
+        }
       }
+      if (lastErr) throw lastErr;
       copyJars(downloadDir, modsDir);
+      version = used;
     } catch (err) {
       manual.push('Download Controlify, Fabric API, and YACL for Minecraft ' + version);
       return {

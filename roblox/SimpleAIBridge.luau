@@ -827,8 +827,24 @@ local function applyPending(pending)
 end
 
 local function pingBridge()
+  local copy = ""
+  local helloOk, helloRaw = pcall(function()
+    return HttpService:GetAsync(BRIDGE .. "/api/calm/roblox/hello")
+  end)
+  if helloOk then
+    local decodedHello, hello = pcall(function()
+      return HttpService:JSONDecode(helloRaw)
+    end)
+    if decodedHello and type(hello) == "table" then
+      copy = tostring(hello.copy or "")
+    end
+  end
+  if copy == "" then
+    pingWait = math.min(30, pingWait * 2)
+    return false
+  end
   local ok, raw = pcall(function()
-    return postJson("/api/calm/roblox/ping", { place = "starter" })
+    return postJson("/api/calm/roblox/ping", { place = "starter", copy = copy })
   end)
   if ok then
     local decodedOk, data = pcall(function()

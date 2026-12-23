@@ -94,7 +94,7 @@ function connectBot(entry, idx) {
         moves.allowSprinting = true;
         bot.pathfinder.setMovements(moves);
       } catch {}
-      const host = bot.players[entry.followPlayer]?.entity;
+      const host = bot.players?.[entry.followPlayer]?.entity;
       if (host && goals) bot.pathfinder.setGoal(new goals.GoalNear(host.position.x, host.position.y, host.position.z, 3));
       console.log('[squad] ' + entry.name + ' spawned near ' + entry.followPlayer);
     });
@@ -120,7 +120,7 @@ function connectBot(entry, idx) {
     });
     bot.on('respawn', () => {
       entry.holdUntil = Date.now() + 800;
-      const hostEnt = bot.players[entry.followPlayer]?.entity;
+      const hostEnt = bot.players?.[entry.followPlayer]?.entity;
       if (hostEnt && goals) bot.pathfinder.setGoal(new goals.GoalNear(hostEnt.position.x, hostEnt.position.y, hostEnt.position.z, 3));
     });
     bot.on('end', () => {
@@ -161,7 +161,7 @@ function liveRadar(entry) {
 
 function flyBuddy(entry) {
   const targetName = entry.followPlayer || entry.owner;
-  const host = entry.bot?.players[targetName]?.entity;
+  const host = entry.bot?.players?.[targetName]?.entity;
   const from = entry.bot?.entity?.position || entry.pos;
   const to = host ? host.position : { x: from.x, y: from.y + 12, z: from.z };
   const step = brain.flyStep(from, to);
@@ -221,7 +221,7 @@ function followTick(entry, now) {
   if (entry.goto && entry.goto.arrived) entry.goto = null;
   if (entry.mode !== 'follow' && roamMode !== 'follow') return;
   const targetName = brain.pickFollowTarget(entry, Object.fromEntries([...playersOnline].map(([n, p]) => [n, p])), entry.followPlayer);
-  const hostEnt = entry.bot?.players[targetName]?.entity;
+  const hostEnt = entry.bot?.players?.[targetName]?.entity;
   const hostPos = hostEnt ? hostEnt.position : playersOnline.get(targetName)?.pos;
   if (!hostPos) return;
   const myPos = entry.bot?.entity?.position || entry.pos;

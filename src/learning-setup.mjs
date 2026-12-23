@@ -13,6 +13,26 @@ export function lessonsFileFor(folder, dataDir) {
   return path.join(dir, 'lessons.json');
 }
 
+/** Only a real full folder path is accepted. Relative paths, numbers, and files get a plain error. */
+export function acceptLessonsFolder(raw) {
+  if (typeof raw !== 'string') return { ok: false, error: 'Use a full folder path on this computer.' };
+  const next = raw.trim();
+  if (!next) return { ok: false, error: 'Pick a folder on this computer.' };
+  if (!path.isAbsolute(next)) return { ok: false, error: 'Use a full folder path on this computer.' };
+  const resolved = path.resolve(next);
+  try {
+    if (fs.existsSync(resolved)) {
+      const st = fs.statSync(resolved);
+      if (!st.isDirectory()) return { ok: false, error: 'That path is a file. Pick a folder.' };
+    } else {
+      fs.mkdirSync(resolved, { recursive: true });
+    }
+  } catch {
+    return { ok: false, error: 'That folder could not be used. Pick a real folder on this computer.' };
+  }
+  return { ok: true, folder: resolved };
+}
+
 export function openFolder(folder, { platform = process.platform, spawnImpl = spawn } = {}) {
   if (!folder) return { ok: false, error: 'No learning folder is set.' };
   fs.mkdirSync(folder, { recursive: true });

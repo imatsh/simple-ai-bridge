@@ -14,7 +14,7 @@ import { ALL_BUILD_SHAPES, MAX_SPAN, GAME_SPAN, UNDO_SLOT, UNDO_CAP, shapeBox as
 import { flattenBox, planFlatten, flattenCommands, parseExecuteHit, isAir, blockId } from './flatten.mjs';
 import { miniGamePlan as fullMiniGamePlan, nearPad, arcadeStartCommands, confettiCommands, treasureHidePlan, hotColdHint } from './mc-games.mjs';
 import { starterVillagePlan, hugeFlatCommandIter } from './starter-world.mjs';
-import { summonBuddyCommands, followCommands, waveCommands, flyAlongCommands, unstickCommands, parseEntityPos } from './buddy-mc.mjs';
+import { summonBuddyCommands, followCommands, waveCommands, flyAlongCommands, unstickCommands, parseEntityPos, playerBuddyTag } from './buddy-mc.mjs';
 import { collectWorldPackCommands, WORLD_PACKS } from './world-packs.mjs';
 import { splitFillCommand } from './blocks.mjs';
 
@@ -426,10 +426,13 @@ export function createLocalWorld({
   const chatCool = new Map();
   const gameDir = minecraftDir({ platform, env, home });
   const modeNow = () => (typeof gameMode === 'function' ? gameMode() : gameMode) === 'survival' ? 'survival' : 'creative';
-  const typeNow = () => {
+  const savedType = () => {
     const t = typeof worldType === 'function' ? worldType() : worldType;
-    return t === 'flat' || t === 'huge_flat' ? 'flat' : 'default';
+    if (t === 'huge_flat') return 'huge_flat';
+    if (t === 'flat') return 'flat';
+    return 'default';
   };
+  const typeNow = () => (savedType() === 'default' ? 'default' : 'flat');
   function savedWorldExists(version = state.version) {
     const names = [worldFolderName(version), 'world'];
     return names.some((name) => exists(path.join(worldDir, name)));
@@ -466,7 +469,7 @@ export function createLocalWorld({
       javaDownload: JAVA_DOWNLOAD,
       worldKept: savedWorldExists(),
       gameMode: modeNow(),
-      worldType: typeNow(),
+      worldType: savedType(),
     };
   }
 
@@ -603,10 +606,31 @@ export function createLocalWorld({
     finally { try { client.close(); } catch { /* already closed */ } }
   }
 
-  async function grantOp(name) {
-    if (!PLAYER_NAME.test(String(name || ''))) return false;
-    await rcon('op ' + name);
-    return true;
+  function appOpsPath() { return path.join(worldDir, 'app-ops.json'); }
+  function opsJsonPath() { return path.join(worldDir, 'ops.json'); }
+  function readNameList(file) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const rows = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.names) ? parsed.names : []);
+      return rows.map((row) => String(row && row.name ? row.name : row || '')).filter((n) => PLAYER_NAME.test(n));
+    } catch { return []; }
+  }
+  function writeAppOps(names) {
+    try {
+      fs.mkdirSync(worldDir, { recursive: true });
+      fs.writeFileSync(appOpsPath(), JSON.stringify({ names: [...new Set(names.filter((n) => PLAYER_NAME.test(n)))] }, null, 2), { mode: 0o600 });
+    } catch { /* the next start can try again */ }
+  }
+  async function grantOp() {
+    // Kids must not become operators. Older callers cannot grant rights.
+    return false;
+  }
+  async function revokeAppOps() {
+    const recorded = exists(appOpsPath());
+    const names = recorded ? readNameList(appOpsPath()) : readNameList(opsJsonPath());
+    for (const name of names) await rcon('deop ' + name);
+    writeAppOps([]);
+    return names;
   }
 
   async function playerPos(name) {
@@ -922,6 +946,7 @@ export function createLocalWorld({
             state.feedbackOff = true;
             Promise.resolve(rcon('gamerule sendCommandFeedback false')).catch(() => {});
           }
+          Promise.resolve(revokeAppOps()).catch(() => {});
           Promise.resolve(afterReady()).catch(() => {});
           Promise.resolve(listPlayers()).catch(() => {});
           startPlayerWatch();
@@ -935,7 +960,6 @@ export function createLocalWorld({
         if (joined) {
           state.lastPlayer = joined[1];
           if (!state.players.includes(joined[1])) state.players.push(joined[1]);
-          Promise.resolve(grantOp(joined[1])).catch(() => {});
           Promise.resolve(ensureBuddy(joined[1])).catch(() => {});
           Promise.resolve(listPlayers()).catch(() => {});
         }
@@ -951,7 +975,6 @@ export function createLocalWorld({
         if (text.startsWith('/')) return;
         if (PLAYER_NAME.test(name)) {
           state.lastPlayer = name;
-          Promise.resolve(grantOp(name)).catch(() => {});
         }
         const last = chatCool.get(name) || 0;
         if (now() - last < 2000) return;
@@ -1028,7 +1051,7 @@ export function createLocalWorld({
       return;
     }
     const origin = { x: 0, y: 64, z: 0 };
-    if (typeNow() === 'flat') {
+    if (savedType() === 'huge_flat') {
       for (const cmd of hugeFlatCommandIter(origin)) await rcon(cmd);
     }
     const village = starterVillagePlan(origin);
@@ -1063,8 +1086,8 @@ export function createLocalWorld({
   function startBuddyWatch() {
     stopBuddyWatch();
     state.buddyWatch = setInterval(() => {
-      const who = state.lastPlayer || (state.players[0] || '');
-      if (who) Promise.resolve(tickBuddy(who)).catch(() => {});
+      const names = state.players.length ? state.players.slice() : (state.lastPlayer ? [state.lastPlayer] : []);
+      for (const who of names) Promise.resolve(tickBuddy(who)).catch(() => {});
     }, 1500);
     state.buddyWatch.unref?.();
   }
@@ -1075,7 +1098,7 @@ export function createLocalWorld({
 
   async function ensureBuddy(name) {
     const pos = await playerPos(name);
-    for (const cmd of summonBuddyCommands(pos)) await rcon(cmd);
+    for (const cmd of summonBuddyCommands(pos, name)) await rcon(cmd);
     state.buddyOn = true;
     return tickBuddy(name);
   }
@@ -1084,27 +1107,29 @@ export function createLocalWorld({
     if (!PLAYER_NAME.test(String(name || state.lastPlayer || ''))) return { ok: false };
     const who = PLAYER_NAME.test(String(name || '')) ? name : state.lastPlayer;
     const player = await playerPos(who);
-    const buddy = parseEntityPos(await rcon('data get entity @e[tag=sab_buddy,limit=1] Pos'));
-    for (const cmd of unstickCommands(player, buddy)) await rcon(cmd);
+    const buddy = parseEntityPos(await rcon('data get entity @e[tag=' + playerBuddyTag(who) + ',limit=1] Pos'));
+    for (const cmd of unstickCommands(player, buddy, who)) await rcon(cmd);
     for (const cmd of followCommands(who, buddy, player)) await rcon(cmd);
     return { ok: true };
   }
 
   async function waveBuddy() {
-    for (const cmd of waveCommands()) await rcon(cmd);
+    const who = state.lastPlayer || (state.players[0] || '');
+    for (const cmd of waveCommands(who)) await rcon(cmd);
     return { ok: true };
   }
 
   async function flyBuddy(name) {
-    const pos = await playerPos(name || state.lastPlayer);
+    const who = name || state.lastPlayer;
+    const pos = await playerPos(who);
     if (typeof companionFly === 'function') {
       try {
-        const real = await companionFly(name || state.lastPlayer, pos);
+        const real = await companionFly(who, pos);
         if (real && real.ok) return { ok: true, real: true };
       } catch { /* armour-stand fallback below */ }
     }
-    for (const cmd of flyAlongCommands(pos)) await rcon(cmd);
-    await rcon('tp @e[tag=sab_buddy,limit=1] ' + Math.round(pos.x + 2) + ' ' + Math.round((pos.y || 64) + 8) + ' ' + Math.round(pos.z));
+    for (const cmd of flyAlongCommands(pos, who)) await rcon(cmd);
+    await rcon('tp @e[tag=' + playerBuddyTag(who) + ',limit=1] ' + Math.round(pos.x + 2) + ' ' + Math.round((pos.y || 64) + 8) + ' ' + Math.round(pos.z));
     return { ok: true, real: false };
   }
 
@@ -1142,7 +1167,7 @@ export function createLocalWorld({
   }
   detectRunningClient();
 
-  return { view, acceptEula, start, stop, deleteWorld, findJava, worldDir, readPassword, propsPath, probeRcon, say, rcon, grantOp, buildShape, buildWorldPack, undoLast, spawnMiniGame, clearActiveGame, gameView, applyGameMode, runSafe, writeProps, listPlayers, playersNow, ensureBuddy, tickBuddy, waveBuddy, flyBuddy, huntHint, afterReady };
+  return { view, acceptEula, start, stop, deleteWorld, findJava, worldDir, readPassword, propsPath, probeRcon, say, rcon, grantOp, revokeAppOps, buildShape, buildWorldPack, undoLast, spawnMiniGame, clearActiveGame, gameView, applyGameMode, runSafe, writeProps, listPlayers, playersNow, ensureBuddy, tickBuddy, waveBuddy, flyBuddy, huntHint, afterReady };
 }
 
 export function createMateWorld({ now = () => Date.now() } = {}) {

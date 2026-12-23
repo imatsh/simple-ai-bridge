@@ -176,6 +176,10 @@ export class NpcDirector {
   }
   /** The friendly Town Crew. a.count (default 8), a.at {x,y,z} for builds, or a.near player. */
   async townCrew(a = {}) {
+    if (a.count !== undefined && a.count !== null && a.count !== '') {
+      const n = Number(a.count);
+      if (!Number.isInteger(n) || n < 1) throw new ToolError('Town crew count must be 1 or more.');
+    }
     const want = Math.max(1, Math.min(NPC_CAP_PER_GROUP, Math.floor(Number(a.count) || 8)));
     const crew = TOWN_CREW.filter((m) => !m.goblin).slice(0, want - 1).concat(TOWN_CREW.filter((m) => m.goblin));
     const r = await this.#spawn(crew.slice(0, want), a, ['sab_town']);
@@ -254,17 +258,20 @@ export class NpcDirector {
     const m = pg ? { name: 'Chest Guardian Gloop', entity: 'slime', extra: 'Size:0' } : { name: 'Chest Guardian Bonesy', entity: 'skeleton', weapon: 'bow' };
     return this.#spawn([m], { at, radius: 2 }, pg ? ['sab_guardian'] : ['sab_guardian', CHAOS_TAG]);
   }
-  async clear({ chaosOnly = false, reason = '' } = {}) {
+  async clear({ chaosOnly = false, reason = '', pin } = {}) {
+    if (!chaosOnly) this.verifyPin(pin, 'Clearing NPCs');
     const out = String(await this.conn.command(chaosOnly ? CLEAR_CHAOS_CMD : CLEAR_ALL_CMD));
     if (chaosOnly) { this.count = Math.max(0, this.count - this.chaos); this.chaos = 0; } else { this.count = 0; this.chaos = 0; }
     this.emit('npc', { msg: chaosOnly ? '🧹 Chaos NPCs cleared' + (reason ? ' (' + reason + ')' : '') : '🧹 All SAB NPCs cleared (your own pets and villagers are untouched)' });
     return { ok: true, cleared: chaosOnly ? 'chaos' : 'all', command: chaosOnly ? CLEAR_CHAOS_CMD : CLEAR_ALL_CMD, result: out.slice(0, 100) };
   }
-  async setDifficulty(level = 'easy') {
+  async setDifficulty(level = 'easy', pin) {
+    this.verifyPin(pin, 'Changing difficulty');
     if (!['easy', 'normal', 'peaceful', 'hard'].includes(level)) throw new ToolError('Difficulty: easy, normal, hard or peaceful.');
     await this.conn.command('difficulty ' + level); return { ok: true, difficulty: level, message: 'World difficulty is now ' + level + '.' };
   }
-  setLiving(on) {
+  setLiving(on, pin) {
+    this.verifyPin(pin, 'Living World');
     this.living.enabled = !!on; if (this.settings?.data) { this.settings.data.livingWorld = !!on; this.settings.save(); }
     if (on) this.#startLiving(); else { clearInterval(this.timer); this.timer = null; }
     return { ok: true, livingWorld: this.living.enabled };
@@ -284,6 +291,6 @@ export class NpcDirector {
     this.living.last = this.now();
     return { ok: true, fired: true, moment: ['chat', 'bell', 'loot_goblin', 'firework'][k] };
   }
-  view() { return { count: this.count, chaos: this.chaos, capPerGroup: NPC_CAP_PER_GROUP, capTotal: NPC_CAP_TOTAL, livingWorld: this.living.enabled, parentPin: !!this.settings?.data?.parentPinHash }; }
+  view() { return { count: this.count, chaos: this.chaos, capPerGroup: NPC_CAP_PER_GROUP, capTotal: NPC_CAP_TOTAL, livingWorld: this.living.enabled, parentPin: this.hasPin }; }
   stop() { clearInterval(this.timer); this.timer = null; }
 }

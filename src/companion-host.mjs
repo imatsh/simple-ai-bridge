@@ -12,8 +12,40 @@ export function companionDir(root = ROOT) {
   return path.join(root, 'companion');
 }
 
+function versionParts(value) {
+  return String(value || '').split('.').map((n) => Number(n) || 0);
+}
+
+function versionAtLeast(have, want) {
+  const a = versionParts(have), b = versionParts(want);
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] || 0) > (b[i] || 0)) return true;
+    if ((a[i] || 0) < (b[i] || 0)) return false;
+  }
+  return true;
+}
+
+export function wantedMineflayerVersion(root = ROOT) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(companionDir(root), 'package.json'), 'utf8'));
+    return String(pkg.dependencies && pkg.dependencies.mineflayer || '').replace(/^[^\d]*/, '') || '4.39.1';
+  } catch {
+    return '4.39.1';
+  }
+}
+
+export function installedMineflayerVersion(root = ROOT) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(companionDir(root), 'node_modules', 'mineflayer', 'package.json'), 'utf8'));
+    return String(pkg.version || '');
+  } catch {
+    return '';
+  }
+}
+
 export function companionReady(root = ROOT) {
-  return fs.existsSync(path.join(companionDir(root), 'node_modules', 'mineflayer', 'package.json'));
+  const installed = installedMineflayerVersion(root);
+  return !!installed && versionAtLeast(installed, wantedMineflayerVersion(root));
 }
 
 export function ensureCompanionPackages({ root = ROOT, spawnImpl = spawn, npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm' } = {}) {

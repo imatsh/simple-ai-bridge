@@ -58,7 +58,9 @@ export function robloxMenu(cat) {
 }
 
 export function parseShortcut(text) {
-  const word = String(text || '').trim().toLowerCase().split(/\s+/)[0];
+  const raw = String(text || '').trim();
+  const parts = raw.split(/\s+/);
+  const word = String(parts[0] || '').toLowerCase();
   if (!SHORTCUTS.includes(word)) return null;
-  return { cmd: word.slice(1) };
+  return { cmd: word.slice(1), rest: parts.slice(1).join(' ') };
 }

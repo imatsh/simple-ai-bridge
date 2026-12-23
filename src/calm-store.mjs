@@ -142,7 +142,7 @@ export class CalmStore {
       quiet: this.quietNow(this.activeProfile()), autoWipe: !!d.autoWipe, sessionMinutes: d.sessionMinutes, bonusMinutes: storedBonus(d.bonusMinutes),
       lowSpec: !!d.lowSpec, publicGuard: d.publicGuard !== false, streamer: !!d.streamer, voiceOn: !!d.voiceOn, patient: d.patient !== false,
       worldMode: d.worldMode === 'survival' ? 'survival' : 'creative',
-      worldType: d.worldType === 'flat' || d.worldType === 'huge_flat' ? 'flat' : 'default',
+      worldType: d.worldType === 'huge_flat' ? 'huge_flat' : d.worldType === 'flat' ? 'flat' : 'default',
       controllerOn: !!d.controllerOn,
       learnOn: d.learnOn === true, learnAsked: d.learnAsked === true, lessonsFolder: d.lessonsFolder || '',
     };
@@ -221,8 +221,9 @@ export class CalmStore {
   sessionOver() { return !this.noLimit() && this.elapsedMs() > 0 && this.minutesLeft() <= 0; }
   setSessionMinutes(value) {
     if (value === 0 || value === '0' || value === 'none') { this.data.sessionMinutes = 0; this.save(); return 0; }
-    const n = Math.round(Number(value));
-    if (!Number.isFinite(n) || n < 1 || n > 240) return null;
+    if (typeof value === 'string' && value.trim() !== '' && !/^\d+$/.test(value.trim())) return null;
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 1 || n > 240) return null;
     this.data.sessionMinutes = n;
     this.save();
     return n;

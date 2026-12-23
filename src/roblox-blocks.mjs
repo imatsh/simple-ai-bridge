@@ -27,9 +27,10 @@ export function robloxUnsafe(text) {
   return UNSAFE.test(String(text || ''));
 }
 
-/** Kids use the kids material list. An adult profile may use every standard material. Scripts stay blocked. */
+/** Kids use the kids material list. An adult profile may use every standard material. Kids cannot add scripts. */
 export function robloxPartOk({ shape = 'Block', material = 'Plastic', script = '' } = {}, { kids = true } = {}) {
   if (robloxUnsafe(script) || robloxUnsafe(shape) || robloxUnsafe(material)) return false;
+  if (kids && String(script || '').trim()) return false;
   if (!ROBLOX_SHAPES.includes(shape)) return false;
   if (!ROBLOX_MATERIALS.includes(material)) return false;
   if (kids && !KIDS_ROBLOX_MATERIALS.has(material)) return false;

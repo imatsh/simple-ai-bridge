@@ -363,6 +363,7 @@ function playBox() {
     : '<option value="saved-none" disabled>No saved builds yet</option>';
   return `<section class="box" id="play-box"><h2>Build or play</h2>
     <p class="hint">Pick something, or type a line. This works in No AI Mode after a game is connected. Parent-only commands stay off here.</p>
+    <p class="hint">Players choose what to build. Only build, share or sell things you have the right to use.</p>
     <label class="field" for="play-choice"><span class="lbl">Things to build or play</span>
       <select id="play-choice">${choices.map(([id, title]) => `<option value="${esc(id)}">${esc(title)}</option>`).join('')}${savedOptions}</select>
     </label>

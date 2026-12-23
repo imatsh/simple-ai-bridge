@@ -589,7 +589,7 @@ export async function createApp(opts = {}) {
   tools.world_npcs = {
     description: 'Lived-In NPCs: town_crew / bring_to_life (friendly named villagers, golem, pets, Loot Goblin), clear (only SAB NPCs, tag sab_npc), living_world (on/off gentle ambient moments), status. Chaos squads are dashboard-only.',
     inputSchema: obj({ action: { type: 'string', enum: ['town_crew', 'bring_to_life', 'clear', 'living_world', 'status'] }, near: { type: 'string' }, count: { type: 'integer' }, on: { type: 'boolean' } }, ['action']),
-    handler: async (a) => ({ town_crew: () => npcs.townCrew(a), bring_to_life: () => npcs.bringToLife(a), clear: () => npcs.clear({}), living_world: async () => npcs.setLiving(a.on !== false), status: async () => ({ ok: true, ...npcs.view() }) }[a.action] || (() => { throw new ToolError('Unknown action'); }))(),
+    handler: async (a) => ({ town_crew: () => npcs.townCrew(a), bring_to_life: () => npcs.bringToLife(a), clear: () => npcs.clear({ pin: a.pin }), living_world: async () => npcs.setLiving(a.on !== false, a.pin), status: async () => ({ ok: true, ...npcs.view() }) }[a.action] || (() => { throw new ToolError('Unknown action'); }))(),
   };
   tools.mini_arena = {
     description: 'Build a real, undoable mini-game area in front of the player: parkour (floating course), floor_is_lava (pretend glowing lava, no real lava), lucky_drop (chicken flock + fireworks), treasure_hunt (hidden chest + warmer/colder hints), build_off (v0.9.2: Red and Blue build pads, divider wall, voting pads, a PG-safe theme), zombie_fort (v0.9.2: cobblestone + oak barricade ring with a gate).',
@@ -752,14 +752,14 @@ export async function createApp(opts = {}) {
         case 'town_crew': case 'bring_to_life': return npcs.townCrew(b);
         case 'chaos': return npcs.chaosSquad({ squad: b.squad, pin: b.pin, near: b.near });
         case 'chest_guardian': return npcs.chestGuardian({ pin: b.pin, at: arenas.hunt ? arenas.hunt.chest : undefined });
-        case 'clear': return npcs.clear({ chaosOnly: b.chaosOnly === true });
-        case 'living_world': return npcs.setLiving(b.on !== false);
+        case 'clear': return npcs.clear({ chaosOnly: b.chaosOnly === true, pin: b.pin });
+        case 'living_world': return npcs.setLiving(b.on !== false, b.pin);
         case 'ambient': return npcs.ambient();
         default: throw new ToolError('NPC actions: town_crew, bring_to_life, chaos, chest_guardian, clear, living_world.');
       }
     },
     'POST /api/parent-pin': async (b) => npcs.setPin({ pin: b.pin, oldPin: b.oldPin }),
-    'POST /api/difficulty': async (b) => npcs.setDifficulty(String(b.level || 'easy')),
+    'POST /api/difficulty': async (b) => npcs.setDifficulty(String(b.level || 'easy'), b.pin),
     'POST /api/arena': (b) => callTool('mini_arena', b),
     'GET /api/arena/parkour': async () => arenas.parkourInfo(),
     'GET /api/ctw': async () => ({ ok: true, ...ctw.view() }),

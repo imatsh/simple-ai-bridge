@@ -7,7 +7,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "mineflayer": "^4.25.0",
+    "mineflayer": "^4.39.1",
     "mineflayer-pathfinder": "^2.4.5"
   }
 }

@@ -32,7 +32,8 @@ import { articleFor, builtBeside, connectGamePrompt, createRiddleSession, gamesL
 import { createRobloxQueue, isRobloxSpawnAction, ROBLOX_PACK_ACTIONS } from './roblox-starter.mjs';
 import { companionFetch } from './companion-host.mjs';
 import { extraBlockAllowed } from './extra-blocks.mjs';
-import { lessonsFileFor, openFolder, moveLessonsFolder } from './learning-setup.mjs';
+import { lessonsFileFor, openFolder, moveLessonsFolder, acceptLessonsFolder } from './learning-setup.mjs';
+import { resolveBuildShape } from './full-builds.mjs';
 
 const LANG = /^[A-Za-z0-9_-]{1,40}$/;
 const GAMES = new Set(['', 'minecraft', 'roblox', 'both']);
@@ -60,13 +61,14 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   store.listenPort = listenPort;
   const extraBlocksOn = () => !!(store.profile() && store.profile().extraBlocks);
   const fightOk = () => store.data.safety !== 'family' ? !!(store.profile() && store.profile().fightOk) : false;
-  const world = createLocalWorld({ root: appRoot, now, fetchImpl, lowSpec: () => !!store.data.lowSpec, gameMode: () => store.data.worldMode === 'survival' ? 'survival' : 'creative', worldType: () => store.data.worldType === 'flat' || store.data.worldType === 'huge_flat' ? 'flat' : 'default', extraBlocks: extraBlocksOn, onChat: (name, text) => { worldChat(name, text); }, companionFly: async (name) => {
+  const world = createLocalWorld({ root: appRoot, now, fetchImpl, lowSpec: () => !!store.data.lowSpec, gameMode: () => store.data.worldMode === 'survival' ? 'survival' : 'creative', worldType: () => store.data.worldType === 'huge_flat' ? 'huge_flat' : store.data.worldType === 'flat' ? 'flat' : 'default', extraBlocks: extraBlocksOn, onChat: (name, text) => { worldChat(name, text); }, companionFly: async (name) => {
     try { return (await companionFetch('/fly', { method: 'POST', body: { player: name } })).body; } catch { return { ok: false }; }
   }, ...(worldDeps || {}) });
   let gameMasterAt = 0;
   const lastBuildHint = new Map();
   const mate = createMateWorld({ now });
   let robloxPingAt = 0;
+  const robloxCopyId = randomBytes(16).toString('hex');
   let lastRoblox = { player: '', userId: 0 };
   let disclosedOnce = false;
   const mateChat = { last: 0 };
@@ -209,7 +211,8 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'POST' && sub === 'pull-model/cancel') return cancelPull();
     if (method === 'GET' && sub === 'pull-status') return { status: 200, body: { ok: true, ...pull } };
     if (method === 'POST' && sub === 'helper') return helper(body);
-    if (method === 'POST' && sub === 'roblox/ping') return robloxPing();
+    if (method === 'GET' && sub === 'roblox/hello') return { status: 200, body: { ok: true, copy: robloxCopyId, port: listenPort } };
+    if (method === 'POST' && sub === 'roblox/ping') return robloxPing(body);
     if (method === 'POST' && sub === 'roblox/chat') return robloxChat(body);
     if (method === 'POST' && sub === 'starter') return starterAction(body);
     if (method === 'GET' && sub === 'starter-status') return { status: 200, body: starterStatus() };
@@ -239,7 +242,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   }
 
   function setup(body, token) {
-    if (store.pinSet() && !authed(token)) return { status: 401, body: { ok: false, error: 'A parent PIN is required to change this.' } };
+    if (store.pinSet() && !authed(token) && !store.checkPin(String((body && body.pin) || ''))) return { status: 401, body: { ok: false, error: 'A parent PIN is required to change this.' } };
     const d = store.data;
     if (typeof body.lang === 'string' && LANG.test(body.lang)) {
       const langFile = safeLocalePath(localesDir, body.lang);
@@ -488,6 +491,17 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
     if (parsed.cmd === 'menu' || parsed.cmd === 'game') return { status: 200, body: { ok: true, cmd: parsed.cmd, ...menu() } };
     if (parsed.cmd === 'build') {
+      const named = resolveBuildShape(parsed.rest) || detectBuildShape('!build ' + String(parsed.rest || ''));
+      if (named) {
+        const live = gamesConnected();
+        if (live) return startBuildPack(live, named);
+        return { status: 200, body: { ok: true, cmd: 'build', shape: named, reply: 'Ready to build a ' + named + '.' } };
+      }
+      if (parsed.rest && builds.find(parsed.rest)) {
+        const live = gamesConnected() || 'minecraft';
+        const loaded = await replaySaved(builds.find(parsed.rest), live === 'roblox' ? 'roblox' : 'minecraft', world.gameView().lastPlayer || 'home');
+        return { status: 200, body: { ok: loaded.ok !== false, cmd: 'build', ...loaded } };
+      }
       const skill = minecraftCarnivalSkill();
       return { status: 200, body: { ok: true, cmd: 'build', skill, note: skill.note } };
     }
@@ -515,8 +529,12 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     return { status: 200, body: { ok: true, cmd: parsed.cmd } };
   }
   function gameChat(body, token) {
+    const raw = String(body.text || '');
+    if (raw.trim().startsWith('/')) {
+      return { status: 200, body: { ok: true, allowed: false, text: 'Slash commands are not allowed.', game: body.game === 'roblox' ? 'roblox' : 'minecraft' } };
+    }
     const who = resolveSafetyProfile(body.profile, token, body);
-    const incoming = filterText(String(body.text || ''), { ...filterOpts(who, body.bot, 'in'), safety: who === 'adult' ? 'adult' : liveSafety() });
+    const incoming = filterText(raw, { ...filterOpts(who, body.bot, 'in'), safety: who === 'adult' ? 'adult' : liveSafety() });
     if (!incoming.ok) {
       noteFilter(incoming, 'A game chat line was stopped.');
       return { status: 200, body: { ok: true, allowed: false, text: incoming.text, game: body.game === 'roblox' ? 'roblox' : 'minecraft' } };
@@ -618,7 +636,11 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (snap.aiReady) return snap.selectedGame === 'roblox' ? 'AI is ready. Click Open starter.rbxlx in Roblox Studio.' : 'AI is ready. Click Start Private World (This PC only).';
     return 'AI is not ready yet. Click Start Ollama, or click Download Starter AI if Ollama is running with no model.';
   }
-  function robloxPing() {
+  function robloxPing(body) {
+    const copy = String((body && body.copy) || '');
+    if (!copy || copy !== robloxCopyId) {
+      return { status: 200, body: { ok: false, connected: false, error: 'Roblox has not connected to this copy of Simple AI Bridge.' } };
+    }
     robloxPingAt = now();
     return { status: 200, body: { ok: true, connected: true, pending: robloxQueue.take() } };
   }
@@ -1409,11 +1431,11 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   async function startHugeFlat(live) {
     if (live !== 'minecraft' || !world.view().ready) return { status: 200, body: { ok: false, error: connectGamePrompt(), reply: connectGamePrompt() } };
     if (world.view().worldKept) return { status: 200, body: { ok: false, error: 'A saved world is already here. Huge flat is only for a first start.', reply: 'A saved world is already here. Huge flat is only for a first start.' } };
-    store.data.worldType = 'flat';
+    store.data.worldType = 'huge_flat';
     store.save();
     world.writeProps();
     const reply = 'Huge flat world is chosen. Stop and start the private world to use it. A saved world is never overwritten.';
-    return { status: 200, body: { ok: true, reply, worldType: 'flat' } };
+    return { status: 200, body: { ok: true, reply, worldType: 'huge_flat' } };
   }
   function savedExport(query) {
     const name = query && typeof query.get === 'function' ? query.get('name') : '';
@@ -1462,7 +1484,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       fetchImpl: deps.fetchImpl || fetchImpl,
       execFileImpl: deps.execFileImpl,
       javaBin: deps.javaBin || 'java',
-      gameVersion: deps.gameVersion || '',
+      gameVersion: deps.gameVersion || world.view().version || (world.view().versions && world.view().versions[0]) || '',
     });
   }
   async function controllerSetup(body, token) {
@@ -1476,7 +1498,11 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   function worldTypeSet(body, token) {
     const denied = parentNeeded(token, body, 'choose the world type');
     if (denied) return denied;
-    store.data.worldType = body && (body.worldType === 'flat' || body.worldType === 'huge_flat') ? 'flat' : 'default';
+    const wanted = body && body.worldType;
+    if (wanted !== 'default' && wanted !== 'flat' && wanted !== 'huge_flat') {
+      return { status: 400, body: { ok: false, error: 'Choose default, flat, or huge flat.' } };
+    }
+    store.data.worldType = wanted;
     store.save();
     world.writeProps();
     return { status: 200, body: { ok: true, worldType: store.data.worldType } };
@@ -1557,8 +1583,9 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   function learnFolder(body, token) {
     const denied = parentNeeded(token, body, 'change the learning folder');
     if (denied) return denied;
-    const next = String((body && body.folder) || '').trim();
-    if (!next) return { status: 400, body: { ok: false, error: 'Pick a folder on this computer.' } };
+    const accepted = acceptLessonsFolder(body && body.folder);
+    if (!accepted.ok) return { status: 400, body: { ok: false, error: accepted.error } };
+    const next = accepted.folder;
     const from = lessonsFileFor(store.data.lessonsFolder, dataDir);
     const dest = moveLessonsFolder({ fromFile: from, toDir: next });
     store.data.lessonsFolder = next;
@@ -1597,20 +1624,19 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       if (action === 'place') return { status: 200, body: (await companionFetch('/place', { method: 'POST', body })).body };
       if (action === 'item') return { status: 200, body: (await companionFetch('/item', { method: 'POST', body })).body };
       if (action === 'chat') return { status: 200, body: (await companionFetch('/chat', { method: 'POST', body })).body };
-      return buddyStatus();
+      if (action === 'status' || action === 'fight' || action === 'safety') return buddyStatus();
+      return { status: 400, body: { ok: false, error: 'That buddy action is not allowed.' } };
     } catch {
       return { status: 200, body: { ok: false, fallback: true, error: 'The real buddy is not running. The gentle armour-stand buddy is used instead.' } };
     }
   }
   function extraBlocksSet(body, token) {
-    const turningOn = body && body.on === true;
-    if (turningOn && !store.pinSet()) return { status: 401, body: { ok: false, error: 'Set a parent PIN first, then allow redstone and admin blocks.' } };
-    if (turningOn) {
-      const denied = parentNeeded(token, body, 'allow redstone and admin blocks');
-      if (denied) return denied;
-    }
+    if (!body || (body.on !== true && body.on !== false)) return { status: 400, body: { ok: false, error: 'Use true or false.' } };
+    if (!store.pinSet()) return { status: 401, body: { ok: false, error: 'Set a parent PIN first, then change redstone and admin blocks.' } };
+    const denied = parentNeeded(token, body, body.on ? 'allow redstone and admin blocks' : 'turn off redstone and admin blocks');
+    if (denied) return denied;
     const id = PROFILES.includes(body.profile) ? body.profile : store.activeProfile();
-    store.data.profiles[id].extraBlocks = turningOn;
+    store.data.profiles[id].extraBlocks = body.on === true;
     store.save();
     return { status: 200, body: store.view() };
   }

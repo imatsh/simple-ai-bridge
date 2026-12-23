@@ -51,10 +51,11 @@ async function boot(config = {}, extra = {}) {
   const base = app.url;
   const get = async (p) => { const r = await fetch(base + p); return { status: r.status, body: await r.json().catch(() => null) }; };
   const post = async (p, b = {}, headers = {}) => { const r = await fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(b) }); return { status: r.status, body: await r.json().catch(() => null) }; };
+  const pingRoblox = async (extra = {}) => { const hello = await get('/api/calm/roblox/hello'); return post('/api/calm/roblox/ping', { place: 'starter', copy: hello.body && hello.body.copy, ...extra }); };
   let id = 0;
   const mcp = async (method, params) => { const r = await fetch(base + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) }); return r.json(); };
   const tool = async (name, args = {}) => { const j = await mcp('tools/call', { name, arguments: args }); return { isError: j.result?.isError, data: j.result?.isError ? j.result.content[0].text : JSON.parse(j.result.content[0].text), raw: j }; };
-  return { app, base, get, post, mcp, tool, ctx: app.ctx };
+  return { app, base, get, post, pingRoblox, mcp, tool, ctx: app.ctx };
 }
 
 after(async () => { for (const a of apps) await a.stop(); for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true }); });
@@ -1277,7 +1278,7 @@ describe('v0.5: zero personal info in the app and docs', () => {
     const bad = ['mail me: a.b' + '@' + 'example.org', 'AIza' + 'x'.repeat(35), 'sk-' + 'a'.repeat(30), 'https://discord.com/api/webhooks/' + '1'.repeat(18) + '/' + 'a'.repeat(60), 'my place: -12.3456' + ', 45.6789'];
     for (const s of bad) assert.ok(RULES.some(([, re]) => re.test(s)), s);
     for (const s of ['Built by a dad in Tasmania for his kids.', 'Ready to build', 'starter', 'Welcome', 'Version 0.8.5', 'x: 12, z: -40']) assert.ok(!RULES.some(([, re]) => re.test(s)), s);
-    assert.match(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'), /Free for families and small businesses/);
+    assert.match(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8'), /Source-available, free for homes and small businesses/);
   });
   test('public copy follows the trial playbook: no trust-system / lockout talk in README, FAQ or the UI', () => {
     for (const f of ['README.md', 'FAQ.md', 'public/index.html']) assert.ok(!/honou?r system|no hard[ ]lock|never[ ]locks? you out|nothing is (ever )?locked|lockouts?, ever/i.test(fs.readFileSync(path.join(ROOT, f), 'utf8')), f);
@@ -2569,7 +2570,7 @@ describe('v0.8: version, docs, audit headers and calm launchers', () => {
     for (const w of ['Two ways to play', 'Parent PIN', 'Minecraft', 'Roblox']) assert.ok(r.includes(w), 'README: ' + w);
     assert.ok(!h.includes('It only shows in **Streamer Live** mode'));
     for (const doc of [s, f, h, r, rd('llms.txt'), rd('public/index.html'), rd('public/remote.html')]) assert.ok(!/no hard[ ]lockout|honou?r system/i.test(doc));
-    assert.ok(r.includes('Free for families and small businesses'));
+    assert.ok(r.includes('Source-available, free for homes and small businesses'));
   });
   test('every new v0.8 file starts with a plain-English audit header (telemetry, npm packages)', () => {
     for (const f of ['src/lanes.mjs', 'src/addon-packs.mjs', 'src/lan-remote.mjs', 'src/peace-of-mind.mjs', 'scripts/build-release.mjs', 'server.mjs']) {
@@ -3538,7 +3539,7 @@ describe('v0.9.0: Paper 1.21.6 RCON, signs, blueprints, NPCs, gate, arenas', () 
     await assert.rejects(n.chaosSquad({ squad: 'skeleton_archers' }), /PG-Safe OFF/);
     features.pg = false; n.setPin({ pin: '1234' });
     await assert.rejects(n.chaosSquad({ squad: 'skeleton_archers', pin: '9999' }), /Parent PIN/);
-    await n.clear();
+    await n.clear({ pin: '1234' });
     const c = await n.chaosSquad({ squad: 'skeleton_archers', pin: '1234' });
     assert.equal(c.ok, true); assert.ok(cmds.some((x) => /summon/.test(x) && /sab_chaos/.test(x)));
     cmds.length = 0; features.pg = true; await features.onPgChange(true);
@@ -5508,7 +5509,7 @@ describe('Playable Roblox place, private world, and cloud key setup', () => {
     const t = await boot({}, { fetchImpl });
     const before = await t.get('/api/calm/connect-status');
     assert.equal(before.body.robloxConnected, false);
-    const ping = await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    const ping = await t.pingRoblox();
     assert.equal(ping.status, 200);
     const after = await t.get('/api/calm/connect-status');
     assert.equal(after.body.robloxConnected, true);
@@ -5938,7 +5939,8 @@ describe('test7: localhost bind, Minecraft chat builds, private world, and paren
     kit.emit('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"');
     kit.emit('[12:00:01] [Server thread/INFO]: Alex joined the game');
     await wait(40);
-    assert.ok(kit.cmds.includes('op Alex'));
+    assert.ok(!kit.cmds.includes('op Alex'));
+    assert.ok(!kit.cmds.some((c) => /^op\b/.test(c)));
     const switched = await world.start('1.21.11');
     assert.equal(switched.ok, true);
     assert.equal(world.view().version, '1.21.11');
@@ -6006,7 +6008,7 @@ describe('v1 test8 final polish', () => {
     await t.post('/api/calm/bridge', { action: 'start' });
     const before = await t.post('/api/calm/live', {});
     assert.equal(before.status, 409);
-    const ping = await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    const ping = await t.pingRoblox();
     assert.equal(ping.status, 200);
     const live = await t.post('/api/calm/live', {});
     assert.equal(live.status, 200, live.body && live.body.error);
@@ -6502,7 +6504,7 @@ describe('v1 test10 playable mini-games and Calm Home packs', () => {
     const missing = await t.post('/api/calm/starter', { id: 'obby', game: 'minecraft' });
     assert.equal(missing.body.ok, false);
     assert.match(missing.body.reply, /Start or connect a game first/);
-    const ping = await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    const ping = await t.pingRoblox();
     assert.equal(ping.status, 200);
     const played = await t.post('/api/calm/starter', { id: 'obby', game: 'roblox' });
     assert.equal(played.body.ok, true);
@@ -6513,7 +6515,7 @@ describe('v1 test10 playable mini-games and Calm Home packs', () => {
     assert.equal(stopped.body.ok, true);
     const undone = await t.post('/api/calm/starter', { id: 'undo', game: 'roblox' });
     assert.equal(undone.body.ok, true);
-    const pending = await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    const pending = await t.pingRoblox();
     assert.ok(Array.isArray(pending.body.pending));
   });
 });
@@ -6666,14 +6668,14 @@ describe('test10 audit: blockers, nits, and the Windows starter', { concurrency:
     const t = await boot();
     await t.post('/api/calm/setup', { lang: 'en', game: 'roblox', ai: 'none', safety: 'family' });
     await t.post('/api/calm/bridge', { action: 'start' });
-    await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    await t.pingRoblox();
     const chatRiddle = await t.post('/api/calm/roblox/chat', { text: '!play riddle', player: 'R1', userId: 41 });
     assert.equal(chatRiddle.body.action, 'riddle');
     await t.post('/api/calm/starter', { id: 'obby', game: 'roblox' });
     const started = await t.post('/api/calm/starter', { id: 'riddle', game: 'roblox' });
     assert.equal(started.body.ok, true);
     assert.equal(started.body.action, 'riddle');
-    const pending = await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    const pending = await t.pingRoblox();
     const actions = (pending.body.pending || []).map((job) => job.action);
     assert.ok(actions.includes('stop') || actions.includes('riddle'), JSON.stringify(pending.body.pending));
     assert.ok(actions.includes('riddle'));
@@ -7420,10 +7422,10 @@ describe('test14 release candidate: AI mode lock, agent card, buddy, and play co
     const flyOff = await t.post('/api/calm/shortcut', { text: '!fly' });
     assert.equal(flyOff.body.sent, false);
     assert.match(flyOff.body.note, /No game is connected/);
-    await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    await t.pingRoblox();
     const flyOn = await t.post('/api/calm/shortcut', { text: '!fly' });
     assert.equal(flyOn.body.sent, true);
-    const pendingFly = await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    const pendingFly = await t.pingRoblox();
     assert.ok(pendingFly.body.pending.some((j) => j.action === 'fly'));
     const replies = [];
     for (const id of ['family_flat', 'fort_battle', 'streamer_stage', 'mega_collab']) {
@@ -7434,7 +7436,7 @@ describe('test14 release candidate: AI mode lock, agent card, buddy, and play co
       replies.push(pack.body.action);
     }
     assert.deepEqual(replies, ['family_flat', 'fort_battle', 'streamer_stage', 'mega_collab']);
-    const pendingPacks = await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    const pendingPacks = await t.pingRoblox();
     const actions = pendingPacks.body.pending.map((j) => j.action);
     assert.deepEqual(actions, ['family_flat', 'fort_battle', 'streamer_stage', 'mega_collab']);
     clock += 2000;
@@ -7506,7 +7508,7 @@ describe('v1 connected packs, lived-in builds, and saved-build dropdown', () => 
     const listed = await t.get('/api/calm/play-choices');
     assert.equal(listed.body.emptySaved, false);
     assert.ok(listed.body.savedBuilds.some((b) => b.title === 'sky-tower'));
-    await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    await t.pingRoblox();
     clock += 2000;
     const loaded = await t.post('/api/calm/play-line', { id: 'saved:sky-tower', game: 'roblox' });
     assert.equal(loaded.status, 200);
@@ -7845,7 +7847,9 @@ describe('v1 full buddy, extra blocks, lessons, and builds', () => {
     const older = await t.post('/api/calm/extra-blocks', { profile: 'older', on: true }, { 'x-parent-token': token });
     assert.equal(older.body.profiles.older.extraBlocks, true);
     assert.equal(older.body.profiles.young.extraBlocks, true);
-    const off = await t.post('/api/calm/extra-blocks', { profile: 'young', on: false });
+    const offDenied = await t.post('/api/calm/extra-blocks', { profile: 'young', on: false });
+    assert.equal(offDenied.status, 401);
+    const off = await t.post('/api/calm/extra-blocks', { profile: 'young', on: false }, { 'x-parent-token': token });
     assert.equal(off.status, 200);
     assert.equal(off.body.profiles.young.extraBlocks, false);
     assert.equal(off.body.profiles.older.extraBlocks, true);
@@ -7918,6 +7922,219 @@ describe('v1 full buddy, extra blocks, lessons, and builds', () => {
     const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
     assert.match(js, /Set up controller support/);
     assert.match(js, /\/api\/calm\/controller/);
+  });
+});
+
+describe('Windows playtest fixes on 9a72181', () => {
+  const wait = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+  function fakeWorldKit() {
+    const cmds = [];
+    let stdoutFn = null;
+    const jar = Buffer.from('fake-server-jar-playtest');
+    const sha1 = crypto.createHash('sha1').update(jar).digest('hex');
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      if (u.includes('version_manifest')) return new Response(JSON.stringify({ latest: { release: '1.21.6' }, versions: [
+        { id: '1.21.6', type: 'release', url: 'https://piston-meta.mojang.com/v1/packages/demo/1.21.6.json' },
+      ] }), { status: 200 });
+      if (u.includes('1.21.6.json')) return new Response(JSON.stringify({ javaVersion: { majorVersion: 21 }, downloads: { server: { url: 'https://piston-data.mojang.com/v1/objects/' + sha1 + '/server.jar', sha1 } } }), { status: 200 });
+      if (u.includes('server.jar') || u.includes(sha1)) return new Response(jar, { status: 200 });
+      return new Response('{}', { status: 404 });
+    };
+    const rconFactory = () => ({
+      connect: async () => {},
+      send: async (cmd) => { cmds.push(String(cmd)); return 'ok'; },
+      close() {},
+    });
+    const spawnImpl = () => {
+      const listeners = { exit: [] };
+      return {
+        stdout: { on(ev, fn) { if (ev === 'data') stdoutFn = fn; } },
+        stderr: { on() {} },
+        stdin: { write() { for (const fn of listeners.exit) fn(0); } },
+        on(ev, fn) { if (ev === 'exit') listeners.exit.push(fn); },
+        unref() {},
+        kill() { for (const fn of listeners.exit) fn(0); },
+      };
+    };
+    return { cmds, fetchImpl, rconFactory, spawnImpl, emit(line) { if (stdoutFn) stdoutFn(Buffer.from(line + '\n')); } };
+  }
+
+  test('joining and chatting do not grant operator, and slash game-chat is refused', async () => {
+    const { createLocalWorld } = await import('./src/local-world.mjs');
+    const kit = fakeWorldKit();
+    const root = mkTmp();
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.6'), { recursive: true });
+    const world = createLocalWorld({
+      root, fetchImpl: kit.fetchImpl, platform: 'linux', home: root, env: { HOME: root },
+      execFileImpl: (_b, _a, _o, cb) => cb(null, '', 'openjdk version "21.0.2"'),
+      spawnImpl: kit.spawnImpl, rconFactory: kit.rconFactory,
+    });
+    assert.equal((await world.acceptEula()).ok, true);
+    assert.equal((await world.start('1.21.6')).ok, true);
+    kit.emit('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"');
+    kit.emit('[12:00:01] [Server thread/INFO]: TestKid1 joined the game');
+    kit.emit('[12:00:02] [Server thread/INFO]: <TestKid1> hello there');
+    await wait(50);
+    assert.ok(!kit.cmds.some((c) => /^op\b/.test(c)), kit.cmds.join(' | '));
+    const t = await boot();
+    await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family' });
+    const slash = await t.post('/api/calm/game-chat', { text: '/op TestKid1', game: 'minecraft' });
+    assert.equal(slash.body.allowed, false);
+    const stop = await t.post('/api/calm/game-chat', { text: '/stop', game: 'minecraft' });
+    assert.equal(stop.body.allowed, false);
+    await world.stop();
+  });
+
+  test('each player keeps their own armour-stand buddy', async () => {
+    const { createLocalWorld } = await import('./src/local-world.mjs');
+    const { summonBuddyCommands, playerBuddyTag } = await import('./src/buddy-mc.mjs');
+    const alex = summonBuddyCommands({ x: 0, y: 64, z: 0 }, 'Alex');
+    const sam = summonBuddyCommands({ x: 8, y: 64, z: 0 }, 'Sam');
+    assert.match(alex[0], /sab_buddy_Alex/);
+    assert.match(sam[0], /sab_buddy_Sam/);
+    assert.doesNotMatch(sam[0], /tag=sab_buddy,/);
+    assert.equal(playerBuddyTag('Alex'), 'sab_buddy_Alex');
+    const kit = fakeWorldKit();
+    const root = mkTmp();
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.6'), { recursive: true });
+    const world = createLocalWorld({
+      root, fetchImpl: kit.fetchImpl, platform: 'linux', home: root, env: { HOME: root },
+      execFileImpl: (_b, _a, _o, cb) => cb(null, '', 'openjdk version "21.0.2"'),
+      spawnImpl: kit.spawnImpl, rconFactory: kit.rconFactory,
+    });
+    assert.equal((await world.acceptEula()).ok, true);
+    assert.equal((await world.start('1.21.6')).ok, true);
+    kit.emit('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"');
+    kit.emit('[12:00:01] [Server thread/INFO]: Alex joined the game');
+    await wait(40);
+    kit.emit('[12:00:02] [Server thread/INFO]: Sam joined the game');
+    await wait(40);
+    assert.ok(kit.cmds.some((c) => /sab_buddy_Alex/.test(c) && /summon armor_stand/.test(c)));
+    assert.ok(kit.cmds.some((c) => /sab_buddy_Sam/.test(c) && /summon armor_stand/.test(c)));
+    assert.ok(!kit.cmds.some((c) => c === 'kill @e[tag=sab_buddy,type=armor_stand]'));
+    await world.stop();
+  });
+
+  test('mineflayer supports 1.21.6 and flyBuddy tolerates a missing player list', async () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'companion', 'package.json'), 'utf8'));
+    assert.match(pkg.dependencies.mineflayer, /4\.39/);
+    const src = fs.readFileSync(path.join(ROOT, 'companion', 'squad.cjs'), 'utf8');
+    assert.match(src, /entry\.bot\?\.players\?\.\[targetName\]/);
+    const { companionReady, wantedMineflayerVersion } = await import('./src/companion-host.mjs');
+    assert.equal(wantedMineflayerVersion(ROOT), '4.39.1');
+    void companionReady;
+  });
+
+  test('Finish Setup accepts the PIN typed on the setup screen', async () => {
+    const t = await boot();
+    assert.equal((await t.post('/api/calm/pin/set', { pin: '2468' })).status, 200);
+    const denied = await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '0000', learnOn: true });
+    assert.equal(denied.status, 401);
+    const done = await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '2468', learnOn: true });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.equal(done.body.setupDone, true);
+  });
+
+  test('controller setup uses the played Minecraft version, not a 26.4.1 folder', async () => {
+    const { detectGameVersion } = await import('./src/controller.mjs');
+    const mc = mkTmp();
+    fs.mkdirSync(path.join(mc, 'versions', '1.21.6'), { recursive: true });
+    fs.mkdirSync(path.join(mc, 'versions', '26.4.1'), { recursive: true });
+    fs.writeFileSync(path.join(mc, 'launcher_profiles.json'), JSON.stringify({ profiles: { play: { lastVersionId: '1.21.6', lastUsed: '2026-12-18T00:00:00.000Z' } } }));
+    assert.equal(detectGameVersion({ minecraftDir: mc }), '1.21.6');
+    assert.equal(detectGameVersion({ minecraftDir: mc, preferred: '1.21.6' }), '1.21.6');
+  });
+
+  test('learning folder accepts only a real full path', async () => {
+    const t = await boot();
+    const token = (await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '2468', learnOn: true })).body.token;
+    const headers = { 'x-parent-token': token };
+    for (const folder of ['..\\..\\Windows', 'lessons-inside', 123]) {
+      const bad = await t.post('/api/calm/learn-folder', { folder }, headers);
+      assert.equal(bad.status, 400, String(folder));
+      assert.match(bad.body.error, /full folder path|folder/i);
+    }
+    const file = path.join(mkTmp(), 'not-a-folder.txt');
+    fs.writeFileSync(file, 'nope');
+    const asFile = await t.post('/api/calm/learn-folder', { folder: file }, headers);
+    assert.equal(asFile.status, 400);
+    assert.match(asFile.body.error, /file/i);
+    const good = path.join(mkTmp(), 'lessons-ok');
+    const ok = await t.post('/api/calm/learn-folder', { folder: good }, headers);
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.equal(ok.body.folder, path.resolve(good));
+  });
+
+  test('!build castle builds a castle, and world type stays distinct', async () => {
+    const t = await boot();
+    const token = (await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '2468', learnOn: true })).body.token;
+    const castle = await t.post('/api/calm/shortcut', { text: '!build castle' });
+    assert.equal(castle.body.shape, 'castle');
+    assert.notEqual(castle.body.skill && castle.body.skill.id, 'carnival-rides');
+    const banana = await t.post('/api/calm/world-type', { worldType: 'banana' }, { 'x-parent-token': token });
+    assert.equal(banana.status, 400);
+    assert.match(banana.body.error, /Choose default, flat, or huge flat/);
+    const huge = await t.post('/api/calm/world-type', { worldType: 'huge_flat' }, { 'x-parent-token': token });
+    assert.equal(huge.status, 200);
+    assert.equal(huge.body.worldType, 'huge_flat');
+    const state = await t.get('/api/calm/state');
+    assert.equal(state.body.worldType, 'huge_flat');
+    const { hugeFlatPlan } = await import('./src/world-packs.mjs');
+    assert.equal(hugeFlatPlan().size, '256 x 256');
+  });
+
+  test('extra blocks need a boolean and the parent PIN to turn off', async () => {
+    const t = await boot();
+    const token = (await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '2468', learnOn: true })).body.token;
+    const yes = await t.post('/api/calm/extra-blocks', { profile: 'young', on: 'yes' }, { 'x-parent-token': token });
+    assert.equal(yes.status, 400);
+    const on = await t.post('/api/calm/extra-blocks', { profile: 'young', on: true }, { 'x-parent-token': token });
+    assert.equal(on.body.profiles.young.extraBlocks, true);
+    const offDenied = await t.post('/api/calm/extra-blocks', { profile: 'young', on: false });
+    assert.equal(offDenied.status, 401);
+    const off = await t.post('/api/calm/extra-blocks', { profile: 'young', on: false }, { 'x-parent-token': token });
+    assert.equal(off.body.profiles.young.extraBlocks, false);
+  });
+
+  test('kids cannot add Roblox scripts, and a bare ping does not mark Roblox connected', async () => {
+    const t = await boot();
+    await t.post('/api/calm/setup', { lang: 'en', game: 'roblox', ai: 'none', safety: 'family' });
+    const script = await t.post('/api/calm/part-check', { game: 'roblox', shape: 'Block', material: 'Plastic', script: 'print(1)' });
+    assert.equal(script.body.ok, false);
+    const bare = await t.post('/api/calm/roblox/ping', { place: 'starter' });
+    assert.equal(bare.body.connected, false);
+    const before = await t.get('/api/calm/connect-status');
+    assert.equal(before.body.robloxConnected, false);
+    const ping = await t.pingRoblox();
+    assert.equal(ping.body.connected, true);
+    const after = await t.get('/api/calm/connect-status');
+    assert.equal(after.body.robloxConnected, true);
+  });
+
+  test('play time refuses a fraction, NPC parent actions need the PIN, and junk buddy actions are refused', async () => {
+    const t = await boot();
+    const token = (await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '2468', learnOn: true })).body.token;
+    const frac = await t.post('/api/calm/play-time', { minutes: 30.5 }, { 'x-parent-token': token });
+    assert.equal(frac.status, 400);
+    const npcs = await t.get('/api/npcs');
+    assert.equal(npcs.body.parentPin, true);
+    assert.equal((await t.post('/api/npcs', { action: 'clear' })).status, 403);
+    assert.equal((await t.post('/api/npcs', { action: 'living_world', on: true })).status, 403);
+    assert.equal((await t.post('/api/difficulty', { level: 'easy' })).status, 403);
+    const crew = await t.post('/api/npcs', { action: 'town_crew', count: -3 });
+    assert.equal(crew.status, 400);
+    assert.match(crew.body.error, /1 or more/);
+    const junk = await t.post('/api/calm/buddy', { action: '../../x' });
+    assert.equal(junk.status, 400);
+    const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+    const home = fs.readFileSync(path.join(ROOT, 'docs', 'index.html'), 'utf8');
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    assert.match(readme, /Source-available, free for homes and small businesses/);
+    assert.doesNotMatch(readme, /big companies pay/i);
+    assert.match(home, /Source-available, free for homes and small businesses/);
+    assert.doesNotMatch(home, /big companies pay/i);
+    assert.match(js, /Players choose what to build\. Only build, share or sell things you have the right to use\./);
   });
 });
 
