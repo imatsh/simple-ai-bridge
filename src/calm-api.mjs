@@ -14,7 +14,7 @@ import { createSkillGate, loadStarterSkills } from './skills.mjs';
 import { createBuildLog, shapeSteps } from './builds.mjs';
 import { catalog, chatMenu, parseShortcut, robloxMenu, guideBook } from './catalog.mjs';
 import { PLAY_CHOICES, parentOnlyLine, progressWords, choiceToLine } from './home-play.mjs';
-import { controllerPlan, backupOptions, detectLoader, optionsPath } from './controller.mjs';
+import { installControllerSupport, optionsPath } from './controller.mjs';
 import { minecraftDir } from './local-world.mjs';
 import { STARTER_GAMES, createMatch } from './arcade.mjs';
 import { flyTo } from './motion.mjs';
@@ -43,7 +43,7 @@ function agentHelpUrl() { return 'http://127.0.0.1:' + listenPort + '/api/help';
 
 function tokenHash(token) { return createHash('sha256').update(token).digest('hex'); }
 
-export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = globalThis.fetch, updateFetch = null, discover = discoverLan, localesDir = path.join(ROOT, 'locales'), conn = null, setLane = null, appRoot = ROOT, config = null, saveConfig = null, launchDeps = null, worldDeps = null, port = 3850 } = {}) {
+export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = globalThis.fetch, updateFetch = null, discover = discoverLan, localesDir = path.join(ROOT, 'locales'), conn = null, setLane = null, appRoot = ROOT, config = null, saveConfig = null, launchDeps = null, worldDeps = null, controllerDeps = null, port = 3850 } = {}) {
   listenPort = Number(port) > 0 ? Number(port) : 3850;
   const link = { conn, setLane };
   const store = new CalmStore(path.join(dataDir, 'calm.json'), now);
@@ -192,14 +192,14 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
     if (method === 'GET' && sub === 'guide') return { status: 200, body: { ok: true, pages: guideBook(menu().catalog) } };
     if (method === 'GET' && sub === 'saved-export') return savedExport(query);
-    if (method === 'POST' && sub === 'controller') return controllerSetup(body, token);
+    if (method === 'POST' && sub === 'controller') return await controllerSetup(body, token);
     if (method === 'POST' && sub === 'world-type') return worldTypeSet(body, token);
     if (method === 'GET' && sub === 'catalog') return { status: 200, body: { ok: true, ...menu() } };
     if (method === 'GET' && sub === 'voice') return { status: 200, body: { ok: true, voice: voiceStatus({ enabled: !!store.data.voiceOn, binaryPresent: voiceBinaryPresent(), micPresent: false, patient: store.data.patient !== false }), micOpen: micAllows(micGate, now()) } };
     if (method === 'POST' && sub === 'game-master') return gameMaster(token);
     if (method === 'GET' && sub === 'huge-flat') return { status: 200, body: { ok: true, plan: hugeFlatPlan() } };
     if (method === 'POST' && sub === 'part-check') return partCheck(body);
-    if (method === 'POST' && sub === 'connect') return connect(body);
+    if (method === 'POST' && sub === 'connect') return await connect(body);
     if (method === 'GET' && sub === 'ai-status') return aiStatus();
     if (method === 'POST' && sub === 'ai-model') return saveModel(body, token);
     if (method === 'POST' && sub === 'ai-key') return saveKey(body, token);
@@ -1240,8 +1240,14 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const last = launchCool.get(target) || 0;
     if (now() - last < 6000) return { status: 200, body: { ok: true, opening: true, cooldown: true, message: 'Opening…' } };
     launchCool.set(target, now());
+    let controller = null;
+    if (target === 'minecraft' && store.data.controllerOn) controller = await lineUpController();
     const result = await launchTarget(target, { appRoot, fetchImpl, ...(launchDeps || {}) });
     if (result.body && result.body.ok && (target === 'minecraft' || target === 'roblox_starter')) launcherOpened = true;
+    if (controller && result.body) {
+      result.body.controller = controller;
+      result.body.message = [result.body.message, controller.message].filter(Boolean).join(' ');
+    }
     return result;
   }
   async function pullModel(body) {
@@ -1370,9 +1376,10 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const readyNow = world.view().ready || (robloxPingAt > 0 && now() - robloxPingAt <= 15000);
     return { status: 200, body: { ok: true, readOnly: true, reply: outgoing.text, fallback, guide: liveGuide({ aiReady: snap.ollamaReady || savedAiMode() === 'none' || savedAiMode() === 'agent', gameOpen: launcherOpened || snap.lanWorldFound || readyNow, gameReady: readyNow, lanWorldFound: snap.lanWorldFound, selectedGame: snap.selectedGame, minecraftEditions: snap.minecraftEditions }), status: snap } };
   }
-  function connect(body) {
+  async function connect(body) {
     if (publicServerBlocked(body.host, store.data.publicGuard !== false)) return { status: 403, body: { ok: false, error: 'That server is on the public internet. The home guard is on.' } };
-    return { status: 200, body: { ok: true, host: body.host || 'localhost' } };
+    const controller = store.data.controllerOn ? await lineUpController() : null;
+    return { status: 200, body: { ok: true, host: body.host || 'localhost', controller } };
   }
   async function startWorldPack(live, pack, { queue = true } = {}) {
     const id = String(pack || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
@@ -1440,25 +1447,29 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const chat = await robloxChat({ text, player: lastRoblox.player || 'Home', userId: lastRoblox.userId || 1 });
     return { status: chat.status, body: { ...chat.body, progress: chat.body && chat.body.ok === false ? 'That build did not finish.' : 'Done' } };
   }
-  function controllerSetup(body, token) {
+  async function lineUpController() {
+    const deps = controllerDeps || {};
+    const home = deps.home || '';
+    const mcDir = deps.minecraftDir || minecraftDir({ platform: process.platform, env: process.env, home });
+    return installControllerSupport({
+      pinOk: true,
+      minecraftDir: mcDir,
+      optionsFile: deps.optionsFile || optionsPath({ platform: process.platform, env: process.env, home }),
+      profilesFile: deps.profilesFile || path.join(mcDir, 'launcher_profiles.json'),
+      backupDir: path.join(dataDir, 'controller-backup'),
+      downloadDir: path.join(dataDir, 'controller-downloads'),
+      bundledDir: path.join(appRoot, 'controller-mods'),
+      fetchImpl: deps.fetchImpl || fetchImpl,
+      execFileImpl: deps.execFileImpl,
+      javaBin: deps.javaBin || 'java',
+      gameVersion: deps.gameVersion || '',
+    });
+  }
+  async function controllerSetup(body, token) {
+    if (!store.pinSet()) return { status: 401, body: { ok: false, error: 'Set a parent PIN first, then turn on controller support.' } };
     const denied = parentNeeded(token, body, 'turn on controller support');
     if (denied) return denied;
-    const home = '';
-    const optionsFile = optionsPath({ platform: process.platform, env: process.env, home });
-    const backup = backupOptions({ optionsFile, backupDir: path.join(dataDir, 'controller-backup') });
-    const loader = detectLoader({ minecraftDir: minecraftDir({ platform: process.platform, env: process.env, home }) });
-    const plan = controllerPlan({ pinOk: true, loader, backup });
-    if (plan.ok && plan.ready && loader && loader.modsDir) {
-      const bundled = path.join(appRoot, 'controller-mods');
-      try {
-        if (fs.existsSync(bundled)) {
-          fs.mkdirSync(loader.modsDir, { recursive: true });
-          for (const name of fs.readdirSync(bundled)) {
-            if (/\.jar$/i.test(name)) fs.copyFileSync(path.join(bundled, name), path.join(loader.modsDir, name));
-          }
-        }
-      } catch { /* a missing mods folder stays a manual step */ }
-    }
+    const plan = await lineUpController();
     if (plan.ok) { store.data.controllerOn = !!plan.ready; store.save(); }
     return { status: plan.ok ? 200 : 400, body: plan };
   }
@@ -1592,10 +1603,14 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     }
   }
   function extraBlocksSet(body, token) {
-    const denied = parentNeeded(token, body, 'allow redstone and admin blocks');
-    if (denied) return denied;
+    const turningOn = body && body.on === true;
+    if (turningOn && !store.pinSet()) return { status: 401, body: { ok: false, error: 'Set a parent PIN first, then allow redstone and admin blocks.' } };
+    if (turningOn) {
+      const denied = parentNeeded(token, body, 'allow redstone and admin blocks');
+      if (denied) return denied;
+    }
     const id = PROFILES.includes(body.profile) ? body.profile : store.activeProfile();
-    store.data.profiles[id].extraBlocks = body.on === true;
+    store.data.profiles[id].extraBlocks = turningOn;
     store.save();
     return { status: 200, body: store.view() };
   }

@@ -9,7 +9,7 @@ function defaults() {
   return {
     lang: 'en', step: 1, game: '', ai: '', safety: 'family',
     pin: '', pinDraft: '', parentPinDraft: '', pinSet: false, parentUnlocked: false, running: false, proMode: false, simpleFocus: null, logEntries: null,
-    lowSpec: false, publicGuard: true, streamer: false, voiceOn: false, patient: true, gameMasterNote: '', updateNote: '', skillNote: '', skillReady: '', simpleProfile: 'young', activeProfile: 'young',
+    lowSpec: false, publicGuard: true, streamer: false, voiceOn: false, patient: true, gameMasterNote: '', updateNote: '', skillNote: '', skillReady: '', simpleProfile: 'young', activeProfile: 'young', controllerOn: false, controllerNote: '',
     toggles: { pii: true, buddy: true, block: false }, blockText: '',
     profiles: {
       young: { filter: 80, start: '19:00', end: '07:00', quietOn: false },
@@ -616,6 +616,9 @@ function renderParent() {
       ${btn('quiet', 'updates', 'search', L.parent.updates)}
       <p class="hint">${esc(L.parent.updatesManual || 'Nothing updates by itself. Check for Updates runs only when you press the button.')}</p>
       ${state.updateNote ? `<p class="note" role="status">${esc(state.updateNote)}</p>` : ''}
+      <p class="pair"><button type="button" class="btn quiet" data-action="controller">${esc(state.controllerOn ? 'Controller support is on' : 'Set up controller support')}</button></p>
+      <p class="hint">Off until a parent uses the PIN. After that, Open Minecraft and Connect line up Fabric and the controller mod for this Minecraft version. Vanilla Minecraft Java cannot load controller mods, so Play uses the Fabric profile.</p>
+      ${state.controllerNote ? `<p class="note" role="status">${esc(state.controllerNote)}</p>` : ''}
       ${toggleRow('lowSpec', L.parent.lowSpec, L.parent.lowSpecHint)}
       ${toggleRow('publicGuard', L.parent.publicGuard, L.parent.publicGuardHint)}
       ${toggleRow('streamer', L.parent.streamer, L.parent.streamerHint)}
@@ -726,6 +729,7 @@ function applyServer(data) {
   if (typeof data.ai === 'string') state.ai = data.ai;
   if (typeof data.port === 'number' && data.port > 0) state.port = data.port;
   if (typeof data.learnOn === 'boolean') state.learnOn = data.learnOn;
+  if (typeof data.controllerOn === 'boolean') state.controllerOn = data.controllerOn;
   if (typeof data.lessonsFolder === 'string') state.lessonsFolder = data.lessonsFolder;
   if (data.safety) state.safety = data.safety;
   state.pinSet = !!data.pinSet;
@@ -959,6 +963,12 @@ app.addEventListener('click', (e) => {
     const res = await api('POST', '/api/calm/fight', { profile: id, on });
     if (res.status >= 400) { state.notice = (res.data && res.data.error) || L.common.saveFailed; return render(); }
     applyServer(res.data); render();
+  })();
+  if (action === 'controller') return (async () => {
+    const res = await api('POST', '/api/calm/controller', {});
+    state.controllerOn = !!(res.data && res.data.ready);
+    state.controllerNote = (res.data && (res.data.message || res.data.error)) || L.common.saveFailed;
+    render();
   })();
   if (action === 'learn-open') return (async () => {
     const res = await api('POST', '/api/calm/learn-open', {});

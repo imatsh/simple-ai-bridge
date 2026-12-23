@@ -396,7 +396,7 @@ function megaCollab(o, { pg }) {
 /** A large flat grass pad. The helper only plans the fills; each fill stays under the block limit. */
 export function hugeFlatPlan({ x = 0, y = 64, z = 0, size = 256 } = {}) {
   const raw = Math.round(Number(size) || 256);
-  if (!Number.isFinite(raw) || raw > 4096) throw new Error('That flat world is too large to place without freezing the game.');
+  if (!Number.isFinite(raw) || raw < 1) throw new Error('That flat world size must be a plain number.');
   const n = Math.max(32, raw);
   const half = Math.floor(n / 2);
   return {

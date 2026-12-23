@@ -72,20 +72,22 @@ export function starterVillagePlan(origin = { x: 0, y: 64, z: 0 }) {
   return { cmds, origin: { x, y, z }, friends: STARTER_FRIENDS.map((f) => f.name) };
 }
 
-export function hugeFlatCommands({ x = 0, y = 64, z = 0, size = 256 } = {}) {
+export function* hugeFlatCommandIter({ x = 0, y = 64, z = 0, size = 256 } = {}) {
   const raw = Math.round(Number(size) || 256);
-  if (!Number.isFinite(raw) || raw > 4096) return [];
+  if (!Number.isFinite(raw) || raw < 1) return;
   const n = Math.max(32, raw);
   const half = Math.floor(n / 2);
-  const cmds = [];
   const step = 16;
   for (let ix = x - half; ix <= x + half; ix += step) {
     for (let iz = z - half; iz <= z + half; iz += step) {
-      cmds.push(fill(ix, y - 1, iz, Math.min(ix + step - 1, x + half), y - 1, Math.min(iz + step - 1, z + half), 'grass_block'));
-      cmds.push(fill(ix, y, iz, Math.min(ix + step - 1, x + half), y + 8, Math.min(iz + step - 1, z + half), 'air'));
+      yield fill(ix, y - 1, iz, Math.min(ix + step - 1, x + half), y - 1, Math.min(iz + step - 1, z + half), 'grass_block');
+      yield fill(ix, y, iz, Math.min(ix + step - 1, x + half), y + 8, Math.min(iz + step - 1, z + half), 'air');
     }
   }
-  return cmds;
+}
+
+export function hugeFlatCommands(opts = {}) {
+  return [...hugeFlatCommandIter(opts)];
 }
 
 export function savedWorldPresent({ exists, worldDir, version, worldFolderName }) {

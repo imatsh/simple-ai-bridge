@@ -13,7 +13,7 @@ import { MINI_GAMES, WHOLE_MENU, isGameTalk, isStopRequest, minecraftMenuLines, 
 import { ALL_BUILD_SHAPES, MAX_SPAN, GAME_SPAN, UNDO_SLOT, UNDO_CAP, shapeBox as fullShapeBox, shapeFills as fullShapeFills, cloneChunks, expandBox, resolveBuildShape } from './full-builds.mjs';
 import { flattenBox, planFlatten, flattenCommands, parseExecuteHit, isAir, blockId } from './flatten.mjs';
 import { miniGamePlan as fullMiniGamePlan, nearPad, arcadeStartCommands, confettiCommands, treasureHidePlan, hotColdHint } from './mc-games.mjs';
-import { starterVillagePlan, hugeFlatCommands } from './starter-world.mjs';
+import { starterVillagePlan, hugeFlatCommandIter } from './starter-world.mjs';
 import { summonBuddyCommands, followCommands, waveCommands, flyAlongCommands, unstickCommands, parseEntityPos } from './buddy-mc.mjs';
 import { collectWorldPackCommands, WORLD_PACKS } from './world-packs.mjs';
 import { splitFillCommand } from './blocks.mjs';
@@ -1029,7 +1029,7 @@ export function createLocalWorld({
     }
     const origin = { x: 0, y: 64, z: 0 };
     if (typeNow() === 'flat') {
-      for (const cmd of hugeFlatCommands(origin)) await rcon(cmd);
+      for (const cmd of hugeFlatCommandIter(origin)) await rcon(cmd);
     }
     const village = starterVillagePlan(origin);
     for (const cmd of village.cmds) await rcon(cmd);

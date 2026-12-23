@@ -1,8 +1,12 @@
 Third-party notices
 
-Controller mods are not bundled. A parent can opt in later.
-- Controllable by MrCrayfish is MIT licensed, so redistribution is allowed. It is the preferred controller option when Fabric, Forge, or NeoForge is already installed, because the licence is simple and the mod already handles controllers.
-- Controlify by isXander is LGPL-3.0-or-later, so redistribution is allowed with notices. It is the fallback controller option for Fabric or NeoForge.
+Controller mods are not bundled in the app zip. After a parent PIN, Simple AI Bridge may download these licence-compatible files onto this computer:
+- Fabric Installer and Fabric Loader, Apache License 2.0. https://fabricmc.net / https://github.com/FabricMC/fabric-installer
+- Fabric API, Apache License 2.0. https://github.com/FabricMC/fabric
+- Controlify by isXander, LGPL-3.0-or-later. https://github.com/isXander/Controlify
+- YetAnotherConfigLib (YACL), LGPL-3.0-or-later. https://github.com/isXander/YetAnotherConfigLib
+- Controllable by MrCrayfish is MIT licensed and is used when a matching jar is already on this computer. https://github.com/MrCrayfish/Controllable
+Vanilla Minecraft Java cannot load these mods. The player still has to start the Fabric profile. Minecraft itself is not downloaded or bundled by this notice.
 Simple AI Bridge does not include a homemade controller driver.
 
 Node.js v22.24.0

@@ -19,6 +19,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Extra blocks**: with PG-Safe on, the per-profile redstone and admin switch now applies to normal builds, blueprints, world packs, and single-block placement.
 - **Build size**: named builds, huge flat worlds, and undo snapshots are no longer refused or emptied by a small size cap. World height and hang protection stay in place.
 - **Large fills**: `build_with_undo` and `POST /api/build` split floors, boxes, and hollow builds that are bigger than Minecraft's 32,768-block `/fill` limit, and Undo still restores those builds. Named builds, games, and the private world split any oversized fill the same way.
+- **Size caps**: huge flat worlds over 4096 and builds over 16,777,216 blocks are no longer refused. They are planned and placed in pieces. World height and Minecraft coordinate limits stay in place.
+- **Extra blocks PIN**: turning the per-profile redstone and admin switch on needs a parent PIN to exist and be given. Turning it off stays allowed.
+- **Controller setup**: after the parent PIN, launcher settings are backed up, Fabric is installed when needed, and Controlify plus its required libraries are downloaded. Vanilla Minecraft Java still cannot load those mods, so the Fabric profile must be started by hand.
 - **Lessons**: the buddy, `GET /api/lessons`, and the Lessons panel can read the whole notebook. The panel count, 8 MB import, and topic list match the uncapped notebook.
 - **Minecraft world packs**: Simple home, the dropdown, the typing box, and `!pack` now build the full Family Flat, Fort Battle, Streamer Stage, and Mega Collab worlds. The reply names what was built.
 - **Lived-in builds**: houses are bigger with rooms and furniture. Village squares have a well, benches, and lamps. Roblox towers, forts, and collab cabins are hollow and furnished. Blueprint castle towers are hollow, with a keep and rooms.
@@ -28,7 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Fuller Simple builds: houses with rooms and furniture, and an old English stone castle with corner towers, a keep, a courtyard, and rooms. Minecraft levels the ground under a build, then `!undo` puts the hill back.
 - Bigger Minecraft mini-games, finish and tag checks, more riddles with rewards, treasure hunt from Simple view, and a Minecraft Ferris wheel.
 - Simple home dropdown and typing box, Guide Book, world packs, and a moving Minecraft buddy. Roblox starter scenery stays protected, and the buddy can sit in a car or plane.
-- Controller support stays off until a parent uses the Parent PIN. The launcher settings are backed up first. Controllable (MIT) is the preferred existing mod when a compatible loader is already installed.
+- Controller support stays off until a parent uses the Parent PIN. The launcher settings are backed up first. After that PIN, Fabric and Controlify can be set up for the detected Minecraft version. Controllable (MIT) is still used when a matching jar is already on this computer.
 
 ### Fixed
 - **No AI Mode**: choosing No AI Mode or Connect an AI Agent keeps Ollama and cloud AI off, even if Ollama is already running on this computer. Free Local AI still uses Ollama only after that choice is saved.

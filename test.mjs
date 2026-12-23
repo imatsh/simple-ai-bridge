@@ -7827,6 +7827,98 @@ describe('v1 full buddy, extra blocks, lessons, and builds', () => {
     assert.match(html, /Free replies/);
     assert.doesNotMatch(html, /Safe \$0/);
   });
+
+  test('extra blocks stay off without a parent PIN, and turning them on needs that PIN', async () => {
+    const t = await boot();
+    await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', learnOn: true });
+    const noPin = await t.post('/api/calm/extra-blocks', { profile: 'young', on: true });
+    assert.equal(noPin.status, 401);
+    const state = await t.get('/api/calm/state');
+    assert.equal(state.body.pinSet, false);
+    assert.equal(state.body.profiles.young.extraBlocks, false);
+    const token = (await t.post('/api/calm/pin/set', { pin: '2468' })).body.token;
+    const noToken = await t.post('/api/calm/extra-blocks', { profile: 'young', on: true });
+    assert.equal(noToken.status, 401);
+    const on = await t.post('/api/calm/extra-blocks', { profile: 'young', on: true }, { 'x-parent-token': token });
+    assert.equal(on.status, 200);
+    assert.equal(on.body.profiles.young.extraBlocks, true);
+    const older = await t.post('/api/calm/extra-blocks', { profile: 'older', on: true }, { 'x-parent-token': token });
+    assert.equal(older.body.profiles.older.extraBlocks, true);
+    assert.equal(older.body.profiles.young.extraBlocks, true);
+    const off = await t.post('/api/calm/extra-blocks', { profile: 'young', on: false });
+    assert.equal(off.status, 200);
+    assert.equal(off.body.profiles.young.extraBlocks, false);
+    assert.equal(off.body.profiles.older.extraBlocks, true);
+  });
+
+  test('huge flat worlds and builds over the old size caps are planned in pieces', async () => {
+    const { hugeFlatPlan } = await import('./src/world-packs.mjs');
+    const { hugeFlatCommands, hugeFlatCommandIter } = await import('./src/starter-world.mjs');
+    assert.equal(hugeFlatPlan({ size: 4097 }).size, '4097 x 4097');
+    assert.ok(hugeFlatCommands({ size: 4097 }).length > 0);
+    assert.ok(hugeFlatCommands({ size: 8192 }).length > hugeFlatCommands({ size: 4096 }).length);
+    let tiles = 0; for (const cmd of hugeFlatCommandIter({ size: 4097 })) { tiles++; if (tiles > 3) break; }
+    assert.ok(tiles > 3);
+    const t = await boot();
+    const big = await t.post('/api/build', { x: 0, y: 64, z: 0, width: 4096, height: 1, depth: 4097, block: 'oak_planks', shape: 'floor' });
+    assert.equal(big.status, 200, JSON.stringify(big.body));
+    assert.equal(big.body.ok, true, JSON.stringify(big.body));
+    assert.equal(t.ctx.conn.demo.blockAt(0, 64, 0), 'oak_planks');
+    assert.equal(t.ctx.conn.demo.blockAt(4095, 64, 4096), 'oak_planks');
+    const undo = await t.post('/api/undo', {});
+    assert.equal(undo.body.ok, true, JSON.stringify(undo.body));
+    assert.equal(t.ctx.conn.demo.blockAt(0, 64, 0), 'air');
+  });
+
+  test('controller setup backs up settings, installs Fabric when needed, and downloads Controlify', async () => {
+    const mc = mkTmp();
+    fs.mkdirSync(path.join(mc, 'versions', '1.21.1'), { recursive: true });
+    fs.writeFileSync(path.join(mc, 'options.txt'), 'fov:0.5\n');
+    fs.writeFileSync(path.join(mc, 'launcher_profiles.json'), '{"profiles":{}}\n');
+    const downloads = [];
+    const fetchImpl = async (url) => {
+      downloads.push(String(url));
+      const u = String(url);
+      if (u.includes('fabric-installer')) return new Response(Buffer.from('fake-installer'), { status: 200 });
+      if (u.includes('/version?')) {
+        const slug = u.includes('fabric-api') ? 'fabric-api' : u.includes('yacl') ? 'yacl' : 'controlify';
+        return new Response(JSON.stringify([{ files: [{ primary: true, filename: slug + '.jar', url: 'https://cdn.modrinth.com/' + slug + '.jar' }] }]), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (u.includes('cdn.modrinth.com')) return new Response(Buffer.from('fake-jar'), { status: 200 });
+      return new Response('no', { status: 404 });
+    };
+    const execFileImpl = (bin, args, opts, cb) => {
+      fs.mkdirSync(path.join(mc, 'versions', 'fabric-loader-0.16.9-1.21.1'), { recursive: true });
+      cb(null, 'installed', '');
+    };
+    const t = await boot({}, { fetchImpl, controllerDeps: { minecraftDir: mc, optionsFile: path.join(mc, 'options.txt'), profilesFile: path.join(mc, 'launcher_profiles.json'), fetchImpl, execFileImpl, gameVersion: '1.21.1' } });
+    await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '2468', learnOn: true });
+    const token = (await t.post('/api/calm/unlock', { pin: '2468' })).body.token;
+    const denied = await t.post('/api/calm/controller', {});
+    assert.equal(denied.status, 401);
+    const plan = await t.post('/api/calm/controller', {}, { 'x-parent-token': token });
+    assert.equal(plan.status, 200, JSON.stringify(plan.body));
+    assert.equal(plan.body.ok, true);
+    assert.equal(plan.body.ready, true, JSON.stringify(plan.body));
+    assert.ok(fs.existsSync(path.join(mc, 'mods', 'controlify.jar')));
+    assert.ok(fs.existsSync(path.join(mc, 'mods', 'fabric-api.jar')));
+    assert.ok(fs.existsSync(path.join(mc, 'mods', 'yacl.jar')));
+    assert.match(plan.body.message, /Fabric/);
+    assert.match(plan.body.message, /Vanilla Minecraft Java cannot load/);
+    const notices = fs.readFileSync(path.join(ROOT, 'THIRD-PARTY-NOTICES.txt'), 'utf8');
+    assert.match(notices, /Controlify/);
+    assert.match(notices, /LGPL-3.0-or-later/);
+    assert.match(notices, /not bundled/);
+    const launched = await t.post('/api/calm/launch', { target: 'minecraft' });
+    assert.equal(launched.status, 200, JSON.stringify(launched.body));
+    assert.ok(launched.body.controller && launched.body.controller.ready, JSON.stringify(launched.body));
+    const connected = await t.post('/api/calm/connect', { host: 'localhost' });
+    assert.equal(connected.status, 200, JSON.stringify(connected.body));
+    assert.ok(connected.body.controller && connected.body.controller.ready, JSON.stringify(connected.body));
+    const js = fs.readFileSync(path.join(ROOT, 'public', 'calm.js'), 'utf8');
+    assert.match(js, /Set up controller support/);
+    assert.match(js, /\/api\/calm\/controller/);
+  });
 });
 
 

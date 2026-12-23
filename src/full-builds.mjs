@@ -3,7 +3,7 @@
 // What it never does: no network calls, no telemetry, no npm packages, no lava, fire, or TNT.
 
 // Named builds are not refused for being large. World height is still checked by the builder.
-export const MAX_SPAN = { w: 4096, h: 384, d: 4096 };
+export const MAX_SPAN = { w: 29999000, h: 384, d: 29999000 };
 export const GAME_SPAN = { w: 168, h: 24, d: 168 };
 export const UNDO_SLOT = 256;
 export const UNDO_CAP = 40;
@@ -71,7 +71,7 @@ export function shapeBox(shape, origin) {
 
 function spanOk(box) {
   const w = box.x2 - box.x1 + 1, h = box.y2 - box.y1 + 1, d = box.z2 - box.z1 + 1;
-  return w >= 1 && h >= 1 && d >= 1 && w * h * d <= 16_777_216;
+  return w >= 1 && h >= 1 && d >= 1;
 }
 
 function houseFills(o, { cabin = false, cottage = false } = {}) {

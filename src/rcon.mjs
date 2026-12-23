@@ -160,12 +160,28 @@ export class RconClient extends EventEmitter {
 // Demo / Sandbox world: a tiny fake Minecraft server that understands the commands we send.
 // ---------------------------------------------------------------------------------------------
 const DAY_WORDS = { day: 1000, noon: 6000, night: 13000, midnight: 18000, sunrise: 23000, sunset: 12000 };
+/** Demo blocks are sharded so a huge fill is not refused by one Map's size limit. */
+class ShardedMap {
+  constructor() { this.shards = Array.from({ length: 64 }, () => new Map()); }
+  #shard(k) { let h = 2166136261; const s = String(k); for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return this.shards[(h >>> 0) % 64]; }
+  get size() { let n = 0; for (const m of this.shards) n += m.size; return n; }
+  get(k) { return this.#shard(k).get(k); }
+  set(k, v) { this.#shard(k).set(k, v); return this; }
+  has(k) { return this.#shard(k).has(k); }
+  delete(k) { return this.#shard(k).delete(k); }
+  clear() { for (const m of this.shards) m.clear(); }
+  *entries() { for (const m of this.shards) yield* m.entries(); }
+  *keys() { for (const m of this.shards) yield* m.keys(); }
+  *values() { for (const m of this.shards) yield* m.values(); }
+  [Symbol.iterator]() { return this.entries(); }
+  forEach(fn, thisArg) { for (const [k, v] of this) fn.call(thisArg, v, k, this); }
+}
 const CHAT_LINES = ['this base is epic!', 'who put a sign there??', 'can we get a pet?', 'ooh fireworks!', 'anyone seen my diamonds?', 'building a castle next', 'lol that was close', 'AI buddy, can you help build?'];
 
 export class DemoWorld {
   constructor() {
-    this.players = new Map(); this.blocks = new Map(); this.entities = []; this.chat = []; this.log = [];
-    this.weather = 'clear'; this.time = 1000; this.blockData = new Map(); this.tpLog = []; this.inventories = new Map();
+    this.players = new Map(); this.blocks = new ShardedMap(); this.entities = []; this.chat = []; this.log = [];
+    this.weather = 'clear'; this.time = 1000; this.blockData = new ShardedMap(); this.tpLog = []; this.inventories = new Map();
     ['Sarah', 'Mike', 'BuddyBot', 'HelperBot'].forEach((n) => this.join(n));
   }
   join(name) {
@@ -206,9 +222,28 @@ export class DemoWorld {
     }
     return { kind: 'mem', region: r, saved, data };
   }
+  async snapshotAsync(r) {
+    const saved = new Map(), data = new Map();
+    let n = 0;
+    for (let x = r.x1; x <= r.x2; x++) for (let y = r.y1; y <= r.y2; y++) for (let z = r.z1; z <= r.z2; z++) {
+      const k = x + ',' + y + ',' + z; if (this.blocks.has(k)) { saved.set(k, this.blocks.get(k)); if (this.blockData.has(k)) data.set(k, this.blockData.get(k)); }
+      if ((++n & 65535) === 0) await new Promise((ok) => setImmediate(ok));
+    }
+    return { kind: 'mem', region: r, saved, data };
+  }
   restore(snap) {
     const r = snap.region;
     for (let x = r.x1; x <= r.x2; x++) for (let y = r.y1; y <= r.y2; y++) for (let z = r.z1; z <= r.z2; z++) { const k = x + ',' + y + ',' + z; this.blocks.delete(k); this.blockData.delete(k); }
+    for (const [k, v] of snap.saved) this.blocks.set(k, v);
+    for (const [k, v] of snap.data || []) this.blockData.set(k, v);
+  }
+  async restoreAsync(snap) {
+    const r = snap.region;
+    let n = 0;
+    for (let x = r.x1; x <= r.x2; x++) for (let y = r.y1; y <= r.y2; y++) for (let z = r.z1; z <= r.z2; z++) {
+      const k = x + ',' + y + ',' + z; this.blocks.delete(k); this.blockData.delete(k);
+      if ((++n & 65535) === 0) await new Promise((ok) => setImmediate(ok));
+    }
     for (const [k, v] of snap.saved) this.blocks.set(k, v);
     for (const [k, v] of snap.data || []) this.blockData.set(k, v);
   }
@@ -433,11 +468,10 @@ export class Connection {
    * ("No blocks were cloned" just means the parking slot already matched, which is fine.)
    */
   async snapshotRegion(region, slot = 0) {
-    if (this.isDemo) return this.demo.snapshot(region);
+    if (this.isDemo) return this.demo.snapshotAsync(region);
     if (this.disconnected) throw this.#notConnected();
     const so = this.config.rcon.stagingOrigin || AUTO_STAGING; // v0.9.0: no setup needed, it parks in the empty sky far away
     const spanX = region.x2 - region.x1 + 1, spanZ = region.z2 - region.z1 + 1;
-    if (spanX * (region.y2 - region.y1 + 1) * spanZ > 16_777_216) throw new ToolError('That area is too large to snapshot for undo without freezing the game.');
     const stride = Math.max(SLOT_SIZE, Math.ceil((spanX + 16) / 16) * 16);
     const slotN = Math.max(0, Math.floor(slot));
     const st = { x: chunkFloor(so.x) + slotN * stride, y: Math.floor(Number(so.y)), z: chunkFloor(so.z) };
@@ -453,7 +487,7 @@ export class Connection {
   }
 
   async restoreRegion(snap) {
-    if (snap.kind === 'mem') { this.demo.restore(snap); return 'restored'; }
+    if (snap.kind === 'mem') { await this.demo.restoreAsync(snap); return 'restored'; }
     if (this.isDemo) throw new ToolError('That undo belongs to your real server; switch Dry-Run Preview off to use it.', 409);
     if (this.disconnected) throw this.#notConnected();
     const r = snap.region, s = snap.staging;
