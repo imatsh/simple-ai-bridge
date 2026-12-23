@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 - **Extra blocks**: with PG-Safe on, the per-profile redstone and admin switch now applies to normal builds, blueprints, world packs, and single-block placement.
 - **Build size**: named builds, huge flat worlds, and undo snapshots are no longer refused or emptied by a small size cap. World height and hang protection stay in place.
+- **Large fills**: `build_with_undo` and `POST /api/build` split floors, boxes, and hollow builds that are bigger than Minecraft's 32,768-block `/fill` limit, and Undo still restores those builds. Named builds, games, and the private world split any oversized fill the same way.
 - **Lessons**: the buddy, `GET /api/lessons`, and the Lessons panel can read the whole notebook. The panel count, 8 MB import, and topic list match the uncapped notebook.
 - **Minecraft world packs**: Simple home, the dropdown, the typing box, and `!pack` now build the full Family Flat, Fort Battle, Streamer Stage, and Mega Collab worlds. The reply names what was built.
 - **Lived-in builds**: houses are bigger with rooms and furniture. Village squares have a well, benches, and lamps. Roblox towers, forts, and collab cabins are hollow and furnished. Blueprint castle towers are hollow, with a keep and rooms.

@@ -16,6 +16,7 @@ import { miniGamePlan as fullMiniGamePlan, nearPad, arcadeStartCommands, confett
 import { starterVillagePlan, hugeFlatCommands } from './starter-world.mjs';
 import { summonBuddyCommands, followCommands, waveCommands, flyAlongCommands, unstickCommands, parseEntityPos } from './buddy-mc.mjs';
 import { collectWorldPackCommands, WORLD_PACKS } from './world-packs.mjs';
+import { splitFillCommand } from './blocks.mjs';
 
 export const CHAT_LINE = /^\[[^\]]+\] \[Server thread\/INFO\]: <([A-Za-z0-9_.]{1,16})> (.+)$/;
 export const JOIN_LINE = /^\[[^\]]+\] \[Server thread\/INFO\]: ([A-Za-z0-9_]{1,16}) joined the game$/;
@@ -583,7 +584,9 @@ export function createLocalWorld({
     const client = makeRcon();
     try {
       await client.connect();
-      return await client.send(String(command || ''));
+      let last = '';
+      for (const cmd of splitFillCommand(String(command || ''))) last = await client.send(cmd);
+      return last;
     } catch { return ''; }
     finally { try { client.close(); } catch { /* already closed */ } }
   }

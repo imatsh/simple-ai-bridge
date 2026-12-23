@@ -7671,11 +7671,19 @@ describe('v1 full buddy, extra blocks, lessons, and builds', () => {
     const token = (await t.post('/api/calm/unlock', { pin: '2468' })).body.token;
     const denied = await t.post('/api/build', { x: 0, y: 70, z: 0, width: 1, height: 1, depth: 1, block: 'redstone_wire', shape: 'box' });
     assert.equal(denied.status, 400);
+    for (const block of ['piston', 'repeater', 'rail', 'command_block']) {
+      const off = await t.post('/api/build', { x: 0, y: 71, z: 0, width: 1, height: 1, depth: 1, block, shape: 'box' });
+      assert.equal(off.status, 400, block + ' stays refused while extra blocks are off');
+    }
     await t.post('/api/calm/extra-blocks', { profile: 'young', on: true }, { 'x-parent-token': token });
     const placed = await t.post('/api/build', { x: 2, y: 70, z: 0, width: 1, height: 1, depth: 1, block: 'redstone_wire', shape: 'box' });
     assert.equal(placed.status, 200, JSON.stringify(placed.body));
     const admin = await t.post('/api/build', { x: 4, y: 70, z: 0, width: 1, height: 1, depth: 1, block: 'command_block', shape: 'box' });
     assert.equal(admin.status, 200, JSON.stringify(admin.body));
+    for (const [i, block] of ['piston', 'repeater', 'rail'].entries()) {
+      const on = await t.post('/api/build', { x: 10 + i, y: 70, z: 0, width: 1, height: 1, depth: 1, block, shape: 'box' });
+      assert.equal(on.status, 200, block + ' ' + JSON.stringify(on.body));
+    }
     const prank = await t.post('/api/build', { x: 6, y: 70, z: 0, width: 1, height: 1, depth: 1, block: 'tnt', shape: 'box' });
     assert.equal(prank.status, 400);
     await t.post('/api/calm/extra-blocks', { profile: 'young', on: false }, { 'x-parent-token': token });
@@ -7712,6 +7720,63 @@ describe('v1 full buddy, extra blocks, lessons, and builds', () => {
     assert.equal(big.status, 200, JSON.stringify(big.body));
     const undo = await t.post('/api/undo', {});
     assert.equal(undo.status, 200, JSON.stringify(undo.body));
+  });
+
+  test('floors, boxes, and hollow builds over 32,768 blocks succeed and undo restores them', async () => {
+    const { splitFillCommand } = await import('./src/blocks.mjs');
+    const fillVol = (c) => { const n = String(c).split(' ').slice(1, 7).map(Number); return (Math.abs(n[3] - n[0]) + 1) * (Math.abs(n[4] - n[1]) + 1) * (Math.abs(n[5] - n[2]) + 1); };
+    const over = splitFillCommand('fill 0 64 0 199 64 199 minecraft:oak_planks');
+    assert.ok(over.length > 1);
+    for (const c of over) assert.ok(fillVol(c) <= 32768, c);
+    const hollow = splitFillCommand('fill 0 64 0 39 103 39 minecraft:oak_planks hollow');
+    assert.ok(hollow.length > 1);
+    for (const c of hollow) assert.ok(fillVol(c) <= 32768, c);
+    assert.ok(hollow.some((c) => / air$/.test(c)));
+    const t = await boot();
+    const demo = t.ctx.conn.demo;
+    await t.ctx.conn.command('setblock 5 64 5 minecraft:gold_block');
+    const floor200 = await t.post('/api/build', { x: 0, y: 64, z: 0, width: 200, height: 1, depth: 200, block: 'oak_planks', shape: 'floor' });
+    assert.equal(floor200.status, 200, JSON.stringify(floor200.body));
+    assert.equal(floor200.body.ok, true, JSON.stringify(floor200.body));
+    assert.equal(demo.blockAt(0, 64, 0), 'oak_planks');
+    assert.equal(demo.blockAt(199, 64, 199), 'oak_planks');
+    assert.equal(demo.blockAt(5, 64, 5), 'oak_planks');
+    const fills200 = demo.log.filter((c) => c.startsWith('fill '));
+    assert.ok(fills200.length > 1);
+    for (const c of fills200) assert.ok(fillVol(c) <= 32768, c);
+    const undo200 = await t.post('/api/undo', {});
+    assert.equal(undo200.status, 200, JSON.stringify(undo200.body));
+    assert.equal(undo200.body.ok, true);
+    assert.equal(demo.blockAt(0, 64, 0), 'air');
+    assert.equal(demo.blockAt(199, 64, 199), 'air');
+    assert.equal(demo.blockAt(5, 64, 5), 'gold_block');
+    const floor300 = await t.post('/api/build', { x: 0, y: 64, z: 0, width: 300, height: 1, depth: 300, block: 'stone', shape: 'floor' });
+    assert.equal(floor300.body.ok, true, JSON.stringify(floor300.body));
+    assert.equal(demo.blockAt(0, 64, 0), 'stone');
+    assert.equal(demo.blockAt(299, 64, 299), 'stone');
+    const undo300 = await t.post('/api/undo', {});
+    assert.equal(undo300.body.ok, true, JSON.stringify(undo300.body));
+    assert.equal(demo.blockAt(299, 64, 299), 'air');
+    assert.equal(demo.blockAt(5, 64, 5), 'gold_block');
+    const box = await t.post('/api/build', { x: 0, y: 70, z: 0, width: 40, height: 40, depth: 40, block: 'oak_planks', shape: 'box' });
+    assert.equal(box.body.ok, true, JSON.stringify(box.body));
+    assert.equal(demo.blockAt(20, 90, 20), 'oak_planks');
+    const undoBox = await t.post('/api/undo', {});
+    assert.equal(undoBox.body.ok, true);
+    assert.equal(demo.blockAt(20, 90, 20), 'air');
+    await t.ctx.conn.command('setblock 20 90 20 minecraft:dirt');
+    const hollowBuild = await t.post('/api/build', { x: 0, y: 70, z: 0, width: 40, height: 40, depth: 40, block: 'oak_planks', shape: 'hollow' });
+    assert.equal(hollowBuild.body.ok, true, JSON.stringify(hollowBuild.body));
+    assert.equal(demo.blockAt(0, 70, 0), 'oak_planks');
+    assert.equal(demo.blockAt(20, 90, 20), 'air');
+    const undoHollow = await t.post('/api/undo', {});
+    assert.equal(undoHollow.body.ok, true);
+    assert.equal(demo.blockAt(20, 90, 20), 'dirt');
+    const mcp = await t.mcp('tools/call', { name: 'build_with_undo', arguments: { x: 400, y: 64, z: 0, width: 200, height: 1, depth: 200, block: 'oak_planks', shape: 'floor' } });
+    const mcpBody = JSON.parse(mcp.result.content[0].text);
+    assert.equal(mcpBody.ok, true, JSON.stringify(mcpBody));
+    assert.equal(demo.blockAt(400, 64, 0), 'oak_planks');
+    assert.equal((await t.post('/api/undo', {})).body.ok, true);
   });
 
   test('lessons notebook is fully reachable for the panel, API, and buddy', async () => {

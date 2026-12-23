@@ -23,6 +23,47 @@ export function splitRegion(r, limit = FILL_LIMIT) {
   return out;
 }
 
+const FILL_MODES = new Set(['replace', 'destroy', 'keep', 'hollow', 'outline']);
+const fillCmd = (c, block, mode = '', filter = '') =>
+  'fill ' + [c.x1, c.y1, c.z1, c.x2, c.y2, c.z2].join(' ') + ' ' + block + (mode ? ' ' + mode : '') + (filter ? ' ' + filter : '');
+
+/**
+ * Turn one /fill into commands that each stay under Minecraft's 32,768-block limit.
+ * A fill that already fits is returned unchanged. Hollow fills are split into the six faces plus an air interior,
+ * because splitting a hollow fill into smaller hollow boxes would leave inner walls.
+ */
+export function splitFillCommand(command, limit = FILL_LIMIT) {
+  const raw = String(command ?? '');
+  const text = raw.trim().replace(/^\//, '');
+  if (!/^fill\b/i.test(text)) return [raw];
+  const parts = text.split(/\s+/);
+  if (parts.length < 8) return [raw];
+  const nums = parts.slice(1, 7).map(Number);
+  if (nums.some((n) => !Number.isFinite(n))) return [raw];
+  const r = box(nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]);
+  if (volume(r) <= limit) return [raw];
+  const block = parts[7];
+  const mode = FILL_MODES.has(String(parts[8] || '').toLowerCase()) ? String(parts[8]).toLowerCase() : '';
+  const filter = mode ? parts.slice(9).join(' ') : parts.slice(8).join(' ');
+  const splitSolid = (region, fillBlock, fillMode = '', fillFilter = '') =>
+    splitRegion(region, limit).map((c) => fillCmd(c, fillBlock, fillMode, fillFilter));
+  if (mode !== 'hollow') return splitSolid(r, block, mode, filter);
+  const w = r.x2 - r.x1 + 1, h = r.y2 - r.y1 + 1, d = r.z2 - r.z1 + 1;
+  if (w <= 2 || h <= 2 || d <= 2) return splitSolid(r, block, '', filter);
+  const cmds = [];
+  const faces = [
+    box(r.x1, r.y1, r.z1, r.x2, r.y1, r.z2),
+    box(r.x1, r.y2, r.z1, r.x2, r.y2, r.z2),
+    box(r.x1, r.y1 + 1, r.z1, r.x2, r.y2 - 1, r.z1),
+    box(r.x1, r.y1 + 1, r.z2, r.x2, r.y2 - 1, r.z2),
+    box(r.x1, r.y1 + 1, r.z1 + 1, r.x1, r.y2 - 1, r.z2 - 1),
+    box(r.x2, r.y1 + 1, r.z1 + 1, r.x2, r.y2 - 1, r.z2 - 1),
+  ];
+  for (const face of faces) cmds.push(...splitSolid(face, block, '', filter));
+  cmds.push(...splitSolid(box(r.x1 + 1, r.y1 + 1, r.z1 + 1, r.x2 - 1, r.y2 - 1, r.z2 - 1), 'air'));
+  return cmds;
+}
+
 const ERR_RE = /Too many blocks|Unknown|Incorrect|Could not|outside|not loaded|Invalid|Expected|Not connected|That position/i;
 /**
  * v0.9.1: Minecraft answers "Could not set the block" when the block is ALREADY that block (nothing to change).

@@ -8,6 +8,7 @@
 import { clean, snbtStr, JsonStore, ToolError, stripMcCodes, strictNumber } from './config.mjs';
 import { signCommand } from './signs.mjs';
 import { extraBlockAllowed } from './extra-blocks.mjs';
+import { splitFillCommand, FILL_LIMIT } from './blocks.mjs';
 /** v0.9.0: a player who vanishes for less than this (an RCON blip, a quick relog) is not welcomed again. */
 export const WELCOME_GRACE_MS = 5 * 60 * 1000;
 
@@ -242,11 +243,19 @@ export class Features {
     const label = this.text(a.label || 'a build', 40);
     const entry = await this.snapshotInto(label, 'build', region);
     const { x1, y1, z1, x2, y2, z2 } = region;
-    const out = String(await this.conn.command('fill ' + [x1, y1, z1, x2, y2, z2].join(' ') + ' minecraft:' + block + (shape === 'hollow' ? ' hollow' : '')));
-    if (FAILED_EDIT.test(out)) {
-      // Nothing was built: drop the snapshot we just took so Undo doesn't "undo" a build that never happened.
-      const i = this.history.indexOf(entry); if (i >= 0) this.history.splice(i, 1);
-      return { ok: false, error: 'Minecraft refused the build: ' + out.slice(0, 120), region, block, undoAvailable: this.history.length };
+    const fillLimit = this.conn?.lowSpec ? 4096 : FILL_LIMIT;
+    const fills = splitFillCommand('fill ' + [x1, y1, z1, x2, y2, z2].join(' ') + ' minecraft:' + block + (shape === 'hollow' ? ' hollow' : ''), fillLimit);
+    let out = '';
+    let placed = 0;
+    for (const cmd of fills) {
+      out = String(await this.conn.command(cmd));
+      if (FAILED_EDIT.test(out)) {
+        // Nothing was built: drop the snapshot we just took so Undo doesn't "undo" a build that never happened.
+        // If some chunks already landed, keep the snapshot so Undo can put the world back.
+        if (placed === 0) { const i = this.history.indexOf(entry); if (i >= 0) this.history.splice(i, 1); }
+        return { ok: false, error: 'Minecraft refused the build: ' + out.slice(0, 120), region, block, undoAvailable: this.history.length };
+      }
+      placed++;
     }
     await this.conn.command(say('Built: ' + label, 'aqua'));
     this.#event('build', 'Built ' + label);
