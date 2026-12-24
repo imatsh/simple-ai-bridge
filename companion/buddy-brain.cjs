@@ -99,6 +99,30 @@ function followUsesFlight({ wantFly = false } = {}) {
   return wantFly === true;
 }
 
+function followNeedsMove(from, to, close = 3) {
+  if (!from || !to) return false;
+  const dist = Math.hypot((from.x || 0) - (to.x || 0), (from.y || 0) - (to.y || 0), (from.z || 0) - (to.z || 0));
+  const dy = Math.abs((from.y || 0) - (to.y || 0));
+  return dist > close || dy > 1.6;
+}
+
+function restoreWalkGravity(bot) {
+  if (!bot || !bot.physics) return false;
+  const g = bot.physics.gravity;
+  if (g == null || !Number.isFinite(g) || g <= 0) {
+    bot.physics.gravity = 0.08;
+    return true;
+  }
+  return false;
+}
+
+function landWithoutBreakingGravity(bot, { stopFlying = false } = {}) {
+  if (stopFlying) {
+    try { bot?.creative?.stopFlying?.(); } catch { /* already walking */ }
+  }
+  restoreWalkGravity(bot);
+}
+
 function isWorldBuddyName(name) {
   return /^Buddy_/i.test(String(name || ''));
 }
@@ -175,6 +199,9 @@ module.exports = {
   flyStep,
   climbNeeded,
   followUsesFlight,
+  followNeedsMove,
+  restoreWalkGravity,
+  landWithoutBreakingGravity,
   isWorldBuddyName,
   realPlayerName,
   parkourNeeded,

@@ -13,13 +13,13 @@ import { MINI_GAMES, WHOLE_MENU, isGameTalk, isStopRequest, minecraftMenuLines, 
 import { ALL_BUILD_SHAPES, MAX_SPAN, GAME_SPAN, UNDO_SLOT, UNDO_CAP, shapeBox as fullShapeBox, shapeFills as fullShapeFills, cloneChunks, expandBox, resolveBuildShape } from './full-builds.mjs';
 import { flattenBox, planFlatten, flattenCommands, parseExecuteHit, isAir, blockId } from './flatten.mjs';
 import { miniGamePlan as fullMiniGamePlan, nearPad, arcadeStartCommands, confettiCommands, treasureHidePlan, hotColdHint } from './mc-games.mjs';
-import { starterVillagePlan, hugeFlatCommandIter, starterSurfaceProbeCommands, originFromSurfacePos, starterForceloadCommands, starterVillagePresentCommand, starterDryPadCommands, starterKeepFriendCommands } from './starter-world.mjs';
+import { starterVillagePlan, hugeFlatCommandIter, starterSurfaceProbeCommands, originFromSurfacePos, starterForceloadCommands, starterDryPadCommands, STARTER_FRIENDS, starterFriendsPresentCommand, starterFriendPresentCommand, starterFriendSummon, starterFriendCullCommands, starterFriendUnstickCommands, parseEntityCount } from './starter-world.mjs';
 import { isWorldBuddyName } from './companion-host.mjs';
 import { summonBuddyCommands, followCommands, waveCommands, flyAlongCommands, unstickCommands, parseEntityPos, playerBuddyTag, dismissBuddyCommands } from './buddy-mc.mjs';
 import { collectWorldPackCommands, WORLD_PACKS } from './world-packs.mjs';
 import { splitFillCommand } from './blocks.mjs';
 
-export const CHAT_LINE = /^\[[^\]]+\] \[Server thread\/INFO\]: <([A-Za-z0-9_.]{1,16})> (.+)$/;
+export const CHAT_LINE = /^\[[^\]]+\] \[Server thread\/INFO\]: (?:\[Not Secure\] )?<([A-Za-z0-9_.]{1,16})> (.+)$/;
 export const JOIN_LINE = /^\[[^\]]+\] \[Server thread\/INFO\]: ([A-Za-z0-9_]{1,16}) joined the game$/;
 export const PLAYER_NAME = /^[A-Za-z0-9_]{1,16}$/;
 export const BUILD_SHAPES = ALL_BUILD_SHAPES;
@@ -1096,9 +1096,39 @@ export function createLocalWorld({
       || blockIs(origin.x, origin.y, origin.z, 'cobblestone');
   }
 
+  async function friendCount(friend) {
+    return parseEntityCount(await rcon(starterFriendPresentCommand(friend)));
+  }
+
+  async function waitForStarterFriends() {
+    for (let i = 0; i < 20; i++) {
+      const n = parseEntityCount(await rcon(starterFriendsPresentCommand()));
+      if (n == null) return;
+      if (n > 0) return;
+      await sleep(100);
+    }
+  }
+
   async function keepStarterFriends() {
     const origin = state.starterOrigin || { x: 0, y: 64, z: 0 };
-    for (const cmd of starterKeepFriendCommands(origin)) await rcon(cmd);
+    for (const cmd of starterForceloadCommands()) await rcon(cmd);
+    await waitForStarterFriends();
+    for (const friend of STARTER_FRIENDS) {
+      let count = await friendCount(friend);
+      for (let i = 0; count === 0 && i < 12; i++) {
+        await sleep(100);
+        count = await friendCount(friend);
+      }
+      if (count == null) {
+        for (const cmd of starterFriendUnstickCommands(friend, origin)) await rcon(cmd);
+        continue;
+      }
+      if (count > 1) {
+        for (const cmd of starterFriendCullCommands(friend)) await rcon(cmd);
+      }
+      if (count === 0) await rcon(starterFriendSummon(friend, origin));
+      for (const cmd of starterFriendUnstickCommands(friend, origin)) await rcon(cmd);
+    }
   }
 
   async function afterReady() {

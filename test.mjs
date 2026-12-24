@@ -5580,6 +5580,9 @@ describe('Playable Roblox place, private world, and cloud key setup', () => {
     assert.match(fs.readFileSync(world.propsPath(), 'utf8'), /level-name=world/);
     const chatHit = (await import('./src/local-world.mjs')).CHAT_LINE.exec('[12:00:00] [Server thread/INFO]: <Alex> hello buddy');
     assert.equal(chatHit[1], 'Alex');
+    const insecureHit = (await import('./src/local-world.mjs')).CHAT_LINE.exec('[12:00:00] [Server thread/INFO]: [Not Secure] <Alex> !build castle');
+    assert.equal(insecureHit[1], 'Alex');
+    assert.equal(insecureHit[2], '!build castle');
     assert.equal((await import('./src/local-world.mjs')).CHAT_LINE.exec('[12:00:00] [Server thread/INFO]: [Not Secure] hi'), null);
     assert.equal(fs.existsSync(path.join(world.worldDir, 'world', 'level.dat')), true);
 
@@ -8357,11 +8360,17 @@ describe('Windows playtest fixes on 0971b3a', () => {
   });
 
   test('starter friends come back after restart, castle overlap, and a missing friend', async () => {
-    const { starterKeepFriendCommands, starterVillagePlan } = await import('./src/starter-world.mjs');
+    const { starterKeepFriendCommands, starterVillagePlan, starterFriendPresentCommand, STARTER_FRIENDS } = await import('./src/starter-world.mjs');
     const keep = starterKeepFriendCommands({ x: 0, y: 79, z: 0 });
     for (const name of ['Biscuit', 'Whiskers', 'Farmer Fern', 'Builder Bo', 'Librarian Lumi']) {
-      assert.ok(keep.some((c) => c.includes('unless entity') && c.includes(name)), name);
-      assert.ok(keep.some((c) => c.includes('Invulnerable:1b') && c.includes(name)), name);
+      assert.ok(keep.some((c) => c.includes('if entity') && c.includes(name)), name);
+    }
+    for (const friend of STARTER_FRIENDS) {
+      assert.match(starterFriendPresentCommand(friend), /if entity/);
+    }
+    const planForKeep = starterVillagePlan({ x: 0, y: 79, z: 0 });
+    for (const name of ['Biscuit', 'Whiskers', 'Farmer Fern', 'Builder Bo', 'Librarian Lumi']) {
+      assert.ok(planForKeep.cmds.some((c) => c.includes('Invulnerable:1b') && c.includes(name)), name);
     }
     const plan = starterVillagePlan({ x: 0, y: 64, z: 0 });
     assert.ok(plan.cmds.some((c) => /lantern/.test(c)));
@@ -8417,7 +8426,7 @@ describe('Windows playtest fixes on 0971b3a', () => {
     const beforeCastle = cmds.length;
     const built = await world.buildShape('Alex', 'castle');
     assert.equal(built.ok, true, built.error);
-    assert.ok(cmds.slice(beforeCastle).some((c) => /unless entity/.test(c) && /Farmer Fern/.test(c)));
+    assert.ok(cmds.slice(beforeCastle).some((c) => /if entity/.test(c) && /Farmer Fern/.test(c)));
     await world.stop();
 
     const cmds2 = [];
@@ -8449,7 +8458,7 @@ describe('Windows playtest fixes on 0971b3a', () => {
     stdoutFn2(Buffer.from('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"\n'));
     await wait(250);
     for (const name of ['Biscuit', 'Whiskers', 'Farmer Fern', 'Builder Bo', 'Librarian Lumi']) {
-      assert.ok(cmds2.some((c) => c.includes('unless entity') && c.includes(name)), 'restart keeps ' + name);
+      assert.ok(cmds2.some((c) => c.includes('if entity') && c.includes(name)), 'restart keeps ' + name);
     }
     await world2.stop();
   });
@@ -8574,6 +8583,180 @@ describe('Windows playtest fixes on 0971b3a', () => {
     assert.match(home, /releases\/latest/);
   });
 });
+
+describe('Windows live follow-up: friends, insecure chat, and buddy stay', () => {
+  const wait = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+
+  function fakeJarKit(label) {
+    let stdoutFn = null;
+    const jar = Buffer.from('fake-server-jar-' + label);
+    const sha1 = crypto.createHash('sha1').update(jar).digest('hex');
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      if (u.includes('version_manifest')) return new Response(JSON.stringify({ latest: { release: '1.21.6' }, versions: [
+        { id: '1.21.6', type: 'release', url: 'https://piston-meta.mojang.com/v1/packages/demo/1.21.6.json' },
+      ] }), { status: 200 });
+      if (u.includes('1.21.6.json')) return new Response(JSON.stringify({ javaVersion: { majorVersion: 21 }, downloads: { server: { url: 'https://piston-data.mojang.com/v1/objects/' + sha1 + '/server.jar', sha1 } } }), { status: 200 });
+      if (u.includes('server.jar') || u.includes(sha1)) return new Response(jar, { status: 200 });
+      return new Response('{}', { status: 404 });
+    };
+    const spawnImpl = () => ({
+      stdout: { on(ev, fn) { if (ev === 'data') stdoutFn = fn; } },
+      stderr: { on() {} },
+      stdin: { write() {} },
+      on() {},
+      unref() {},
+      kill() {},
+    });
+    return { fetchImpl, spawnImpl, emit(line) { if (stdoutFn) stdoutFn(Buffer.from(line + '\n')); } };
+  }
+
+  test('starter friends wait for loaded chunks, keep one of each, and bring back a missing friend once', async () => {
+    const { parseEntityCount, starterFriendCullCommands, STARTER_FRIENDS } = await import('./src/starter-world.mjs');
+    assert.equal(parseEntityCount('Test failed'), 0);
+    assert.equal(parseEntityCount('Test passed, count: 1'), 1);
+    assert.equal(parseEntityCount('Test passed, count: 3'), 3);
+    assert.equal(parseEntityCount('ok'), null);
+    assert.ok(starterFriendCullCommands(STARTER_FRIENDS[0]).some((c) => /kill @e\[tag=sab_starter/.test(c)));
+
+    const { createLocalWorld } = await import('./src/local-world.mjs');
+    const kit = fakeJarKit('friend-keep');
+    const cmds = [];
+    let fernChecks = 0;
+    let groupChecks = 0;
+    const present = { 'Farmer Fern': 1, 'Builder Bo': 1, 'Librarian Lumi': 1, Whiskers: 1, Biscuit: 1 };
+    const root = mkTmp();
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.6'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'worlds', 'private', 'world-1.21.6'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'worlds', 'private', 'starter-placed.txt'), 'placed\n');
+    const world = createLocalWorld({
+      root, fetchImpl: kit.fetchImpl, platform: 'linux', home: root, env: { HOME: root },
+      execFileImpl: (_b, _a, _o, cb) => cb(null, '', 'openjdk version "21.0.2"'),
+      spawnImpl: kit.spawnImpl,
+      rconFactory: () => ({
+        connect: async () => {},
+        send: async (cmd) => {
+          const text = String(cmd);
+          cmds.push(text);
+          if (text.includes('sab_spawn_probe') && text.startsWith('data get entity')) {
+            return 'sab_spawn_probe has the following entity data: [0.0d, 80.0d, 0.0d]';
+          }
+          if (text === 'execute if entity @e[tag=sab_starter]') {
+            groupChecks++;
+            return groupChecks < 3 ? 'Test failed' : 'Test passed, count: 5';
+          }
+          const named = /execute if entity @e\[tag=sab_starter,name="([^"]+)"\]/.exec(text);
+          if (named) {
+            const name = named[1];
+            if (name === 'Farmer Fern') {
+              fernChecks++;
+              if (fernChecks < 3) return 'Test failed';
+            }
+            const n = present[name] || 0;
+            return n > 0 ? 'Test passed, count: ' + n : 'Test failed';
+          }
+          if (text.startsWith('summon ') && text.includes('Farmer Fern')) present['Farmer Fern'] = (present['Farmer Fern'] || 0) + 1;
+          return 'ok';
+        },
+        close() {},
+      }),
+    });
+    assert.equal((await world.acceptEula()).ok, true);
+    assert.equal((await world.start('1.21.6')).ok, true);
+    kit.emit('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"');
+    await wait(900);
+    assert.equal(cmds.filter((c) => c.startsWith('summon ') && /Farmer Fern|Builder Bo|Librarian Lumi|Whiskers|Biscuit/.test(c)).length, 0, cmds.filter((c) => c.startsWith('summon ')).join(' | '));
+
+    present['Farmer Fern'] = 0;
+    fernChecks = 99;
+    const beforeMissing = cmds.length;
+    await world.afterReady();
+    const missingSummons = cmds.slice(beforeMissing).filter((c) => c.startsWith('summon ') && c.includes('Farmer Fern'));
+    assert.equal(missingSummons.length, 1);
+    assert.match(missingSummons[0], /Farmer Fern/);
+    assert.equal(cmds.slice(beforeMissing).filter((c) => c.startsWith('summon ') && /Builder Bo|Librarian Lumi|Whiskers|Biscuit/.test(c)).length, 0);
+
+    present['Builder Bo'] = 3;
+    const beforeCull = cmds.length;
+    await world.afterReady();
+    assert.ok(cmds.slice(beforeCull).some((c) => c.includes('kill @e[tag=sab_starter,name="Builder Bo",tag=!sab_keep_friend]')));
+    assert.equal(cmds.slice(beforeCull).filter((c) => c.startsWith('summon ') && c.includes('Builder Bo')).length, 0);
+    await world.stop();
+  });
+
+  test('offline insecure chat runs play commands and still refuses slash lines', async () => {
+    const { createLocalWorld, CHAT_LINE, parsePlayCommand } = await import('./src/local-world.mjs');
+    const insecure = CHAT_LINE.exec('[17:34:50] [Server thread/INFO]: [Not Secure] <TestKid1> !build castle');
+    assert.equal(insecure[1], 'TestKid1');
+    assert.equal(insecure[2], '!build castle');
+    assert.equal(parsePlayCommand(insecure[2]).cmd, 'build');
+    const heard = [];
+    const kit = fakeJarKit('insecure-chat');
+    const root = mkTmp();
+    let clock = 10_000;
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.6'), { recursive: true });
+    const world = createLocalWorld({
+      root, now: () => clock, fetchImpl: kit.fetchImpl, platform: 'linux', home: root, env: { HOME: root },
+      execFileImpl: (_b, _a, _o, cb) => cb(null, '', 'openjdk version "21.0.2"'),
+      spawnImpl: kit.spawnImpl,
+      rconFactory: () => ({ connect: async () => {}, send: async () => 'ok', close() {} }),
+      onChat: (name, text) => { heard.push({ name, text }); },
+    });
+    assert.equal((await world.acceptEula()).ok, true);
+    assert.equal((await world.start('1.21.6')).ok, true);
+    kit.emit('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"');
+    kit.emit('[12:00:01] [Server thread/INFO]: TestKid1 joined the game');
+    kit.emit('[12:00:02] [Server thread/INFO]: [Not Secure] <TestKid1> !build castle');
+    await wait(80);
+    clock += 2500;
+    kit.emit('[12:00:05] [Server thread/INFO]: [Not Secure] <TestKid1> /op TestKid1');
+    await wait(80);
+    clock += 2500;
+    kit.emit('[12:00:08] [Server thread/INFO]: [Not Secure] <TestKid1> hello buddy');
+    await wait(80);
+    assert.deepEqual(heard.map((row) => row.text), ['!build castle', 'hello buddy']);
+    assert.ok(!heard.some((row) => String(row.text).startsWith('/')));
+    await world.stop();
+  });
+
+  test('buddy walk gravity stays on unless flight was requested, and follow closes a few blocks', async () => {
+    const brain = await import('./companion/buddy-brain.cjs');
+    const bot = { physics: { gravity: 0.08 }, creative: { stopFlying() { this.stopped = true; bot.physics.gravity = null; } } };
+    brain.landWithoutBreakingGravity(bot, { stopFlying: false });
+    assert.equal(bot.physics.gravity, 0.08);
+    assert.equal(bot.creative.stopped, undefined);
+    bot.physics.gravity = 0;
+    brain.landWithoutBreakingGravity(bot, { stopFlying: true });
+    assert.equal(bot.creative.stopped, true);
+    assert.equal(bot.physics.gravity, 0.08);
+    bot.physics.gravity = null;
+    assert.equal(brain.restoreWalkGravity(bot), true);
+    assert.equal(bot.physics.gravity, 0.08);
+    assert.equal(brain.followNeedsMove({ x: 0, y: 70, z: 0 }, { x: 18, y: 70, z: 0 }), true);
+    assert.equal(brain.followNeedsMove({ x: 0, y: 67, z: 0 }, { x: 0, y: 70, z: 0 }), true);
+    assert.equal(brain.followNeedsMove({ x: 1, y: 70, z: 1 }, { x: 0, y: 70, z: 0 }), false);
+    assert.equal(brain.followUsesFlight({ wantFly: false }), false);
+    const src = fs.readFileSync(path.join(ROOT, 'companion', 'squad.cjs'), 'utf8');
+    assert.match(src, /landWithoutBreakingGravity/);
+    assert.match(src, /GoalFollow/);
+    assert.match(src, /followNeedsMove/);
+    assert.doesNotMatch(src, /!entry\.bot\.players\[entry\.owner\]/);
+    assert.match(src, /playersOnline\.has\(entry\.owner\)/);
+  });
+
+  test('approved licence headings keep the free homes line and rename only the larger-business spots', () => {
+    const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+    const home = fs.readFileSync(path.join(ROOT, 'docs', 'index.html'), 'utf8');
+    assert.match(readme, /\*\*Source-available, free for homes and small businesses\.\*\* Under the \[PolyForm Small Business License 1\.0\.0\]/);
+    assert.doesNotMatch(readme, /small businesses\.\*\* Source-available under/);
+    assert.match(readme, /- \*\*Larger businesses\.\*\* Larger businesses and corporations above the PolyForm/);
+    assert.match(home, /<h2>Source-available, free for homes and small businesses\.<\/h2>/);
+    assert.match(home, /<h3>Free and fully featured<\/h3>/);
+    assert.match(home, /<h3>Larger businesses<\/h3>/);
+    assert.match(home, /PolyForm Small Business License 1\.0\.0 &middot; Source-available, free for homes and small businesses\./);
+  });
+});
+
 
 
 

@@ -109,9 +109,10 @@ function dropBuddy(entry) {
 
 function landBuddy(entry) {
   if (!entry) return;
+  const stopFlying = !!(entry.wantFly || entry.flying);
   entry.wantFly = false;
   entry.flying = false;
-  try { entry.bot?.creative?.stopFlying?.(); } catch {}
+  brain.landWithoutBreakingGravity(entry.bot, { stopFlying });
 }
 
 function connectBot(entry, idx) {
@@ -135,14 +136,11 @@ function connectBot(entry, idx) {
       }
       setTimeout(() => {
         if (!entry.keepAlive || bots.get(entry.name) !== entry || !entry.bot) return;
-        if (!playersOnline.has(entry.owner)) {
-          dropBuddy(entry);
-          return;
-        }
-        if (entry.bot.players && Object.keys(entry.bot.players).length && !entry.bot.players[entry.owner]) dropBuddy(entry);
+        if (!playersOnline.has(entry.owner)) dropBuddy(entry);
       }, 2500);
       entry.home = bot.entity.position.clone();
       entry.pos = { x: bot.entity.position.x, y: bot.entity.position.y, z: bot.entity.position.z };
+      brain.restoreWalkGravity(bot);
       try {
         const mcData = require('minecraft-data')(bot.version);
         const moves = new Movements(bot, mcData);
@@ -154,7 +152,11 @@ function connectBot(entry, idx) {
         bot.pathfinder.setMovements(moves);
       } catch {}
       const host = bot.players?.[entry.followPlayer]?.entity;
-      if (host && goals) bot.pathfinder.setGoal(new goals.GoalNear(host.position.x, host.position.y, host.position.z, 3));
+      if (host && goals) bot.pathfinder.setGoal(new goals.GoalFollow(host, 2), true);
+      else if (goals) {
+        const guess = playersOnline.get(entry.followPlayer)?.pos;
+        if (guess) bot.pathfinder.setGoal(new goals.GoalNear(guess.x, guess.y, guess.z, 2));
+      }
       console.log('[squad] ' + entry.name + ' spawned near ' + entry.followPlayer);
     });
     bot.on('chat', (username, message) => {
@@ -295,10 +297,10 @@ function followTick(entry, now) {
   const hostPos = hostEnt ? hostEnt.position : playersOnline.get(targetName)?.pos;
   if (!hostPos) return;
   const myPos = entry.bot?.entity?.position || entry.pos;
-  const d = brain.dist(myPos, hostPos);
   if (brain.followUsesFlight(entry)) flyBuddy(entry);
-  if (d > 4) {
-    if (entry.bot && goals) entry.bot.pathfinder.setGoal(new goals.GoalNear(hostPos.x, hostPos.y, hostPos.z, 3));
+  if (brain.followNeedsMove(myPos, hostPos)) {
+    if (entry.bot && goals && hostEnt) entry.bot.pathfinder.setGoal(new goals.GoalFollow(hostEnt, 2), true);
+    else if (entry.bot && goals) entry.bot.pathfinder.setGoal(new goals.GoalNear(hostPos.x, hostPos.y, hostPos.z, 2));
     else entry.pos = { x: hostPos.x + 2, y: hostPos.y, z: hostPos.z };
   }
 }

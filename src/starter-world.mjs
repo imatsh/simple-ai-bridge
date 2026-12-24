@@ -82,6 +82,45 @@ export function starterFriendSelector(friend) {
   return '@e[tag=sab_starter,name="' + friend.name + '",limit=1]';
 }
 
+export function starterFriendsPresentCommand() {
+  return 'execute if entity @e[tag=sab_starter]';
+}
+
+export function starterFriendPresentCommand(friend) {
+  return 'execute if entity @e[tag=sab_starter,name="' + friend.name + '"]';
+}
+
+/** Count from "Test passed, count: N". Failed = 0. Anything else is unknown, so a keep pass must not summon. */
+export function parseEntityCount(reply) {
+  const text = String(reply || '');
+  if (/failed/i.test(text)) return 0;
+  const counted = /count:\s*(\d+)/i.exec(text);
+  if (counted) return Number(counted[1]);
+  if (/passed/i.test(text)) return 1;
+  return null;
+}
+
+export function starterFriendCullCommands(friend) {
+  const all = '@e[tag=sab_starter,name="' + friend.name + '"]';
+  const sel = starterFriendSelector(friend);
+  return [
+    'tag ' + all + ' remove sab_keep_friend',
+    'execute as ' + sel + ' run tag @s add sab_keep_friend',
+    'kill @e[tag=sab_starter,name="' + friend.name + '",tag=!sab_keep_friend]',
+    'tag @e[tag=sab_keep_friend] remove sab_keep_friend',
+  ];
+}
+
+export function starterFriendUnstickCommands(friend, origin = { x: 0, y: 64, z: 0 }) {
+  const home = starterFriendHome(friend, origin);
+  const sel = starterFriendSelector(friend);
+  return [
+    'execute as ' + sel + ' at @s unless block ~ ~ ~ #minecraft:replaceable run tp @s ' + home.x + ' ' + home.y + ' ' + home.z,
+    'execute as ' + sel + ' at @s unless block ~ ~1 ~ #minecraft:replaceable run tp @s ' + home.x + ' ' + (home.y + 8) + ' ' + home.z,
+    'execute as ' + sel + ' at @s if block ~ ~ ~ water run tp @s ' + home.x + ' ' + home.y + ' ' + home.z,
+  ];
+}
+
 export function starterFriendSummon(friend, origin = { x: 0, y: 64, z: 0 }) {
   const home = starterFriendHome(friend, origin);
   return 'summon ' + friend.entity + ' ' + home.x + ' ' + home.y + ' ' + home.z + ' {CustomName:"' + friend.name + '",CustomNameVisible:1b,PersistenceRequired:1b,Invulnerable:1b,Tags:["sab_npc","sab_starter"]}';
@@ -104,14 +143,10 @@ export function starterDryPadCommands(origin = { x: 0, y: 64, z: 0 }) {
 }
 
 export function starterKeepFriendCommands(origin = { x: 0, y: 64, z: 0 }) {
-  const cmds = [...starterForceloadCommands()];
+  const cmds = [...starterForceloadCommands(), starterFriendsPresentCommand()];
   for (const friend of STARTER_FRIENDS) {
-    const home = starterFriendHome(friend, origin);
-    const sel = starterFriendSelector(friend);
-    cmds.push('execute unless entity ' + sel + ' run ' + starterFriendSummon(friend, origin));
-    cmds.push('execute as ' + sel + ' at @s unless block ~ ~ ~ #minecraft:replaceable run tp @s ' + home.x + ' ' + home.y + ' ' + home.z);
-    cmds.push('execute as ' + sel + ' at @s unless block ~ ~1 ~ #minecraft:replaceable run tp @s ' + home.x + ' ' + (home.y + 8) + ' ' + home.z);
-    cmds.push('execute as ' + sel + ' at @s if block ~ ~ ~ water run tp @s ' + home.x + ' ' + home.y + ' ' + home.z);
+    cmds.push(starterFriendPresentCommand(friend));
+    cmds.push(...starterFriendUnstickCommands(friend, origin));
   }
   return cmds;
 }

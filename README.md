@@ -6,7 +6,7 @@ Built by a dad in Tasmania for his kids.
 
 Simple AI Bridge runs locally on your computer and connects everyday AI to your games. It starts with a calm, dead-simple view for families and unlocks deeper controls in Pro mode whenever you want them.
 
-> **Source-available, free for homes and small businesses.** Source-available under the [PolyForm Small Business License 1.0.0](LICENSE) — no trials, no nag screens, and no licence keys.
+> **Source-available, free for homes and small businesses.** Under the [PolyForm Small Business License 1.0.0](LICENSE) — no trials, no nag screens, and no licence keys.
 
 ---
 
@@ -80,7 +80,7 @@ Want to start completely fresh? Delete the folder and unzip a clean download —
 Simple AI Bridge is **source-available, free for homes and small businesses** under the **[PolyForm Small Business License 1.0.0](LICENSE)** (`Copyright (c) 2026 imatsh`).
 
 - **Free to use:** Personal/home use, families, creators, and small businesses with fewer than 100 people and under US$1M in annual revenue (adjusted for inflation per the licence text).
-- **Source-available, free for homes and small businesses.** Larger businesses and corporations above the PolyForm Small Business threshold (100+ people or US$1M+/year revenue) need a paid commercial licence — there are no nag screens, trials, or licence keys built into the app.
+- **Larger businesses.** Larger businesses and corporations above the PolyForm Small Business threshold (100+ people or US$1M+/year revenue) need a paid commercial licence — there are no nag screens, trials, or licence keys built into the app.
 
 ---
 
