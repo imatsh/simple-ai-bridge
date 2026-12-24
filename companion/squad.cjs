@@ -66,6 +66,8 @@ function ensureBuddy(playerName) {
     home: spawnNear(),
     pos: { ...spawnNear(), x: spawnNear().x + 2 },
     flying: false,
+    wantFly: false,
+    keepAlive: true,
     held: '',
     goto: null,
     inventory: [],
@@ -73,6 +75,25 @@ function ensureBuddy(playerName) {
   bots.set(name, entry);
   if (!MOCK && mineflayer) connectBot(entry, bots.size);
   return entry;
+}
+
+function dropBuddy(entry) {
+  if (!entry) return;
+  entry.keepAlive = false;
+  entry.wantFly = false;
+  entry.flying = false;
+  if (entry.bot) {
+    try { entry.bot.pathfinder?.setGoal(null); } catch {}
+    try { entry.bot.quit(); } catch {}
+  }
+  bots.delete(entry.name);
+}
+
+function landBuddy(entry) {
+  if (!entry) return;
+  entry.wantFly = false;
+  entry.flying = false;
+  try { entry.bot?.creative?.stopFlying?.(); } catch {}
 }
 
 function connectBot(entry, idx) {
@@ -87,8 +108,8 @@ function connectBot(entry, idx) {
       try {
         const mcData = require('minecraft-data')(bot.version);
         const moves = new Movements(bot, mcData);
-        moves.canDig = canDig;
-        moves.allow1by1towers = true;
+        moves.canDig = false;
+        moves.allow1by1towers = false;
         moves.canOpenDoors = true;
         moves.allowParkour = true;
         moves.allowSprinting = true;
@@ -106,9 +127,11 @@ function connectBot(entry, idx) {
         entry.followPlayer = username;
         entry.owner = username;
         entry.mode = 'follow';
+        landBuddy(entry);
         roamMode = 'follow';
       } else if (order.action === 'stay') {
         entry.mode = 'stay';
+        landBuddy(entry);
       } else if (order.action === 'radar') {
         const radar = liveRadar(entry);
         try { bot.chat(radar.lines.join(' | ').slice(0, 180)); } catch {}
@@ -125,7 +148,7 @@ function connectBot(entry, idx) {
     });
     bot.on('end', () => {
       entry.connected = false;
-      setTimeout(connect, 5000);
+      if (entry.keepAlive && bots.get(entry.name) === entry) setTimeout(connect, 5000);
     });
     bot.on('error', (err) => console.log('[squad] ' + entry.name + ' error: ' + err.message));
   };
@@ -165,17 +188,14 @@ function flyBuddy(entry) {
   const from = entry.bot?.entity?.position || entry.pos;
   const to = host ? host.position : { x: from.x, y: from.y + 12, z: from.z };
   const step = brain.flyStep(from, to);
+  entry.wantFly = true;
   entry.flying = true;
   if (entry.bot && step) {
     try {
-      entry.bot.creative.flyTo(step).catch(() => {
-        entry.bot.entity.position.x = step.x;
-        entry.bot.entity.position.y = step.y;
-        entry.bot.entity.position.z = step.z;
-      });
-    } catch {
-      try { entry.bot.entity.position.set(step.x, step.y, step.z); } catch {}
-    }
+      if (entry.bot.creative && typeof entry.bot.creative.flyTo === 'function') {
+        Promise.resolve(entry.bot.creative.flyTo(step)).catch(() => {});
+      }
+    } catch { /* stay in place if flight is refused */ }
   } else if (step) {
     entry.pos = { x: step.x, y: step.y, z: step.z };
   }
@@ -220,13 +240,14 @@ function followTick(entry, now) {
   }
   if (entry.goto && entry.goto.arrived) entry.goto = null;
   if (entry.mode !== 'follow' && roamMode !== 'follow') return;
+  if (!brain.followUsesFlight(entry)) landBuddy(entry);
   const targetName = brain.pickFollowTarget(entry, Object.fromEntries([...playersOnline].map(([n, p]) => [n, p])), entry.followPlayer);
   const hostEnt = entry.bot?.players?.[targetName]?.entity;
   const hostPos = hostEnt ? hostEnt.position : playersOnline.get(targetName)?.pos;
   if (!hostPos) return;
   const myPos = entry.bot?.entity?.position || entry.pos;
   const d = brain.dist(myPos, hostPos);
-  if (brain.climbNeeded(myPos, hostPos) || hostPos.y > myPos.y + 3) flyBuddy(entry);
+  if (brain.followUsesFlight(entry)) flyBuddy(entry);
   if (d > 4) {
     if (entry.bot && goals) entry.bot.pathfinder.setGoal(new goals.GoalNear(hostPos.x, hostPos.y, hostPos.z, 3));
     else entry.pos = { x: hostPos.x + 2, y: hostPos.y, z: hostPos.z };
@@ -280,7 +301,7 @@ function statusBody() {
     followPlayer: e.followPlayer,
     connected: !!e.connected,
     mode: e.goto && !e.goto.arrived ? 'goto' : e.mode,
-    flying: !!e.flying,
+    flying: !!(e.flying && e.wantFly),
     held: e.held || '',
     pos: e.bot?.entity ? { x: Math.round(e.bot.entity.position.x), y: Math.round(e.bot.entity.position.y), z: Math.round(e.bot.entity.position.z) } : e.pos,
   }));
@@ -346,12 +367,17 @@ http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && url.pathname === '/players') {
     const list = Array.isArray(body.players) ? body.players : [];
+    const wanted = new Set();
     playersOnline.clear();
     for (const row of list) {
-      const name = String(row.name || row || '').trim();
+      const name = brain.realPlayerName(row && row.name ? row.name : row);
       if (!name) continue;
+      wanted.add(name);
       playersOnline.set(name, { name, pos: row.pos || spawnNear() });
       ensureBuddy(name);
+    }
+    for (const entry of [...bots.values()]) {
+      if (!wanted.has(entry.owner)) dropBuddy(entry);
     }
     return res.end(JSON.stringify({ ok: true, bots: [...bots.keys()] }));
   }
@@ -362,7 +388,7 @@ http.createServer(async (req, res) => {
     bodyguardOn = brain.fightAllowed({ pgSafe, fightUnlocked });
     for (const entry of bots.values()) {
       try {
-        if (entry.bot?.pathfinder?.movements) entry.bot.pathfinder.movements.canDig = canDig;
+        if (entry.bot?.pathfinder?.movements) entry.bot.pathfinder.movements.canDig = false;
       } catch {}
     }
     return res.end(JSON.stringify({ ok: true, pgSafe, fightUnlocked, bodyguardOn, canDig }));
@@ -377,6 +403,7 @@ http.createServer(async (req, res) => {
     if (entry) {
       entry.mode = 'follow';
       entry.followPlayer = player || entry.followPlayer;
+      landBuddy(entry);
       roamMode = 'follow';
     }
     return res.end(JSON.stringify({ ok: true, followPlayer: entry && entry.followPlayer }));
@@ -455,6 +482,7 @@ http.createServer(async (req, res) => {
       const entry = ensureBuddy(speaker);
       entry.mode = 'follow';
       entry.followPlayer = speaker;
+      landBuddy(entry);
     }
     return res.end(JSON.stringify({ ok: true, order }));
   }

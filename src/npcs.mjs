@@ -73,6 +73,28 @@ export const CHAOS_SQUADS = {
 };
 
 const hasPeaceful = (s) => /peaceful/i.test(String(s));
+const CREW_PLAYER = /^\.?[A-Za-z0-9_]{1,16}$/;
+function pathLike(value) {
+  const s = String(value ?? '');
+  return s.includes('..') || s.includes('/') || s.includes('\\') || s.includes('\0');
+}
+/** Junk or path-like town crew fields are refused, the same way a junk buddy action is refused. */
+export function assertTownCrewInput(a = {}) {
+  if (!a || typeof a !== 'object' || Array.isArray(a)) throw new ToolError('Town crew needs a plain request.');
+  for (const [key, value] of Object.entries(a)) {
+    if (typeof value === 'string' && pathLike(value)) throw new ToolError('Town crew input is not allowed.');
+    if (typeof value === 'number' && !Number.isFinite(value)) throw new ToolError('Town crew input is not allowed.');
+  }
+  if (a.near !== undefined && a.near !== null && a.near !== '') {
+    if (typeof a.near !== 'string' || !CREW_PLAYER.test(a.near)) throw new ToolError('Town crew needs a real player name.');
+  }
+  if (a.at !== undefined && a.at !== null) {
+    if (typeof a.at !== 'object' || Array.isArray(a.at)) throw new ToolError('Town crew needs real coordinates.');
+    for (const k of ['x', 'y', 'z']) {
+      if (a.at[k] !== undefined && !Number.isFinite(Number(a.at[k]))) throw new ToolError('Town crew needs real coordinates.');
+    }
+  }
+}
 /** v0.9.1: heights to test (relative to the planned spot), nearest first. */
 export const SURFACE_TRIES = [0, 1, -1, 2, -2, 3, -3, 4, 5, 6];
 /** Free space for a body: air, grass, flowers, snow layers... (vanilla #minecraft:replaceable), but never lava. */
@@ -176,6 +198,7 @@ export class NpcDirector {
   }
   /** The friendly Town Crew. a.count (default 8), a.at {x,y,z} for builds, or a.near player. */
   async townCrew(a = {}) {
+    assertTownCrewInput(a);
     if (a.count !== undefined && a.count !== null && a.count !== '') {
       const n = Number(a.count);
       if (!Number.isInteger(n) || n < 1) throw new ToolError('Town crew count must be 1 or more.');

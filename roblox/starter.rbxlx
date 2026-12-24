@@ -983,8 +983,28 @@ local function applyPending(pending)
   end
 end
 
+local function mul32(a, b)
+  local a0 = bit32.band(a, 0xFFFF)
+  local a1 = bit32.rshift(a, 16)
+  local b0 = bit32.band(b, 0xFFFF)
+  local b1 = bit32.rshift(b, 16)
+  local p0 = a0 * b0
+  local p1 = a0 * b1 + a1 * b0
+  return bit32.band(p0 + bit32.lshift(bit32.band(p1, 0xFFFF), 16), 0xFFFFFFFF)
+end
+
+local function starterProof(challenge)
+  local s = tostring(challenge or "") .. ":sab-starter-v1"
+  local h = 2166136261
+  for i = 1, #s do
+    h = bit32.bxor(h, string.byte(s, i))
+    h = mul32(h, 16777619)
+  end
+  return string.format("%08x", h)
+end
+
 local function pingBridge()
-  local copy = ""
+  local challenge = ""
   local helloOk, helloRaw = pcall(function()
     return HttpService:GetAsync(BRIDGE .. "/api/calm/roblox/hello")
   end)
@@ -993,15 +1013,15 @@ local function pingBridge()
       return HttpService:JSONDecode(helloRaw)
     end)
     if decodedHello and type(hello) == "table" then
-      copy = tostring(hello.copy or "")
+      challenge = tostring(hello.challenge or "")
     end
   end
-  if copy == "" then
+  if challenge == "" then
     pingWait = math.min(30, pingWait * 2)
     return false
   end
   local ok, raw = pcall(function()
-    return postJson("/api/calm/roblox/ping", { place = "starter", copy = copy })
+    return postJson("/api/calm/roblox/ping", { place = "starter", challenge = challenge, proof = starterProof(challenge) })
   end)
   if ok then
     local decodedOk, data = pcall(function()

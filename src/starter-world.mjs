@@ -67,9 +67,26 @@ export function starterVillagePlan(origin = { x: 0, y: 64, z: 0 }) {
     setb(x - 4, y, z + 5, 'oak_stairs[facing=north]'),
   ];
   for (const friend of STARTER_FRIENDS) {
-    cmds.push('summon ' + friend.entity + ' ' + (x + friend.dx) + ' ' + (y + 1) + ' ' + (z + friend.dz) + ' {CustomName:"' + friend.name + '",CustomNameVisible:1b,PersistenceRequired:1b,Tags:["sab_npc","sab_starter"]}');
+    const fx = x + friend.dx, fz = z + friend.dz;
+    cmds.push(fill(fx, y + 1, fz, fx, y + 3, fz, 'air'));
+    cmds.push('summon ' + friend.entity + ' ' + fx + ' ' + (y + 1) + ' ' + fz + ' {CustomName:"' + friend.name + '",CustomNameVisible:1b,PersistenceRequired:1b,Tags:["sab_npc","sab_starter"]}');
   }
   return { cmds, origin: { x, y, z }, friends: STARTER_FRIENDS.map((f) => f.name) };
+}
+
+export function starterSurfaceProbeCommands() {
+  return [
+    'kill @e[tag=sab_spawn_probe]',
+    'summon marker 0 320 0 {Tags:["sab_spawn_probe"]}',
+    'execute as @e[type=marker,tag=sab_spawn_probe,limit=1] at @s positioned over motion_blocking_no_leaves run tp @s ~ ~ ~',
+    'data get entity @e[type=marker,tag=sab_spawn_probe,limit=1] Pos',
+    'kill @e[tag=sab_spawn_probe]',
+  ];
+}
+
+export function originFromSurfacePos(pos, fallback = { x: 0, y: 64, z: 0 }) {
+  if (!pos || !Number.isFinite(pos.y) || pos.y < -60 || pos.y > 319) return { ...fallback };
+  return { x: 0, y: Math.round(pos.y) - 1, z: 0 };
 }
 
 export function* hugeFlatCommandIter({ x = 0, y = 64, z = 0, size = 256 } = {}) {

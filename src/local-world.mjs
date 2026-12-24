@@ -13,7 +13,8 @@ import { MINI_GAMES, WHOLE_MENU, isGameTalk, isStopRequest, minecraftMenuLines, 
 import { ALL_BUILD_SHAPES, MAX_SPAN, GAME_SPAN, UNDO_SLOT, UNDO_CAP, shapeBox as fullShapeBox, shapeFills as fullShapeFills, cloneChunks, expandBox, resolveBuildShape } from './full-builds.mjs';
 import { flattenBox, planFlatten, flattenCommands, parseExecuteHit, isAir, blockId } from './flatten.mjs';
 import { miniGamePlan as fullMiniGamePlan, nearPad, arcadeStartCommands, confettiCommands, treasureHidePlan, hotColdHint } from './mc-games.mjs';
-import { starterVillagePlan, hugeFlatCommandIter } from './starter-world.mjs';
+import { starterVillagePlan, hugeFlatCommandIter, starterSurfaceProbeCommands, originFromSurfacePos } from './starter-world.mjs';
+import { isWorldBuddyName } from './companion-host.mjs';
 import { summonBuddyCommands, followCommands, waveCommands, flyAlongCommands, unstickCommands, parseEntityPos, playerBuddyTag } from './buddy-mc.mjs';
 import { collectWorldPackCommands, WORLD_PACKS } from './world-packs.mjs';
 import { splitFillCommand } from './blocks.mjs';
@@ -420,6 +421,7 @@ export function createLocalWorld({
   runningVersion = '',
   companionFly = null,
   extraBlocks = () => false,
+  onPlayers = null,
 } = {}) {
   const worldDir = path.join(root, 'worlds', 'private');
   const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false, runningClientVersion: runningVersion, lastUndo: null, undoStack: [], undoByPlayer: new Map(), activeGame: null, lastPlayer: '', players: [], feedbackOff: false, undoSlot: 0, starterPlaced: false, firstStart: false, buddyOn: false, hunt: null, gameWatch: null, playerWatch: null, buddyWatch: null };
@@ -958,9 +960,11 @@ export function createLocalWorld({
         }
         const joined = JOIN_LINE.exec(line);
         if (joined) {
-          state.lastPlayer = joined[1];
-          if (!state.players.includes(joined[1])) state.players.push(joined[1]);
-          Promise.resolve(ensureBuddy(joined[1])).catch(() => {});
+          if (!isWorldBuddyName(joined[1])) {
+            state.lastPlayer = joined[1];
+            if (!state.players.includes(joined[1])) state.players.push(joined[1]);
+            Promise.resolve(ensureBuddy(joined[1])).catch(() => {});
+          }
           Promise.resolve(listPlayers()).catch(() => {});
         }
         const left = /^\[[^\]]+\] \[Server thread\/INFO\]: ([A-Za-z0-9_]{1,16}) left the game$/.exec(line);
@@ -1039,8 +1043,23 @@ export function createLocalWorld({
     stopGameWatch();
     stopPlayerWatch();
     state.players = [];
+    Promise.resolve(notifyPlayers()).catch(() => {});
     state.message = 'The private world is stopped.';
     return { ok: true, ...view() };
+  }
+
+  async function findStarterOrigin() {
+    const fallback = { x: 0, y: 64, z: 0 };
+    if (savedType() === 'flat' || savedType() === 'huge_flat') return fallback;
+    try {
+      const cmds = starterSurfaceProbeCommands();
+      for (const cmd of cmds.slice(0, 3)) await rcon(cmd);
+      const pos = parsePlayerPos(await rcon(cmds[3]));
+      await rcon(cmds[4]);
+      return originFromSurfacePos(pos, fallback);
+    } catch {
+      return fallback;
+    }
   }
 
   async function afterReady() {
@@ -1050,7 +1069,7 @@ export function createLocalWorld({
       state.starterPlaced = true;
       return;
     }
-    const origin = { x: 0, y: 64, z: 0 };
+    const origin = await findStarterOrigin();
     if (savedType() === 'huge_flat') {
       for (const cmd of hugeFlatCommandIter(origin)) await rcon(cmd);
     }
@@ -1063,9 +1082,24 @@ export function createLocalWorld({
   async function listPlayers() {
     const out = await rcon('list');
     const m = String(out || '').match(/:\s*(.*)$/);
-    if (!m) return state.players.length ? state.players.slice() : (state.lastPlayer ? [state.lastPlayer] : []);
-    state.players = m[1].split(',').map((s) => s.trim()).filter((n) => PLAYER_NAME.test(n));
+    if (!m) {
+      Promise.resolve(notifyPlayers()).catch(() => {});
+      return state.players.length ? state.players.slice() : (state.lastPlayer ? [state.lastPlayer] : []);
+    }
+    state.players = m[1].split(',').map((s) => s.trim()).filter((n) => PLAYER_NAME.test(n) && !isWorldBuddyName(n));
+    Promise.resolve(notifyPlayers()).catch(() => {});
     return state.players.slice();
+  }
+
+  async function notifyPlayers() {
+    if (typeof onPlayers !== 'function') return;
+    const rows = [];
+    for (const name of state.players) {
+      let pos;
+      try { pos = parsePlayerPos(await rcon('data get entity ' + name + ' Pos')) || undefined; } catch { pos = undefined; }
+      rows.push(pos ? { name, pos } : { name });
+    }
+    await onPlayers(rows);
   }
 
   function playersNow() {
@@ -1087,7 +1121,10 @@ export function createLocalWorld({
     stopBuddyWatch();
     state.buddyWatch = setInterval(() => {
       const names = state.players.length ? state.players.slice() : (state.lastPlayer ? [state.lastPlayer] : []);
-      for (const who of names) Promise.resolve(tickBuddy(who)).catch(() => {});
+      for (const who of names) {
+        if (isWorldBuddyName(who)) continue;
+        Promise.resolve(tickBuddy(who)).catch(() => {});
+      }
     }, 1500);
     state.buddyWatch.unref?.();
   }

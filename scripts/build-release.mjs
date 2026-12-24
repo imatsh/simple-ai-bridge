@@ -85,7 +85,7 @@ export const RELEASE_FILES = new Set([
   'src/presets.mjs', 'src/pro-modes.mjs', 'src/rcon.mjs', 'src/sabotage.mjs', 'src/server-doctor.mjs', 'src/spend-sim.mjs',
   'src/stage23.mjs', 'src/stream-hooks.mjs', 'src/streamdeck.mjs', 'src/triggers.mjs', 'src/tts-packs.mjs', 'src/world-memory.mjs', 'src/world-packs.mjs',
   'src/full-builds.mjs', 'src/flatten.mjs', 'src/mc-games.mjs', 'src/starter-world.mjs', 'src/buddy-mc.mjs', 'src/controller.mjs', 'src/block-pack.mjs', 'src/home-play.mjs',
-  'src/companion-host.mjs', 'src/extra-blocks.mjs', 'src/learning-setup.mjs',
+  'src/companion-host.mjs', 'src/extra-blocks.mjs', 'src/learning-setup.mjs', 'src/roblox-handshake.mjs',
   'skills/parkour-sprint.json', 'skills/home-obby.json', 'skills/home-treasure.json',
 ]);
 /** True when a relative path (forward slashes) is allowed in the release zip. */

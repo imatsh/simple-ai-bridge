@@ -16,6 +16,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Clearer AI status words: No AI Mode, Paid AI off, and Free replies.
 
 ### Fixed
+- **Real buddy join**: the app posts the private-world player list to the companion, so one real buddy per player joins on its own and leaves when the player leaves.
+- **Buddy movement**: follow stays on the ground unless flying was asked for, and the buddy no longer reports flying while following.
+- **Starter friends**: first-start NPCs spawn in open space at the real surface, so they do not suffocate in a wall.
+- **Town crew input**: junk or path-like crew requests are refused.
+- **Roblox connected**: a local caller cannot mark Roblox connected by reading `/hello`. Connected needs the starter handshake.
 - **Extra blocks**: with PG-Safe on, the per-profile redstone and admin switch now applies to normal builds, blueprints, world packs, and single-block placement.
 - **Build size**: named builds, huge flat worlds, and undo snapshots are no longer refused or emptied by a small size cap. World height and hang protection stay in place.
 - **Large fills**: `build_with_undo` and `POST /api/build` split floors, boxes, and hollow builds that are bigger than Minecraft's 32,768-block `/fill` limit, and Undo still restores those builds. Named builds, games, and the private world split any oversized fill the same way.

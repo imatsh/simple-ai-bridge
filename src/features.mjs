@@ -147,7 +147,7 @@ export class Features {
   // ===== Real players, bots, Collab Guest Pass =====
   isBot(name) {
     const n = String(name).replace(/^\./, '').toLowerCase();
-    return (this.config.botNames || []).some((b) => String(b).toLowerCase() === n) || /(^bot_|_bot$|bot$|^ai_)/i.test(n);
+    return (this.config.botNames || []).some((b) => String(b).toLowerCase() === n) || /(^bot_|_bot$|bot$|^ai_|^buddy_)/i.test(n);
   }
   display(name) { return (this.config.aliases || {})[name] || String(name).replace(/^\./, ''); }
 

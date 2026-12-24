@@ -30,7 +30,8 @@ import { launchTarget, maskSecret, readLocalModels, pickModel, STARTER_MODELS, d
 import { createLocalWorld, createMateWorld, detectBuildShape, findNamedShape, minecraftHelpLines, parsePlayCommand, unknownBuildThing, unknownBuildReply, PLAYER_NAME } from './local-world.mjs';
 import { articleFor, builtBeside, connectGamePrompt, createRiddleSession, gamesListLines, gamesListReply, isGameTalk, isHintRequest, playReply, riddlePrompt, robloxMenuLines, starterPacks, stopReply } from './mini-games.mjs';
 import { createRobloxQueue, isRobloxSpawnAction, ROBLOX_PACK_ACTIONS } from './roblox-starter.mjs';
-import { companionFetch } from './companion-host.mjs';
+import { companionFetch, syncCompanionPlayers } from './companion-host.mjs';
+import { robloxStarterProof } from './roblox-handshake.mjs';
 import { extraBlockAllowed } from './extra-blocks.mjs';
 import { lessonsFileFor, openFolder, moveLessonsFolder, acceptLessonsFolder } from './learning-setup.mjs';
 import { resolveBuildShape } from './full-builds.mjs';
@@ -63,12 +64,12 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   const fightOk = () => store.data.safety !== 'family' ? !!(store.profile() && store.profile().fightOk) : false;
   const world = createLocalWorld({ root: appRoot, now, fetchImpl, lowSpec: () => !!store.data.lowSpec, gameMode: () => store.data.worldMode === 'survival' ? 'survival' : 'creative', worldType: () => store.data.worldType === 'huge_flat' ? 'huge_flat' : store.data.worldType === 'flat' ? 'flat' : 'default', extraBlocks: extraBlocksOn, onChat: (name, text) => { worldChat(name, text); }, companionFly: async (name) => {
     try { return (await companionFetch('/fly', { method: 'POST', body: { player: name } })).body; } catch { return { ok: false }; }
-  }, ...(worldDeps || {}) });
+  }, onPlayers: async (rows) => { await syncCompanionPlayers(rows); }, ...(worldDeps || {}) });
   let gameMasterAt = 0;
   const lastBuildHint = new Map();
   const mate = createMateWorld({ now });
   let robloxPingAt = 0;
-  const robloxCopyId = randomBytes(16).toString('hex');
+  const robloxChallenges = new Map();
   let lastRoblox = { player: '', userId: 0 };
   let disclosedOnce = false;
   const mateChat = { last: 0 };
@@ -211,7 +212,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (method === 'POST' && sub === 'pull-model/cancel') return cancelPull();
     if (method === 'GET' && sub === 'pull-status') return { status: 200, body: { ok: true, ...pull } };
     if (method === 'POST' && sub === 'helper') return helper(body);
-    if (method === 'GET' && sub === 'roblox/hello') return { status: 200, body: { ok: true, copy: robloxCopyId, port: listenPort } };
+    if (method === 'GET' && sub === 'roblox/hello') return { status: 200, body: robloxHello() };
     if (method === 'POST' && sub === 'roblox/ping') return robloxPing(body);
     if (method === 'POST' && sub === 'roblox/chat') return robloxChat(body);
     if (method === 'POST' && sub === 'starter') return starterAction(body);
@@ -636,9 +637,24 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     if (snap.aiReady) return snap.selectedGame === 'roblox' ? 'AI is ready. Click Open starter.rbxlx in Roblox Studio.' : 'AI is ready. Click Start Private World (This PC only).';
     return 'AI is not ready yet. Click Start Ollama, or click Download Starter AI if Ollama is running with no model.';
   }
+  function pruneRobloxChallenges() {
+    const t = now();
+    for (const [key, exp] of robloxChallenges) if (exp < t) robloxChallenges.delete(key);
+  }
+  function robloxHello() {
+    pruneRobloxChallenges();
+    const challenge = randomBytes(16).toString('hex');
+    robloxChallenges.set(challenge, now() + 120000);
+    return { ok: true, challenge, port: listenPort };
+  }
   function robloxPing(body) {
-    const copy = String((body && body.copy) || '');
-    if (!copy || copy !== robloxCopyId) {
+    pruneRobloxChallenges();
+    const place = String((body && body.place) || '');
+    const challenge = String((body && body.challenge) || '');
+    const proof = String((body && body.proof) || '');
+    const exp = robloxChallenges.get(challenge);
+    const ok = place === 'starter' && !!challenge && typeof exp === 'number' && exp >= now() && proof === robloxStarterProof(challenge);
+    if (!ok) {
       return { status: 200, body: { ok: false, connected: false, error: 'Roblox has not connected to this copy of Simple AI Bridge.' } };
     }
     robloxPingAt = now();

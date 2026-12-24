@@ -51,7 +51,12 @@ async function boot(config = {}, extra = {}) {
   const base = app.url;
   const get = async (p) => { const r = await fetch(base + p); return { status: r.status, body: await r.json().catch(() => null) }; };
   const post = async (p, b = {}, headers = {}) => { const r = await fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(b) }); return { status: r.status, body: await r.json().catch(() => null) }; };
-  const pingRoblox = async (extra = {}) => { const hello = await get('/api/calm/roblox/hello'); return post('/api/calm/roblox/ping', { place: 'starter', copy: hello.body && hello.body.copy, ...extra }); };
+  const pingRoblox = async (extra = {}) => {
+    const { robloxStarterProof } = await import('./src/roblox-handshake.mjs');
+    const hello = await get('/api/calm/roblox/hello');
+    const challenge = hello.body && hello.body.challenge;
+    return post('/api/calm/roblox/ping', { place: 'starter', challenge, proof: robloxStarterProof(challenge), ...extra });
+  };
   let id = 0;
   const mcp = async (method, params) => { const r = await fetch(base + '/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) }); return r.json(); };
   const tool = async (name, args = {}) => { const j = await mcp('tools/call', { name, arguments: args }); return { isError: j.result?.isError, data: j.result?.isError ? j.result.content[0].text : JSON.parse(j.result.content[0].text), raw: j }; };
@@ -8137,6 +8142,218 @@ describe('Windows playtest fixes on 9a72181', () => {
     assert.match(js, /Players choose what to build\. Only build, share or sell things you have the right to use\./);
   });
 });
+
+describe('Windows playtest fixes on 0971b3a', () => {
+  const wait = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+
+  test('the app posts real players to the companion and buddies leave with them', async () => {
+    const { startCompanion, waitForCompanion, companionFetch, realPlayersForCompanion } = await import('./src/companion-host.mjs');
+    const port = 3868;
+    const started = startCompanion({ port, mock: true, lessonsFile: path.join(mkTmp(), 'lessons.json') });
+    try {
+      const ready = await waitForCompanion({ port, tries: 25 });
+      assert.ok(ready && ready.ok);
+      assert.deepEqual(realPlayersForCompanion(['TestKid1', 'Buddy_TestKid1', '../../x']).map((p) => p.name), ['TestKid1']);
+      await companionFetch('/players', { method: 'POST', port, body: { players: [{ name: 'TestKid1' }, { name: 'Buddy_TestKid1' }, { name: '../../x' }] } });
+      let st = await companionFetch('/status', { port });
+      assert.equal(st.body.bots.length, 1);
+      assert.equal(st.body.bots[0].name, 'Buddy_TestKid1');
+      await companionFetch('/players', { method: 'POST', port, body: { players: [{ name: 'TestKid1' }, { name: 'TestKid2' }] } });
+      st = await companionFetch('/status', { port });
+      assert.equal(st.body.bots.length, 2);
+      await companionFetch('/players', { method: 'POST', port, body: { players: [] } });
+      st = await companionFetch('/status', { port });
+      assert.equal(st.body.bots.length, 0);
+    } finally {
+      try { started.child.kill(); } catch { /* already stopped */ }
+    }
+
+    const posted = [];
+    const { createLocalWorld } = await import('./src/local-world.mjs');
+    const cmds = [];
+    let stdoutFn = null;
+    const jar = Buffer.from('fake-server-jar-buddy-join');
+    const sha1 = crypto.createHash('sha1').update(jar).digest('hex');
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      if (u.includes('version_manifest')) return new Response(JSON.stringify({ latest: { release: '1.21.6' }, versions: [
+        { id: '1.21.6', type: 'release', url: 'https://piston-meta.mojang.com/v1/packages/demo/1.21.6.json' },
+      ] }), { status: 200 });
+      if (u.includes('1.21.6.json')) return new Response(JSON.stringify({ javaVersion: { majorVersion: 21 }, downloads: { server: { url: 'https://piston-data.mojang.com/v1/objects/' + sha1 + '/server.jar', sha1 } } }), { status: 200 });
+      if (u.includes('server.jar') || u.includes(sha1)) return new Response(jar, { status: 200 });
+      return new Response('{}', { status: 404 });
+    };
+    const root = mkTmp();
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.6'), { recursive: true });
+    const world = createLocalWorld({
+      root, fetchImpl, platform: 'linux', home: root, env: { HOME: root },
+      execFileImpl: (_b, _a, _o, cb) => cb(null, '', 'openjdk version "21.0.2"'),
+      spawnImpl: () => ({
+        stdout: { on(ev, fn) { if (ev === 'data') stdoutFn = fn; } },
+        stderr: { on() {} },
+        stdin: { write() {} },
+        on() {},
+        unref() {},
+        kill() {},
+      }),
+      rconFactory: () => ({
+        connect: async () => {},
+        send: async (cmd) => {
+          cmds.push(String(cmd));
+          if (String(cmd) === 'list') return 'There are 1 of a max of 8 players online: TestKid1';
+          if (String(cmd).startsWith('data get entity TestKid1 Pos')) return 'TestKid1 has the following entity data: [4.0d, 75.0d, 6.0d]';
+          return 'ok';
+        },
+        close() {},
+      }),
+      onPlayers: async (rows) => { posted.push(rows.map((r) => r.name)); },
+    });
+    assert.equal((await world.acceptEula()).ok, true);
+    assert.equal((await world.start('1.21.6')).ok, true);
+    stdoutFn(Buffer.from('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"\n'));
+    stdoutFn(Buffer.from('[12:00:01] [Server thread/INFO]: TestKid1 joined the game\n'));
+    stdoutFn(Buffer.from('[12:00:02] [Server thread/INFO]: Buddy_TestKid1 joined the game\n'));
+    await wait(80);
+    assert.ok(posted.some((names) => names.includes('TestKid1')));
+    assert.ok(!posted.some((names) => names.includes('Buddy_TestKid1')));
+    await world.stop();
+    const server = fs.readFileSync(path.join(ROOT, 'server.mjs'), 'utf8');
+    const api = fs.readFileSync(path.join(ROOT, 'src', 'calm-api.mjs'), 'utf8');
+    assert.match(api, /syncCompanionPlayers/);
+    assert.match(server, /listPlayers/);
+  });
+
+  test('follow stays on the ground unless flying was asked for', async () => {
+    const brain = await import('./companion/buddy-brain.cjs');
+    assert.equal(brain.followUsesFlight({ wantFly: false }), false);
+    assert.equal(brain.followUsesFlight({}), false);
+    assert.equal(brain.followUsesFlight({ wantFly: true }), true);
+    const src = fs.readFileSync(path.join(ROOT, 'companion', 'squad.cjs'), 'utf8');
+    assert.match(src, /followUsesFlight/);
+    assert.doesNotMatch(src, /climbNeeded\(myPos, hostPos\).*flyBuddy/);
+    assert.doesNotMatch(src, /entity\.position\.x = step\.x/);
+    assert.match(src, /moves\.canDig = false/);
+    const { startCompanion, waitForCompanion, companionFetch } = await import('./src/companion-host.mjs');
+    const port = 3869;
+    const started = startCompanion({ port, mock: true, lessonsFile: path.join(mkTmp(), 'lessons.json') });
+    try {
+      assert.ok(await waitForCompanion({ port, tries: 25 }));
+      await companionFetch('/players', { method: 'POST', port, body: { players: [{ name: 'TestKid1', pos: { x: 0, y: 75, z: 0 } }] } });
+      await companionFetch('/follow', { method: 'POST', port, body: { player: 'TestKid1' } });
+      await wait(800);
+      const follow = await companionFetch('/status', { port });
+      assert.equal(follow.body.bots[0].mode, 'follow');
+      assert.equal(follow.body.bots[0].flying, false);
+      await companionFetch('/fly', { method: 'POST', port, body: { player: 'TestKid1' } });
+      const flew = await companionFetch('/status', { port });
+      assert.equal(flew.body.bots[0].flying, true);
+      await companionFetch('/follow', { method: 'POST', port, body: { player: 'TestKid1' } });
+      const back = await companionFetch('/status', { port });
+      assert.equal(back.body.bots[0].flying, false);
+    } finally {
+      try { started.child.kill(); } catch { /* already stopped */ }
+    }
+  });
+
+  test('starter friends spawn in open space at the real surface', async () => {
+    const { starterVillagePlan, originFromSurfacePos, starterSurfaceProbeCommands } = await import('./src/starter-world.mjs');
+    assert.deepEqual(originFromSurfacePos({ x: 0, y: 80, z: 0 }), { x: 0, y: 79, z: 0 });
+    assert.deepEqual(originFromSurfacePos(null), { x: 0, y: 64, z: 0 });
+    const plan = starterVillagePlan({ x: 0, y: 79, z: 0 });
+    for (const name of ['Biscuit', 'Whiskers', 'Farmer Fern', 'Builder Bo', 'Librarian Lumi']) {
+      const summon = plan.cmds.find((c) => c.includes('CustomName:"' + name + '"'));
+      assert.ok(summon, name);
+      const air = plan.cmds.find((c, i) => c.startsWith('fill ') && c.endsWith(' air') && plan.cmds[i + 1] === summon);
+      assert.ok(air, name + ' needs open air before summon');
+    }
+    assert.ok(starterSurfaceProbeCommands().some((c) => /motion_blocking_no_leaves/.test(c)));
+
+    const { createLocalWorld } = await import('./src/local-world.mjs');
+    const cmds = [];
+    let stdoutFn = null;
+    const jar = Buffer.from('fake-server-jar-starter-friends');
+    const sha1 = crypto.createHash('sha1').update(jar).digest('hex');
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      if (u.includes('version_manifest')) return new Response(JSON.stringify({ latest: { release: '1.21.6' }, versions: [
+        { id: '1.21.6', type: 'release', url: 'https://piston-meta.mojang.com/v1/packages/demo/1.21.6.json' },
+      ] }), { status: 200 });
+      if (u.includes('1.21.6.json')) return new Response(JSON.stringify({ javaVersion: { majorVersion: 21 }, downloads: { server: { url: 'https://piston-data.mojang.com/v1/objects/' + sha1 + '/server.jar', sha1 } } }), { status: 200 });
+      if (u.includes('server.jar') || u.includes(sha1)) return new Response(jar, { status: 200 });
+      return new Response('{}', { status: 404 });
+    };
+    const root = mkTmp();
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.6'), { recursive: true });
+    const world = createLocalWorld({
+      root, fetchImpl, platform: 'linux', home: root, env: { HOME: root },
+      execFileImpl: (_b, _a, _o, cb) => cb(null, '', 'openjdk version "21.0.2"'),
+      spawnImpl: () => ({
+        stdout: { on(ev, fn) { if (ev === 'data') stdoutFn = fn; } },
+        stderr: { on() {} },
+        stdin: { write() {} },
+        on() {},
+        unref() {},
+        kill() {},
+      }),
+      rconFactory: () => ({
+        connect: async () => {},
+        send: async (cmd) => {
+          cmds.push(String(cmd));
+          if (String(cmd).includes('sab_spawn_probe') && String(cmd).startsWith('data get entity')) {
+            return 'sab_spawn_probe has the following entity data: [0.0d, 80.0d, 0.0d]';
+          }
+          return 'ok';
+        },
+        close() {},
+      }),
+    });
+    assert.equal((await world.acceptEula()).ok, true);
+    assert.equal((await world.start('1.21.6')).ok, true);
+    stdoutFn(Buffer.from('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"\n'));
+    await wait(120);
+    assert.ok(cmds.some((c) => /summon villager 4 80 3/.test(c) && /Farmer Fern/.test(c)), cmds.filter((c) => /summon/.test(c)).join(' | '));
+    assert.ok(cmds.some((c) => /summon wolf 2 80 -3/.test(c) && /Biscuit/.test(c)));
+    assert.ok(cmds.some((c) => c === 'fill 4 80 3 4 82 3 air'));
+    await world.stop();
+  });
+
+  test('junk or path-like town crew input is refused', async () => {
+    const t = await boot();
+    const token = (await t.post('/api/calm/setup', { lang: 'en', game: 'minecraft', ai: 'none', safety: 'family', pin: '2468', learnOn: true })).body.token;
+    const junk = await t.post('/api/npcs', { action: 'town_crew', near: '../../x', pin: '2468' }, { 'x-parent-token': token });
+    assert.equal(junk.status, 400);
+    const pathNear = await t.post('/api/npcs', { action: 'town_crew', near: '..\\x', pin: '2468' }, { 'x-parent-token': token });
+    assert.equal(pathNear.status, 400);
+    const slash = await t.post('/api/npcs', { action: 'bring_to_life', near: '/tmp/x', pin: '2468' }, { 'x-parent-token': token });
+    assert.equal(slash.status, 400);
+    const ok = await t.post('/api/npcs', { action: 'town_crew', count: 3 });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  });
+
+  test('Roblox connected needs the starter handshake, not a copied hello id', async () => {
+    const t = await boot();
+    await t.post('/api/calm/setup', { lang: 'en', game: 'roblox', ai: 'none', safety: 'family' });
+    const hello = await t.get('/api/calm/roblox/hello');
+    assert.equal(hello.status, 200);
+    assert.equal(hello.body.copy, undefined);
+    assert.ok(hello.body.challenge);
+    const stolen = await t.post('/api/calm/roblox/ping', { place: 'starter', copy: hello.body.challenge });
+    assert.equal(stolen.body.connected, false);
+    const guessed = await t.post('/api/calm/roblox/ping', { place: 'starter', challenge: hello.body.challenge, proof: 'deadbeef' });
+    assert.equal(guessed.body.connected, false);
+    const before = await t.get('/api/calm/connect-status');
+    assert.equal(before.body.robloxConnected, false);
+    const ping = await t.pingRoblox();
+    assert.equal(ping.body.connected, true);
+    const after = await t.get('/api/calm/connect-status');
+    assert.equal(after.body.robloxConnected, true);
+    const lua = fs.readFileSync(path.join(ROOT, 'roblox', 'SimpleAIBridge.luau'), 'utf8');
+    assert.match(lua, /starterProof/);
+    assert.match(lua, /hello\.challenge/);
+    assert.doesNotMatch(lua, /hello\.copy/);
+  });
+});
+
 
 
 

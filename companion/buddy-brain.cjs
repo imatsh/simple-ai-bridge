@@ -95,6 +95,19 @@ function climbNeeded(from, to) {
   return (to.y || 0) - (from.y || 0) >= 1.2;
 }
 
+function followUsesFlight({ wantFly = false } = {}) {
+  return wantFly === true;
+}
+
+function isWorldBuddyName(name) {
+  return /^Buddy_/i.test(String(name || ''));
+}
+
+function realPlayerName(name) {
+  const n = String(name || '').trim();
+  return /^[A-Za-z0-9_]{1,16}$/.test(n) && !isWorldBuddyName(n) ? n : '';
+}
+
 function parkourNeeded(from, to, gap) {
   if (!from || !to) return false;
   const flat = Math.hypot((to.x || 0) - (from.x || 0), (to.z || 0) - (from.z || 0));
@@ -161,6 +174,9 @@ module.exports = {
   radarFromWorld,
   flyStep,
   climbNeeded,
+  followUsesFlight,
+  isWorldBuddyName,
+  realPlayerName,
   parkourNeeded,
   parseChatOrder,
   loadLessonsFile,

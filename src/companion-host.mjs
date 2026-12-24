@@ -7,6 +7,37 @@ import { spawn } from 'node:child_process';
 import { ROOT } from './config.mjs';
 
 export const COMPANION_PORT = 3855;
+export const REAL_PLAYER_NAME = /^[A-Za-z0-9_]{1,16}$/;
+
+export function isWorldBuddyName(name) {
+  return /^Buddy_/i.test(String(name || ''));
+}
+
+export function realPlayersForCompanion(names) {
+  const out = [];
+  const seen = new Set();
+  for (const row of Array.isArray(names) ? names : []) {
+    const name = String(row && row.name ? row.name : row || '').trim();
+    if (!REAL_PLAYER_NAME.test(name) || isWorldBuddyName(name) || seen.has(name)) continue;
+    seen.add(name);
+    const pos = row && row.pos && Number.isFinite(Number(row.pos.x)) ? {
+      x: Number(row.pos.x),
+      y: Number(row.pos.y),
+      z: Number(row.pos.z),
+    } : undefined;
+    out.push(pos ? { name, pos } : { name });
+  }
+  return out;
+}
+
+export async function syncCompanionPlayers(names, { port = COMPANION_PORT, fetchImpl = globalThis.fetch } = {}) {
+  const players = realPlayersForCompanion(names);
+  try {
+    return await companionFetch('/players', { method: 'POST', body: { players }, port, fetchImpl });
+  } catch {
+    return { status: 0, body: { ok: false, error: 'The real buddy is not running.' } };
+  }
+}
 
 export function companionDir(root = ROOT) {
   return path.join(root, 'companion');

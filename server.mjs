@@ -1110,6 +1110,7 @@ export async function createApp(opts = {}) {
             const started = startCompanion({ root: appRoot, bridgePort: app.port, lessonsFile: lessonsFileFor(calmApi.store.data.lessonsFolder, dataDir), mock: process.env.SAB_COMPANION_MOCK === '1' });
             app.companion = started.child;
             await waitForCompanion({ tries: 12 });
+            if (typeof calmApi.world.listPlayers === 'function') await calmApi.world.listPlayers().catch(() => {});
           } catch { app.companion = null; }
         });
       }
@@ -1127,7 +1128,7 @@ export async function createApp(opts = {}) {
           catch (err) { fail(err); }
         });
       }
-      for (const [fn, ms] of [[() => features.pollPlayers().catch(() => {}), 5000], [() => features.checkBoredom().catch(() => {}), 15000]]) { const t = setInterval(fn, ms); t.unref?.(); timers.add(t); }
+      for (const [fn, ms] of [[() => features.pollPlayers().catch(() => {}), 5000], [() => features.checkBoredom().catch(() => {}), 15000], [() => (calmApi.world.view().ready && typeof calmApi.world.listPlayers === 'function' ? calmApi.world.listPlayers() : Promise.resolve()).catch(() => {}), 4000]]) { const t = setInterval(fn, ms); t.unref?.(); timers.add(t); }
       return app;
     },
     async stop() {
