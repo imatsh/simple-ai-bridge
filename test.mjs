@@ -45,7 +45,7 @@ const apps = [];
 let clock = Date.now();
 
 async function boot(config = {}, extra = {}) {
-  const app = await createApp({ config: { demoMode: true, port: 0, spendCapUsd: 1, ...config, sabotage: { pollMs: 0, ...(config.sabotage || {}) } }, dataDir: mkTmp(), now: () => clock, fetchImpl: localOnlyFetch, ...extra });
+  const app = await createApp({ config: { demoMode: true, port: 0, spendCapUsd: 1, ...config, sabotage: { pollMs: 0, ...(config.sabotage || {}) } }, dataDir: mkTmp(), now: () => clock, fetchImpl: localOnlyFetch, companionPort: 39991, ...extra });
   await app.start(0, '127.0.0.1');
   apps.push(app);
   const base = app.url;
@@ -1151,7 +1151,7 @@ describe('What Would Tonight Cost? (Dry-Run Spend Simulator)', () => {
   });
   test('"Use This Cap" applies to the live budget, survives a restart and rejects nonsense', async () => {
     const dataDir = mkTmp(), cfgP = path.join(mkTmp(), 'config.json');
-    const mk = async () => { const app = await createApp({ config: { demoMode: true, port: 0, spendCapUsd: 1, sabotage: { pollMs: 0 } }, configPath: cfgP, dataDir, now: () => clock, fetchImpl: localOnlyFetch }); await app.start(0, '127.0.0.1'); apps.push(app); return app; };
+    const mk = async () => { const app = await createApp({ config: { demoMode: true, port: 0, spendCapUsd: 1, sabotage: { pollMs: 0 } }, configPath: cfgP, dataDir, now: () => clock, fetchImpl: localOnlyFetch, companionPort: 39991 }); await app.start(0, '127.0.0.1'); apps.push(app); return app; };
     let app = await mk(); const post = async (p, b) => (await fetch(app.url + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })).json();
     assert.equal((await post('/api/demo/spend-sim/apply', { capUsd: 2 })).ok, false, 'needs confirm: true (it changes the real cap)');
     const ok = await post('/api/demo/spend-sim/apply', { capUsd: 2, confirm: true }); assert.equal(ok.ok, true); assert.equal(ok.realCapChanged, true); assert.equal(ok.capUsd, 2); assert.equal(app.ctx.budget.snapshot().capUsd, 2);
@@ -1729,7 +1729,7 @@ describe('v0.6: invisible on the network (nothing for a DNS filter to even see)'
     globalThis.WebSocket = class extends (RealWS || class {}) { constructor(u, p) { seen.push('ws ' + u); super(u, p); } };
     net.Socket.prototype.connect = function (...a) { const o = typeof a[0] === 'object' ? a[0] : { port: a[0], host: a[1] }; if (o && !o.path && !local(o.host || 'localhost')) seen.push('tcp ' + o.host + ':' + o.port); return realConnect.apply(this, a); };
     try {
-      const app = await createApp({ config: { demoMode: true, port: 0 }, dataDir: mkTmp(), now: () => clock });
+      const app = await createApp({ config: { demoMode: true, port: 0 }, dataDir: mkTmp(), now: () => clock, companionPort: 39991 });
       await app.start(0, '127.0.0.1'); apps.push(app);
       for (const p of ['/', '/overlay.html', '/api/state', '/api/collab', '/api/discord', '/api/whitelist']) await realFetch(app.url + p).then((r) => r.text());
       await new Promise((r) => setTimeout(r, 300));
@@ -2301,12 +2301,12 @@ describe('v0.8: Phone / Tablet Remote', () => {
       const r = await phone(t, p); assert.equal(r.status, 403, p); assert.match(r.body.error, /switched off/);
     }
     assert.equal((await hreq(t.base, '/remote')).status, 200);
-    const app = await createApp({ config: { demoMode: true, port: 0 }, dataDir: mkTmp(), fetchImpl: localOnlyFetch }); apps.push(app);
+    const app = await createApp({ config: { demoMode: true, port: 0 }, dataDir: mkTmp(), fetchImpl: localOnlyFetch, companionPort: 39991 }); apps.push(app);
     await app.start(0); assert.equal(app.host, '127.0.0.1');
     const info = (await t.get('/api/lan-remote')).body; assert.equal(info.enabled, false); assert.deepEqual(info.urls, []);
   });
   test('when switched on it binds the home network and only lets private-LAN devices reach /remote', async () => {
-    const app = await createApp({ config: { demoMode: true, port: 0, lanRemote: { enabled: true } }, dataDir: mkTmp(), fetchImpl: localOnlyFetch }); apps.push(app);
+    const app = await createApp({ config: { demoMode: true, port: 0, lanRemote: { enabled: true } }, dataDir: mkTmp(), fetchImpl: localOnlyFetch, companionPort: 39991 }); apps.push(app);
     await app.start(0); assert.equal(app.host, '0.0.0.0');
     const t = await bootRemote();
     for (const ip of ['8.8.8.8', '1.1.1.1', '100.64.' + '0.5', '169.254.10.10', '172.32.0.1', '11.0.0.1', '2001:4860::8888', '::ffff:8.8.8.8']) {
@@ -2444,7 +2444,7 @@ describe('v0.8: Peace-of-Mind Pack', () => {
   test('the outside-website counter counts every outside fetch the app makes (and nothing local)', async () => {
     const seen = [];
     const fake = async (url) => { seen.push(String(url)); return new Response(JSON.stringify({ current: { weather_code: 61 } }), { headers: { 'content-type': 'application/json' } }); };
-    const app = await createApp({ config: { demoMode: true, port: 0, weather: { latitude: 10, longitude: 20 } }, dataDir: mkTmp(), fetchImpl: fake }); apps.push(app);
+    const app = await createApp({ config: { demoMode: true, port: 0, weather: { latitude: 10, longitude: 20 } }, dataDir: mkTmp(), fetchImpl: fake, companionPort: 39991 }); apps.push(app);
     await app.start(0, '127.0.0.1');
     let r = await fetch(app.url + '/api/weather', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }); assert.equal(r.status, 200);
     await fetch(app.url + '/api/weather', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
@@ -2886,7 +2886,7 @@ describe('v0.8.2: blind QA regressions (spend cap, PG-Safe, strict numbers, onbo
     fs.writeFileSync(cfg, JSON.stringify({ demoMode: true, spendCapUsd: 0.5 }), { mode: 0o600 }); fs.writeFileSync(path.join(d, 'settings.json'), JSON.stringify({ spendCapUsd: 5 }));
     const chk = () => spawnSync(process.execPath, [path.join(ROOT, 'setup.mjs'), '--check'], { encoding: 'utf8', env: { ...process.env, CONNECTOR_CONFIG: cfg, CHECK_SKIP_PORT: '1', DATA_DIR: d }, timeout: 20000 });
     assert.match(chk().stdout, /spendCapUsd \$0\.5 \(enforced daily cap/);
-    const mk = async () => { const a = await createApp({ config: { demoMode: true, port: 0, spendCapUsd: 1, sabotage: { pollMs: 0 } }, configPath: cfg, dataDir: d, now: () => clock, fetchImpl: localOnlyFetch }); await a.start(0, '127.0.0.1'); apps.push(a); return a; };
+    const mk = async () => { const a = await createApp({ config: { demoMode: true, port: 0, spendCapUsd: 1, sabotage: { pollMs: 0 } }, configPath: cfg, dataDir: d, now: () => clock, fetchImpl: localOnlyFetch, companionPort: 39991 }); await a.start(0, '127.0.0.1'); apps.push(a); return a; };
     let a = await mk(); assert.equal(a.ctx.budget.snapshot().capUsd, 0.5, 'config.json $0.50 beats a stale $5'); assert.ok(!('spendCapUsd' in JSON.parse(fs.readFileSync(path.join(d, 'settings.json'), 'utf8'))));
     const up = await (await fetch(a.url + '/api/demo/spend-sim/apply', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ capUsd: 5, confirm: true }) })).json();
     assert.equal(up.capUsd, 5); assert.equal(JSON.parse(fs.readFileSync(cfg, 'utf8')).spendCapUsd, 5, 'Use This Cap writes config.json'); if (process.platform !== 'win32') assert.equal(fs.statSync(cfg).mode & 0o777, 0o600);
@@ -4772,7 +4772,7 @@ describe('Phase 1: calm safety, games, and local AI', () => {
     assert.equal(wipeSavedAppData(outside, root).skipped, 'other-folder');
     assert.ok(APP_SAVE_NAMES.includes('calm.json'));
     assert.ok(!APP_SAVE_NAMES.includes('config.json'));
-    const app = await createApp({ config: { demoMode: true, port: 0, spendCapUsd: 1 }, dataDir: data, appRoot: root, fetchImpl: localOnlyFetch });
+    const app = await createApp({ config: { demoMode: true, port: 0, spendCapUsd: 1 }, dataDir: data, appRoot: root, fetchImpl: localOnlyFetch, companionPort: 39991 });
     apps.push(app);
     assert.match(fs.readFileSync(path.join(data, 'calm.json'), 'utf8'), /es/, 'the server does not wipe again');
     assert.equal(fs.readFileSync(path.join(data, 'my-photo.txt'), 'utf8'), 'not an app save');
@@ -8310,7 +8310,7 @@ describe('Windows playtest fixes on 0971b3a', () => {
     assert.equal((await world.acceptEula()).ok, true);
     assert.equal((await world.start('1.21.6')).ok, true);
     stdoutFn(Buffer.from('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"\n'));
-    await wait(120);
+    await wait(250);
     assert.ok(cmds.some((c) => /summon villager 4 80 3/.test(c) && /Farmer Fern/.test(c)), cmds.filter((c) => /summon/.test(c)).join(' | '));
     assert.ok(cmds.some((c) => /summon wolf 2 80 -3/.test(c) && /Biscuit/.test(c)));
     assert.ok(cmds.some((c) => c === 'fill 4 80 3 4 82 3 air'));
@@ -8341,6 +8341,8 @@ describe('Windows playtest fixes on 0971b3a', () => {
     assert.equal(stolen.body.connected, false);
     const guessed = await t.post('/api/calm/roblox/ping', { place: 'starter', challenge: hello.body.challenge, proof: 'deadbeef' });
     assert.equal(guessed.body.connected, false);
+    const publicOnly = await t.post('/api/calm/roblox/ping', { place: 'starter', challenge: hello.body.challenge, proof: hello.body.challenge });
+    assert.equal(publicOnly.body.connected, false);
     const before = await t.get('/api/calm/connect-status');
     assert.equal(before.body.robloxConnected, false);
     const ping = await t.pingRoblox();
@@ -8351,6 +8353,225 @@ describe('Windows playtest fixes on 0971b3a', () => {
     assert.match(lua, /starterProof/);
     assert.match(lua, /hello\.challenge/);
     assert.doesNotMatch(lua, /hello\.copy/);
+    assert.doesNotMatch(lua, /sab-starter-v1/);
+  });
+
+  test('starter friends come back after restart, castle overlap, and a missing friend', async () => {
+    const { starterKeepFriendCommands, starterVillagePlan } = await import('./src/starter-world.mjs');
+    const keep = starterKeepFriendCommands({ x: 0, y: 79, z: 0 });
+    for (const name of ['Biscuit', 'Whiskers', 'Farmer Fern', 'Builder Bo', 'Librarian Lumi']) {
+      assert.ok(keep.some((c) => c.includes('unless entity') && c.includes(name)), name);
+      assert.ok(keep.some((c) => c.includes('Invulnerable:1b') && c.includes(name)), name);
+    }
+    const plan = starterVillagePlan({ x: 0, y: 64, z: 0 });
+    assert.ok(plan.cmds.some((c) => /lantern/.test(c)));
+    assert.ok(plan.cmds.some((c) => /cobblestone/.test(c)));
+
+    const { createLocalWorld } = await import('./src/local-world.mjs');
+    const cmds = [];
+    let stdoutFn = null;
+    const jar = Buffer.from('fake-server-jar-starter-keep');
+    const sha1 = crypto.createHash('sha1').update(jar).digest('hex');
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      if (u.includes('version_manifest')) return new Response(JSON.stringify({ latest: { release: '1.21.6' }, versions: [
+        { id: '1.21.6', type: 'release', url: 'https://piston-meta.mojang.com/v1/packages/demo/1.21.6.json' },
+      ] }), { status: 200 });
+      if (u.includes('1.21.6.json')) return new Response(JSON.stringify({ javaVersion: { majorVersion: 21 }, downloads: { server: { url: 'https://piston-data.mojang.com/v1/objects/' + sha1 + '/server.jar', sha1 } } }), { status: 200 });
+      if (u.includes('server.jar') || u.includes(sha1)) return new Response(jar, { status: 200 });
+      return new Response('{}', { status: 404 });
+    };
+    const root = mkTmp();
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.6'), { recursive: true });
+    const world = createLocalWorld({
+      root, fetchImpl, platform: 'linux', home: root, env: { HOME: root },
+      execFileImpl: (_b, _a, _o, cb) => cb(null, '', 'openjdk version "21.0.2"'),
+      spawnImpl: () => ({
+        stdout: { on(ev, fn) { if (ev === 'data') stdoutFn = fn; } },
+        stderr: { on() {} },
+        stdin: { write() {} },
+        on() {},
+        unref() {},
+        kill() {},
+      }),
+      rconFactory: () => ({
+        connect: async () => {},
+        send: async (cmd) => {
+          cmds.push(String(cmd));
+          if (String(cmd).includes('sab_spawn_probe') && String(cmd).startsWith('data get entity')) {
+            return 'sab_spawn_probe has the following entity data: [0.0d, 80.0d, 0.0d]';
+          }
+          if (String(cmd).startsWith('data get entity')) return 'Alex has the following entity data: [10.0d, 64.0d, 10.0d]';
+          if (String(cmd) === 'list') return 'There are 1 of a max of 8 players online: Alex';
+          return 'ok';
+        },
+        close() {},
+      }),
+    });
+    assert.equal((await world.acceptEula()).ok, true);
+    assert.equal((await world.start('1.21.6')).ok, true);
+    stdoutFn(Buffer.from('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"\n'));
+    await wait(250);
+    stdoutFn(Buffer.from('[12:00:01] [Server thread/INFO]: Alex joined the game\n'));
+    await wait(80);
+    const beforeCastle = cmds.length;
+    const built = await world.buildShape('Alex', 'castle');
+    assert.equal(built.ok, true, built.error);
+    assert.ok(cmds.slice(beforeCastle).some((c) => /unless entity/.test(c) && /Farmer Fern/.test(c)));
+    await world.stop();
+
+    const cmds2 = [];
+    let stdoutFn2 = null;
+    const world2 = createLocalWorld({
+      root, fetchImpl, platform: 'linux', home: root, env: { HOME: root },
+      execFileImpl: (_b, _a, _o, cb) => cb(null, '', 'openjdk version "21.0.2"'),
+      spawnImpl: () => ({
+        stdout: { on(ev, fn) { if (ev === 'data') stdoutFn2 = fn; } },
+        stderr: { on() {} },
+        stdin: { write() {} },
+        on() {},
+        unref() {},
+        kill() {},
+      }),
+      rconFactory: () => ({
+        connect: async () => {},
+        send: async (cmd) => {
+          cmds2.push(String(cmd));
+          if (String(cmd).includes('sab_spawn_probe') && String(cmd).startsWith('data get entity')) {
+            return 'sab_spawn_probe has the following entity data: [0.0d, 80.0d, 0.0d]';
+          }
+          return 'ok';
+        },
+        close() {},
+      }),
+    });
+    assert.equal((await world2.start('1.21.6')).ok, true);
+    stdoutFn2(Buffer.from('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"\n'));
+    await wait(250);
+    for (const name of ['Biscuit', 'Whiskers', 'Farmer Fern', 'Builder Bo', 'Librarian Lumi']) {
+      assert.ok(cmds2.some((c) => c.includes('unless entity') && c.includes(name)), 'restart keeps ' + name);
+    }
+    await world2.stop();
+  });
+
+  test('a leaving player loses only their own armour-stand buddy', async () => {
+    const { dismissBuddyCommands } = await import('./src/buddy-mc.mjs');
+    const { createLocalWorld } = await import('./src/local-world.mjs');
+    assert.deepEqual(dismissBuddyCommands('Alex'), ['kill @e[tag=sab_buddy_Alex,type=armor_stand]']);
+    assert.doesNotMatch(dismissBuddyCommands('Alex')[0], /sab_buddy_Sam/);
+    const cmds = [];
+    let stdoutFn = null;
+    const jar = Buffer.from('fake-server-jar-stand-leave');
+    const sha1 = crypto.createHash('sha1').update(jar).digest('hex');
+    const fetchImpl = async (url) => {
+      const u = String(url);
+      if (u.includes('version_manifest')) return new Response(JSON.stringify({ latest: { release: '1.21.6' }, versions: [
+        { id: '1.21.6', type: 'release', url: 'https://piston-meta.mojang.com/v1/packages/demo/1.21.6.json' },
+      ] }), { status: 200 });
+      if (u.includes('1.21.6.json')) return new Response(JSON.stringify({ javaVersion: { majorVersion: 21 }, downloads: { server: { url: 'https://piston-data.mojang.com/v1/objects/' + sha1 + '/server.jar', sha1 } } }), { status: 200 });
+      if (u.includes('server.jar') || u.includes(sha1)) return new Response(jar, { status: 200 });
+      return new Response('{}', { status: 404 });
+    };
+    const root = mkTmp();
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.6'), { recursive: true });
+    const world = createLocalWorld({
+      root, fetchImpl, platform: 'linux', home: root, env: { HOME: root },
+      execFileImpl: (_b, _a, _o, cb) => cb(null, '', 'openjdk version "21.0.2"'),
+      spawnImpl: () => ({
+        stdout: { on(ev, fn) { if (ev === 'data') stdoutFn = fn; } },
+        stderr: { on() {} },
+        stdin: { write() {} },
+        on() {},
+        unref() {},
+        kill() {},
+      }),
+      rconFactory: () => ({
+        connect: async () => {},
+        send: async (cmd) => {
+          cmds.push(String(cmd));
+          if (String(cmd).startsWith('data get entity')) return 'Alex has the following entity data: [10.0d, 64.0d, 10.0d]';
+          return 'ok';
+        },
+        close() {},
+      }),
+    });
+    assert.equal((await world.acceptEula()).ok, true);
+    assert.equal((await world.start('1.21.6')).ok, true);
+    stdoutFn(Buffer.from('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"\n'));
+    stdoutFn(Buffer.from('[12:00:01] [Server thread/INFO]: Alex joined the game\n'));
+    stdoutFn(Buffer.from('[12:00:02] [Server thread/INFO]: Sam joined the game\n'));
+    await wait(80);
+    const beforeLeave = cmds.length;
+    stdoutFn(Buffer.from('[12:00:03] [Server thread/INFO]: Alex left the game\n'));
+    await wait(80);
+    const afterAlex = cmds.slice(beforeLeave);
+    assert.ok(afterAlex.some((c) => c === 'kill @e[tag=sab_buddy_Alex,type=armor_stand]'));
+    assert.ok(!afterAlex.some((c) => c === 'kill @e[tag=sab_buddy_Sam,type=armor_stand]'));
+    const beforeSam = cmds.length;
+    stdoutFn(Buffer.from('[12:00:04] [Server thread/INFO]: Sam left the game\n'));
+    await wait(80);
+    assert.ok(cmds.slice(beforeSam).some((c) => c === 'kill @e[tag=sab_buddy_Sam,type=armor_stand]'));
+    await world.stop();
+  });
+
+  test('real buddies stay one per online player and tests do not touch the live companion port', async () => {
+    const src = fs.readFileSync(path.join(ROOT, 'companion', 'squad.cjs'), 'utf8');
+    assert.match(src, /playersOnline\.has\(owner\)/);
+    assert.match(src, /logged in from another location/);
+    assert.match(src, /dropAllBuddies/);
+    const api = fs.readFileSync(path.join(ROOT, 'src', 'calm-api.mjs'), 'utf8');
+    assert.match(api, /companionPort/);
+    const { startCompanion, waitForCompanion, companionFetch } = await import('./src/companion-host.mjs');
+    const port = 3871;
+    const started = startCompanion({ port, mock: true, lessonsFile: path.join(mkTmp(), 'lessons.json') });
+    try {
+      assert.ok(await waitForCompanion({ port, tries: 25 }));
+      await companionFetch('/follow', { method: 'POST', port, body: { player: 'Alex' } });
+      let st = await companionFetch('/status', { port });
+      assert.equal(st.body.bots.length, 0);
+      await companionFetch('/players', { method: 'POST', port, body: { players: [{ name: 'Alex' }] } });
+      st = await companionFetch('/status', { port });
+      assert.equal(st.body.bots.length, 1);
+      assert.equal(st.body.bots[0].name, 'Buddy_Alex');
+      await companionFetch('/players', { method: 'POST', port, body: { players: [{ name: 'Alex' }, { name: 'Steve' }] } });
+      st = await companionFetch('/status', { port });
+      assert.equal(st.body.bots.length, 2);
+      await companionFetch('/players', { method: 'POST', port, body: { players: [] } });
+      st = await companionFetch('/status', { port });
+      assert.equal(st.body.bots.length, 0);
+    } finally {
+      try { started.child.kill(); } catch { /* already stopped */ }
+    }
+  });
+
+  test('Roblox proof from public hello is refused and a challenge works once', async () => {
+    const t = await boot();
+    await t.post('/api/calm/setup', { lang: 'en', game: 'roblox', ai: 'none', safety: 'family' });
+    const { robloxStarterProof, ROBLOX_STARTER_MARK } = await import('./src/roblox-handshake.mjs');
+    const hello = await t.get('/api/calm/roblox/hello');
+    assert.equal(hello.body.copy, undefined);
+    assert.equal(hello.body.secret, undefined);
+    const forged = await t.post('/api/calm/roblox/ping', {
+      place: 'starter',
+      challenge: hello.body.challenge,
+      proof: robloxStarterProof(hello.body.challenge, ROBLOX_STARTER_MARK),
+    });
+    assert.equal(forged.body.connected, false);
+    const hello2 = await t.get('/api/calm/roblox/hello');
+    const first = await t.post('/api/calm/roblox/ping', {
+      place: 'starter',
+      challenge: hello2.body.challenge,
+      proof: robloxStarterProof(hello2.body.challenge),
+    });
+    assert.equal(first.body.connected, true);
+    const reuse = await t.post('/api/calm/roblox/ping', {
+      place: 'starter',
+      challenge: hello2.body.challenge,
+      proof: robloxStarterProof(hello2.body.challenge),
+    });
+    assert.equal(reuse.body.connected, false);
+    const home = fs.readFileSync(path.join(ROOT, 'docs', 'index.html'), 'utf8');
+    assert.match(home, /releases\/latest/);
   });
 });
 

@@ -44,19 +44,30 @@ function spawnNear() {
   return { x: 0, y: 64, z: 0 };
 }
 
+function ownerWanted(playerName) {
+  const name = brain.realPlayerName(playerName);
+  return !!(name && playersOnline.has(name));
+}
+
+function dropAllBuddies() {
+  for (const entry of [...bots.values()]) dropBuddy(entry);
+}
+
 function ensureBuddy(playerName) {
-  const name = brain.buddyNameFor(playerName);
+  const owner = brain.realPlayerName(playerName);
+  if (!owner || !playersOnline.has(owner)) return null;
+  const name = brain.buddyNameFor(owner);
   if (bots.has(name)) {
     const entry = bots.get(name);
-    entry.owner = playerName;
-    entry.followPlayer = playerName;
+    entry.owner = owner;
+    entry.followPlayer = owner;
     entry.mode = 'follow';
     return entry;
   }
   const entry = {
     name,
-    owner: playerName,
-    followPlayer: playerName,
+    owner,
+    followPlayer: owner,
     mode: 'follow',
     bot: null,
     connected: MOCK || !mineflayer,
@@ -75,6 +86,13 @@ function ensureBuddy(playerName) {
   bots.set(name, entry);
   if (!MOCK && mineflayer) connectBot(entry, bots.size);
   return entry;
+}
+
+function buddyForPlayer(playerName) {
+  const owner = brain.realPlayerName(playerName);
+  if (!owner) return [...bots.values()][0] || null;
+  if (!playersOnline.has(owner)) return bots.get(brain.buddyNameFor(owner)) || null;
+  return ensureBuddy(owner);
 }
 
 function dropBuddy(entry) {
@@ -98,11 +116,31 @@ function landBuddy(entry) {
 
 function connectBot(entry, idx) {
   const connect = () => {
+    if (!entry.keepAlive || bots.get(entry.name) !== entry) return;
+    if (entry.connecting) return;
+    if (!playersOnline.has(entry.owner)) {
+      dropBuddy(entry);
+      return;
+    }
+    entry.connecting = true;
     const bot = mineflayer.createBot({ host: MC_HOST, port: MC_PORT, username: entry.name, auth: 'offline' });
     entry.bot = bot;
     if (pathfinderPkg) bot.loadPlugin(pathfinderPkg.pathfinder);
     bot.once('spawn', () => {
+      entry.connecting = false;
       entry.connected = true;
+      if (!playersOnline.has(entry.owner)) {
+        dropBuddy(entry);
+        return;
+      }
+      setTimeout(() => {
+        if (!entry.keepAlive || bots.get(entry.name) !== entry || !entry.bot) return;
+        if (!playersOnline.has(entry.owner)) {
+          dropBuddy(entry);
+          return;
+        }
+        if (entry.bot.players && Object.keys(entry.bot.players).length && !entry.bot.players[entry.owner]) dropBuddy(entry);
+      }, 2500);
       entry.home = bot.entity.position.clone();
       entry.pos = { x: bot.entity.position.x, y: bot.entity.position.y, z: bot.entity.position.z };
       try {
@@ -146,9 +184,20 @@ function connectBot(entry, idx) {
       const hostEnt = bot.players?.[entry.followPlayer]?.entity;
       if (hostEnt && goals) bot.pathfinder.setGoal(new goals.GoalNear(hostEnt.position.x, hostEnt.position.y, hostEnt.position.z, 3));
     });
+    bot.on('kicked', (reason) => {
+      const text = String(reason || '');
+      if (/logged in from another location/i.test(text)) entry.holdUntil = Date.now() + 8000;
+    });
     bot.on('end', () => {
+      entry.connecting = false;
       entry.connected = false;
-      if (entry.keepAlive && bots.get(entry.name) === entry) setTimeout(connect, 5000);
+      if (!entry.keepAlive || bots.get(entry.name) !== entry) return;
+      if (!playersOnline.has(entry.owner)) {
+        dropBuddy(entry);
+        return;
+      }
+      const wait = Math.max(5000, (entry.holdUntil || 0) - Date.now());
+      setTimeout(connect, wait);
     });
     bot.on('error', (err) => console.log('[squad] ' + entry.name + ' error: ' + err.message));
   };
@@ -399,7 +448,7 @@ http.createServer(async (req, res) => {
   }
   if (req.method === 'POST' && url.pathname === '/follow') {
     const player = String(body.player || '').trim();
-    const entry = player ? ensureBuddy(player) : [...bots.values()][0];
+    const entry = player ? buddyForPlayer(player) : [...bots.values()][0];
     if (entry) {
       entry.mode = 'follow';
       entry.followPlayer = player || entry.followPlayer;
@@ -410,7 +459,7 @@ http.createServer(async (req, res) => {
   }
   if (req.method === 'POST' && url.pathname === '/goto') {
     const player = String(body.player || body.bot || '').trim();
-    const entry = player && bots.get(brain.buddyNameFor(player)) || bots.get(body.bot) || (player ? ensureBuddy(player) : [...bots.values()][0]);
+    const entry = player && bots.get(brain.buddyNameFor(player)) || bots.get(body.bot) || (player ? buddyForPlayer(player) : [...bots.values()][0]);
     const targets = body.bot === 'all' ? [...bots.values()] : [entry].filter(Boolean);
     for (const e of targets) {
       const gx = Number(body.x), gy = Number(body.y), gz = Number(body.z);
@@ -429,13 +478,13 @@ http.createServer(async (req, res) => {
   }
   if (req.method === 'POST' && url.pathname === '/fly') {
     const player = String(body.player || '').trim();
-    const entry = player ? ensureBuddy(player) : [...bots.values()][0];
+    const entry = player ? buddyForPlayer(player) : [...bots.values()][0];
     const step = entry ? flyBuddy(entry) : null;
     return res.end(JSON.stringify({ ok: true, fly: step }));
   }
   if (req.method === 'POST' && url.pathname === '/dig') {
     const player = String(body.player || '').trim();
-    const entry = player ? ensureBuddy(player) : [...bots.values()][0];
+    const entry = player ? buddyForPlayer(player) : [...bots.values()][0];
     return res.end(JSON.stringify(entry ? digAhead(entry) : { ok: false, error: 'No buddy yet.' }));
   }
   if (req.method === 'POST' && url.pathname === '/undo-dig') {
@@ -479,7 +528,7 @@ http.createServer(async (req, res) => {
     const speaker = String(body.player || '').trim();
     const order = brain.parseChatOrder(body.text, speaker);
     if (order && order.action === 'follow') {
-      const entry = ensureBuddy(speaker);
+      const entry = buddyForPlayer(speaker);
       entry.mode = 'follow';
       entry.followPlayer = speaker;
       landBuddy(entry);
@@ -502,3 +551,10 @@ http.createServer(async (req, res) => {
 }).listen(HTTP_PORT, '127.0.0.1', () => {
   console.log('[squad] Buddy companion listening on http://127.0.0.1:' + HTTP_PORT);
 });
+
+function shutdownBuddies() {
+  dropAllBuddies();
+}
+process.on('exit', shutdownBuddies);
+process.on('SIGINT', () => { shutdownBuddies(); process.exit(0); });
+process.on('SIGTERM', () => { shutdownBuddies(); process.exit(0); });

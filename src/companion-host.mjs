@@ -31,6 +31,7 @@ export function realPlayersForCompanion(names) {
 }
 
 export async function syncCompanionPlayers(names, { port = COMPANION_PORT, fetchImpl = globalThis.fetch } = {}) {
+  if (!Number(port)) return { status: 0, body: { ok: false, error: 'The real buddy is not running.' } };
   const players = realPlayersForCompanion(names);
   try {
     return await companionFetch('/players', { method: 'POST', body: { players }, port, fetchImpl });

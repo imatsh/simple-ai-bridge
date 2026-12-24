@@ -14,6 +14,11 @@ function selector(player) {
   return '@e[tag=' + playerBuddyTag(player) + ',type=armor_stand,limit=1]';
 }
 
+export function dismissBuddyCommands(player = '') {
+  const tag = playerBuddyTag(player);
+  return ['kill @e[tag=' + tag + ',type=armor_stand]'];
+}
+
 export function summonBuddyCommands(pos, player = '') {
   const x = Math.floor(Number(pos && pos.x) || 0) + 2;
   const y = Math.floor(Number(pos && pos.y) || 64);

@@ -30,7 +30,7 @@ import { launchTarget, maskSecret, readLocalModels, pickModel, STARTER_MODELS, d
 import { createLocalWorld, createMateWorld, detectBuildShape, findNamedShape, minecraftHelpLines, parsePlayCommand, unknownBuildThing, unknownBuildReply, PLAYER_NAME } from './local-world.mjs';
 import { articleFor, builtBeside, connectGamePrompt, createRiddleSession, gamesListLines, gamesListReply, isGameTalk, isHintRequest, playReply, riddlePrompt, robloxMenuLines, starterPacks, stopReply } from './mini-games.mjs';
 import { createRobloxQueue, isRobloxSpawnAction, ROBLOX_PACK_ACTIONS } from './roblox-starter.mjs';
-import { companionFetch, syncCompanionPlayers } from './companion-host.mjs';
+import { companionFetch, syncCompanionPlayers, COMPANION_PORT } from './companion-host.mjs';
 import { robloxStarterProof } from './roblox-handshake.mjs';
 import { extraBlockAllowed } from './extra-blocks.mjs';
 import { lessonsFileFor, openFolder, moveLessonsFolder, acceptLessonsFolder } from './learning-setup.mjs';
@@ -45,8 +45,11 @@ function agentHelpUrl() { return 'http://127.0.0.1:' + listenPort + '/api/help';
 
 function tokenHash(token) { return createHash('sha256').update(token).digest('hex'); }
 
-export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = globalThis.fetch, updateFetch = null, discover = discoverLan, localesDir = path.join(ROOT, 'locales'), conn = null, setLane = null, appRoot = ROOT, config = null, saveConfig = null, launchDeps = null, worldDeps = null, controllerDeps = null, port = 3850 } = {}) {
+export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = globalThis.fetch, updateFetch = null, discover = discoverLan, localesDir = path.join(ROOT, 'locales'), conn = null, setLane = null, appRoot = ROOT, config = null, saveConfig = null, launchDeps = null, worldDeps = null, controllerDeps = null, port = 3850, companionPort = COMPANION_PORT } = {}) {
   listenPort = Number(port) > 0 ? Number(port) : 3850;
+  const buddyPort = Number(companionPort) > 0 ? Number(companionPort) : 0;
+  const toCompanion = (pathname, init = {}) => companionFetch(pathname, { ...init, port: buddyPort, fetchImpl });
+  const syncPlayers = (rows) => syncCompanionPlayers(rows, { port: buddyPort, fetchImpl });
   const link = { conn, setLane };
   const store = new CalmStore(path.join(dataDir, 'calm.json'), now);
   const tokens = new Map();
@@ -63,8 +66,8 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   const extraBlocksOn = () => !!(store.profile() && store.profile().extraBlocks);
   const fightOk = () => store.data.safety !== 'family' ? !!(store.profile() && store.profile().fightOk) : false;
   const world = createLocalWorld({ root: appRoot, now, fetchImpl, lowSpec: () => !!store.data.lowSpec, gameMode: () => store.data.worldMode === 'survival' ? 'survival' : 'creative', worldType: () => store.data.worldType === 'huge_flat' ? 'huge_flat' : store.data.worldType === 'flat' ? 'flat' : 'default', extraBlocks: extraBlocksOn, onChat: (name, text) => { worldChat(name, text); }, companionFly: async (name) => {
-    try { return (await companionFetch('/fly', { method: 'POST', body: { player: name } })).body; } catch { return { ok: false }; }
-  }, onPlayers: async (rows) => { await syncCompanionPlayers(rows); }, ...(worldDeps || {}) });
+    try { return (await toCompanion('/fly', { method: 'POST', body: { player: name } })).body; } catch { return { ok: false }; }
+  }, onPlayers: async (rows) => { await syncPlayers(rows); }, ...(worldDeps || {}) });
   let gameMasterAt = 0;
   const lastBuildHint = new Map();
   const mate = createMateWorld({ now });
@@ -654,6 +657,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     const proof = String((body && body.proof) || '');
     const exp = robloxChallenges.get(challenge);
     const ok = place === 'starter' && !!challenge && typeof exp === 'number' && exp >= now() && proof === robloxStarterProof(challenge);
+    if (challenge) robloxChallenges.delete(challenge);
     if (!ok) {
       return { status: 200, body: { ok: false, connected: false, error: 'Roblox has not connected to this copy of Simple AI Bridge.' } };
     }
@@ -1616,8 +1620,8 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
   }
   async function buddyStatus() {
     try {
-      const st = await companionFetch('/status');
-      const radar = await companionFetch('/radar');
+      const st = await toCompanion('/status');
+      const radar = await toCompanion('/radar');
       return { status: 200, body: { ok: true, companion: st.body, radar: radar.body && radar.body.radar, fallback: !(st.body && st.body.real) } };
     } catch {
       return { status: 200, body: { ok: true, fallback: true, companion: null, note: 'The real buddy is not running. The gentle armour-stand buddy is used instead.' } };
@@ -1630,16 +1634,16 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
       if (denied) return denied;
     }
     try {
-      if (action === 'follow') return { status: 200, body: (await companionFetch('/follow', { method: 'POST', body })).body };
-      if (action === 'goto') return { status: 200, body: (await companionFetch('/goto', { method: 'POST', body })).body };
-      if (action === 'fly') return { status: 200, body: (await companionFetch('/fly', { method: 'POST', body })).body };
-      if (action === 'dig') return { status: 200, body: (await companionFetch('/dig', { method: 'POST', body })).body };
-      if (action === 'undo-dig') return { status: 200, body: (await companionFetch('/undo-dig', { method: 'POST', body: {} })).body };
-      if (action === 'radar') return { status: 200, body: (await companionFetch('/radar')).body };
-      if (action === 'say') return { status: 200, body: (await companionFetch('/say', { method: 'POST', body })).body };
-      if (action === 'place') return { status: 200, body: (await companionFetch('/place', { method: 'POST', body })).body };
-      if (action === 'item') return { status: 200, body: (await companionFetch('/item', { method: 'POST', body })).body };
-      if (action === 'chat') return { status: 200, body: (await companionFetch('/chat', { method: 'POST', body })).body };
+      if (action === 'follow') return { status: 200, body: (await toCompanion('/follow', { method: 'POST', body })).body };
+      if (action === 'goto') return { status: 200, body: (await toCompanion('/goto', { method: 'POST', body })).body };
+      if (action === 'fly') return { status: 200, body: (await toCompanion('/fly', { method: 'POST', body })).body };
+      if (action === 'dig') return { status: 200, body: (await toCompanion('/dig', { method: 'POST', body })).body };
+      if (action === 'undo-dig') return { status: 200, body: (await toCompanion('/undo-dig', { method: 'POST', body: {} })).body };
+      if (action === 'radar') return { status: 200, body: (await toCompanion('/radar')).body };
+      if (action === 'say') return { status: 200, body: (await toCompanion('/say', { method: 'POST', body })).body };
+      if (action === 'place') return { status: 200, body: (await toCompanion('/place', { method: 'POST', body })).body };
+      if (action === 'item') return { status: 200, body: (await toCompanion('/item', { method: 'POST', body })).body };
+      if (action === 'chat') return { status: 200, body: (await toCompanion('/chat', { method: 'POST', body })).body };
       if (action === 'status' || action === 'fight' || action === 'safety') return buddyStatus();
       return { status: 400, body: { ok: false, error: 'That buddy action is not allowed.' } };
     } catch {
@@ -1666,7 +1670,7 @@ export function createCalmApi({ dataDir, now = () => Date.now(), fetchImpl = glo
     store.data.profiles[id].fightOk = body.on === true;
     store.save();
     try {
-      await companionFetch('/safety', { method: 'POST', body: { pgSafe: !store.data.profiles[id].fightOk, fightUnlocked: !!store.data.profiles[id].fightOk, canDig: true } });
+      await toCompanion('/safety', { method: 'POST', body: { pgSafe: !store.data.profiles[id].fightOk, fightUnlocked: !!store.data.profiles[id].fightOk, canDig: true } });
     } catch { /* fallback buddy stays gentle */ }
     return { status: 200, body: store.view() };
   }

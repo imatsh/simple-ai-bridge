@@ -69,9 +69,51 @@ export function starterVillagePlan(origin = { x: 0, y: 64, z: 0 }) {
   for (const friend of STARTER_FRIENDS) {
     const fx = x + friend.dx, fz = z + friend.dz;
     cmds.push(fill(fx, y + 1, fz, fx, y + 3, fz, 'air'));
-    cmds.push('summon ' + friend.entity + ' ' + fx + ' ' + (y + 1) + ' ' + fz + ' {CustomName:"' + friend.name + '",CustomNameVisible:1b,PersistenceRequired:1b,Tags:["sab_npc","sab_starter"]}');
+    cmds.push(starterFriendSummon(friend, { x, y, z }));
   }
   return { cmds, origin: { x, y, z }, friends: STARTER_FRIENDS.map((f) => f.name) };
+}
+
+export function starterFriendHome(friend, origin = { x: 0, y: 64, z: 0 }) {
+  return { x: origin.x + friend.dx, y: origin.y + 1, z: origin.z + friend.dz };
+}
+
+export function starterFriendSelector(friend) {
+  return '@e[tag=sab_starter,name="' + friend.name + '",limit=1]';
+}
+
+export function starterFriendSummon(friend, origin = { x: 0, y: 64, z: 0 }) {
+  const home = starterFriendHome(friend, origin);
+  return 'summon ' + friend.entity + ' ' + home.x + ' ' + home.y + ' ' + home.z + ' {CustomName:"' + friend.name + '",CustomNameVisible:1b,PersistenceRequired:1b,Invulnerable:1b,Tags:["sab_npc","sab_starter"]}';
+}
+
+export function starterForceloadCommands() {
+  return ['forceload add -48 -48 48 48'];
+}
+
+export function starterVillagePresentCommand(origin = { x: 0, y: 64, z: 0 }) {
+  return 'execute if block ' + origin.x + ' ' + (origin.y + 1) + ' ' + origin.z + ' lantern';
+}
+
+export function starterDryPadCommands(origin = { x: 0, y: 64, z: 0 }) {
+  const x = origin.x, y = origin.y, z = origin.z;
+  return [
+    fill(x - 24, y - 1, z - 24, x + 24, y - 1, z + 24, 'grass_block'),
+    fill(x - 24, y, z - 24, x + 24, y + 4, z + 24, 'air'),
+  ];
+}
+
+export function starterKeepFriendCommands(origin = { x: 0, y: 64, z: 0 }) {
+  const cmds = [...starterForceloadCommands()];
+  for (const friend of STARTER_FRIENDS) {
+    const home = starterFriendHome(friend, origin);
+    const sel = starterFriendSelector(friend);
+    cmds.push('execute unless entity ' + sel + ' run ' + starterFriendSummon(friend, origin));
+    cmds.push('execute as ' + sel + ' at @s unless block ~ ~ ~ #minecraft:replaceable run tp @s ' + home.x + ' ' + home.y + ' ' + home.z);
+    cmds.push('execute as ' + sel + ' at @s unless block ~ ~1 ~ #minecraft:replaceable run tp @s ' + home.x + ' ' + (home.y + 8) + ' ' + home.z);
+    cmds.push('execute as ' + sel + ' at @s if block ~ ~ ~ water run tp @s ' + home.x + ' ' + home.y + ' ' + home.z);
+  }
+  return cmds;
 }
 
 export function starterSurfaceProbeCommands() {

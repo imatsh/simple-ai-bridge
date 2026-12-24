@@ -837,7 +837,7 @@ local function mul32(a, b)
 end
 
 local function starterProof(challenge)
-  local s = tostring(challenge or "") .. ":sab-starter-v1"
+  local s = tostring(challenge or "") .. ":sab-place-k7Q2mN9pL4"
   local h = 2166136261
   for i = 1, #s do
     h = bit32.bxor(h, string.byte(s, i))

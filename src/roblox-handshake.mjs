@@ -3,9 +3,10 @@
 // What it never does: no network calls, no telemetry, no npm packages.
 
 export const ROBLOX_STARTER_MARK = 'sab-starter-v1';
+export const ROBLOX_STARTER_SECRET = 'sab-place-k7Q2mN9pL4';
 
-export function robloxStarterProof(challenge, mark = ROBLOX_STARTER_MARK) {
-  const s = String(challenge || '') + ':' + String(mark || '');
+export function robloxStarterProof(challenge, secret = ROBLOX_STARTER_SECRET) {
+  const s = String(challenge || '') + ':' + String(secret || '');
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);

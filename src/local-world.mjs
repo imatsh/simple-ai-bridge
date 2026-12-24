@@ -13,9 +13,9 @@ import { MINI_GAMES, WHOLE_MENU, isGameTalk, isStopRequest, minecraftMenuLines, 
 import { ALL_BUILD_SHAPES, MAX_SPAN, GAME_SPAN, UNDO_SLOT, UNDO_CAP, shapeBox as fullShapeBox, shapeFills as fullShapeFills, cloneChunks, expandBox, resolveBuildShape } from './full-builds.mjs';
 import { flattenBox, planFlatten, flattenCommands, parseExecuteHit, isAir, blockId } from './flatten.mjs';
 import { miniGamePlan as fullMiniGamePlan, nearPad, arcadeStartCommands, confettiCommands, treasureHidePlan, hotColdHint } from './mc-games.mjs';
-import { starterVillagePlan, hugeFlatCommandIter, starterSurfaceProbeCommands, originFromSurfacePos } from './starter-world.mjs';
+import { starterVillagePlan, hugeFlatCommandIter, starterSurfaceProbeCommands, originFromSurfacePos, starterForceloadCommands, starterVillagePresentCommand, starterDryPadCommands, starterKeepFriendCommands } from './starter-world.mjs';
 import { isWorldBuddyName } from './companion-host.mjs';
-import { summonBuddyCommands, followCommands, waveCommands, flyAlongCommands, unstickCommands, parseEntityPos, playerBuddyTag } from './buddy-mc.mjs';
+import { summonBuddyCommands, followCommands, waveCommands, flyAlongCommands, unstickCommands, parseEntityPos, playerBuddyTag, dismissBuddyCommands } from './buddy-mc.mjs';
 import { collectWorldPackCommands, WORLD_PACKS } from './world-packs.mjs';
 import { splitFillCommand } from './blocks.mjs';
 
@@ -424,7 +424,8 @@ export function createLocalWorld({
   onPlayers = null,
 } = {}) {
   const worldDir = path.join(root, 'worlds', 'private');
-  const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false, runningClientVersion: runningVersion, lastUndo: null, undoStack: [], undoByPlayer: new Map(), activeGame: null, lastPlayer: '', players: [], feedbackOff: false, undoSlot: 0, starterPlaced: false, firstStart: false, buddyOn: false, hunt: null, gameWatch: null, playerWatch: null, buddyWatch: null };
+  const state = { eula: false, running: false, ready: false, starting: false, java: '', javaMajor: 0, message: '', child: null, password: '', version: '', versions: [], log: '', disclosed: false, runningClientVersion: runningVersion, lastUndo: null, undoStack: [], undoByPlayer: new Map(), activeGame: null, lastPlayer: '', players: [], feedbackOff: false, undoSlot: 0, starterPlaced: false, firstStart: false, starterOrigin: { x: 0, y: 64, z: 0 }, buddyOn: false, hunt: null, gameWatch: null, playerWatch: null, buddyWatch: null };
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const chatCool = new Map();
   const gameDir = minecraftDir({ platform, env, home });
   const modeNow = () => (typeof gameMode === 'function' ? gameMode() : gameMode) === 'survival' ? 'survival' : 'creative';
@@ -717,6 +718,7 @@ export function createLocalWorld({
     for (const cmd of flat.cmds || []) await rcon(cmd);
     for (const cmd of fills) await rcon(cmd);
     rememberUndo(name, { box: snapBox, park, game: '' });
+    await keepStarterFriends();
     return { ok: true, shape: id, origin, box };
   }
 
@@ -737,6 +739,7 @@ export function createLocalWorld({
     for (const cmd of flat.cmds || []) await rcon(cmd);
     for (const cmd of planned.cmds) await rcon(cmd);
     rememberUndo(name, { box: snapBox, park, game: '' });
+    await keepStarterFriends();
     return { ok: true, pack: id, name: planned.name, origin, box, size: planned.size, ready: planned.ready, commands: planned.cmds.length };
   }
 
@@ -928,6 +931,7 @@ export function createLocalWorld({
       }
       const password = readPassword();
       state.firstStart = !savedWorldExists(state.version || wanted);
+      state.starterPlaced = false;
       fs.writeFileSync(propsPath(), serverPropertiesText(password, state.version || wanted, modeNow(), typeNow()), { mode: 0o600 });
       state.message = 'Starting ' + (state.version || label) + ' private world...';
       const mem = lowSpec() ? '-Xmx1G' : '-Xmx2G';
@@ -970,6 +974,8 @@ export function createLocalWorld({
         const left = /^\[[^\]]+\] \[Server thread\/INFO\]: ([A-Za-z0-9_]{1,16}) left the game$/.exec(line);
         if (left) {
           state.players = state.players.filter((n) => n !== left[1]);
+          if (state.lastPlayer === left[1]) state.lastPlayer = state.players[0] || '';
+          if (!isWorldBuddyName(left[1])) Promise.resolve(dismissBuddy(left[1])).catch(() => {});
           Promise.resolve(listPlayers()).catch(() => {});
         }
         const chat = CHAT_LINE.exec(line);
@@ -1048,34 +1054,80 @@ export function createLocalWorld({
     return { ok: true, ...view() };
   }
 
+  async function waitRcon(tries = 12) {
+    for (let i = 0; i < tries; i++) {
+      if (await probeRcon()) return true;
+      await sleep(80);
+    }
+    return false;
+  }
+
+  async function blockIs(x, y, z, block) {
+    const out = String(await rcon('execute if block ' + x + ' ' + y + ' ' + z + ' ' + block));
+    return /passed/i.test(out) && !/failed/i.test(out);
+  }
+
   async function findStarterOrigin() {
     const fallback = { x: 0, y: 64, z: 0 };
     if (savedType() === 'flat' || savedType() === 'huge_flat') return fallback;
     try {
+      for (const cmd of starterForceloadCommands()) await rcon(cmd);
       const cmds = starterSurfaceProbeCommands();
       for (const cmd of cmds.slice(0, 3)) await rcon(cmd);
       const pos = parsePlayerPos(await rcon(cmds[3]));
       await rcon(cmds[4]);
-      return originFromSurfacePos(pos, fallback);
+      let origin = originFromSurfacePos(pos, fallback);
+      const wet = await blockIs(origin.x, origin.y, origin.z, 'water')
+        || await blockIs(origin.x, origin.y + 1, origin.z, 'water')
+        || await blockIs(origin.x, origin.y, origin.z, 'kelp')
+        || await blockIs(origin.x, origin.y, origin.z, 'seagrass');
+      if (wet) {
+        origin = { x: origin.x, y: Math.max(origin.y + 1, 63), z: origin.z };
+        for (const cmd of starterDryPadCommands(origin)) await rcon(cmd);
+      }
+      return origin;
     } catch {
       return fallback;
     }
   }
 
+  async function villagePresent(origin) {
+    return blockIs(origin.x, origin.y + 1, origin.z, 'lantern')
+      || blockIs(origin.x, origin.y, origin.z, 'cobblestone');
+  }
+
+  async function keepStarterFriends() {
+    const origin = state.starterOrigin || { x: 0, y: 64, z: 0 };
+    for (const cmd of starterKeepFriendCommands(origin)) await rcon(cmd);
+  }
+
   async function afterReady() {
-    if (state.starterPlaced) return;
-    const marker = path.join(worldDir, 'starter-placed.txt');
-    if (exists(marker) || !state.firstStart) {
-      state.starterPlaced = true;
+    if (state.starterPlaced) {
+      await keepStarterFriends();
       return;
     }
-    const origin = await findStarterOrigin();
-    if (savedType() === 'huge_flat') {
-      for (const cmd of hugeFlatCommandIter(origin)) await rcon(cmd);
+    await waitRcon();
+    const marker = path.join(worldDir, 'starter-placed.txt');
+    const needed = path.join(worldDir, 'starter-needed.txt');
+    if (state.firstStart) {
+      try { fs.writeFileSync(needed, 'needed\n'); } catch { /* the next start can try again */ }
     }
-    const village = starterVillagePlan(origin);
-    for (const cmd of village.cmds) await rcon(cmd);
-    try { fs.writeFileSync(marker, 'placed\n'); } catch { /* the next start can try again */ }
+    const origin = await findStarterOrigin();
+    state.starterOrigin = origin;
+    const shouldPlace = state.firstStart || exists(needed) || (exists(marker) === false && state.firstStart);
+    if (shouldPlace && !(await villagePresent(origin))) {
+      if (savedType() === 'huge_flat' && state.firstStart) {
+        for (const cmd of hugeFlatCommandIter(origin)) await rcon(cmd);
+      }
+      const village = starterVillagePlan(origin);
+      for (const cmd of village.cmds) await rcon(cmd);
+    }
+    const placed = await villagePresent(origin) || shouldPlace;
+    if (placed) {
+      try { fs.writeFileSync(marker, 'placed\n'); } catch { /* the next start can try again */ }
+      try { if (exists(needed)) fs.unlinkSync(needed); } catch { /* ignore */ }
+    }
+    if (placed || exists(marker)) await keepStarterFriends();
     state.starterPlaced = true;
   }
 
@@ -1084,7 +1136,7 @@ export function createLocalWorld({
     const m = String(out || '').match(/:\s*(.*)$/);
     if (!m) {
       Promise.resolve(notifyPlayers()).catch(() => {});
-      return state.players.length ? state.players.slice() : (state.lastPlayer ? [state.lastPlayer] : []);
+      return state.players.slice();
     }
     state.players = m[1].split(',').map((s) => s.trim()).filter((n) => PLAYER_NAME.test(n) && !isWorldBuddyName(n));
     Promise.resolve(notifyPlayers()).catch(() => {});
@@ -1108,7 +1160,10 @@ export function createLocalWorld({
 
   function startPlayerWatch() {
     stopPlayerWatch();
-    state.playerWatch = setInterval(() => { Promise.resolve(listPlayers()).catch(() => {}); }, 2000);
+    state.playerWatch = setInterval(() => {
+      Promise.resolve(listPlayers()).catch(() => {});
+      if (state.starterPlaced) Promise.resolve(keepStarterFriends()).catch(() => {});
+    }, 2000);
     state.playerWatch.unref?.();
     startBuddyWatch();
   }
@@ -1120,7 +1175,7 @@ export function createLocalWorld({
   function startBuddyWatch() {
     stopBuddyWatch();
     state.buddyWatch = setInterval(() => {
-      const names = state.players.length ? state.players.slice() : (state.lastPlayer ? [state.lastPlayer] : []);
+      const names = state.players.slice();
       for (const who of names) {
         if (isWorldBuddyName(who)) continue;
         Promise.resolve(tickBuddy(who)).catch(() => {});
@@ -1131,6 +1186,11 @@ export function createLocalWorld({
   function stopBuddyWatch() {
     if (state.buddyWatch) clearInterval(state.buddyWatch);
     state.buddyWatch = null;
+  }
+
+  async function dismissBuddy(name) {
+    if (!PLAYER_NAME.test(String(name || ''))) return;
+    for (const cmd of dismissBuddyCommands(name)) await rcon(cmd);
   }
 
   async function ensureBuddy(name) {
