@@ -8744,6 +8744,61 @@ describe('Windows live follow-up: friends, insecure chat, and buddy stay', () =>
     assert.match(src, /playersOnline\.has\(entry\.owner\)/);
   });
 
+  test('a still-online player is never dropped from a late companion player list', async () => {
+    const { createLocalWorld } = await import('./src/local-world.mjs');
+    const kit = fakeJarKit('buddy-stay');
+    const online = [];
+    const posted = [];
+    const root = mkTmp();
+    fs.mkdirSync(path.join(root, '.minecraft', 'versions', '1.21.6'), { recursive: true });
+    const world = createLocalWorld({
+      root, fetchImpl: kit.fetchImpl, platform: 'linux', home: root, env: { HOME: root },
+      execFileImpl: (_b, _a, _o, cb) => cb(null, '', 'openjdk version "21.0.2"'),
+      spawnImpl: kit.spawnImpl,
+      rconFactory: () => ({
+        connect: async () => {},
+        send: async (cmd) => {
+          const text = String(cmd);
+          if (text === 'list') {
+            await wait(25);
+            return 'There are ' + online.length + ' of a max of 8 players online: ' + online.join(', ');
+          }
+          if (text.startsWith('data get entity ') && text.endsWith(' Pos')) {
+            await wait(80);
+            const name = text.slice('data get entity '.length, -4);
+            return name + ' has the following entity data: [4.0d, 75.0d, 6.0d]';
+          }
+          return 'ok';
+        },
+        close() {},
+      }),
+      onPlayers: async (rows) => { posted.push(rows.map((r) => r.name)); },
+    });
+    assert.equal((await world.acceptEula()).ok, true);
+    assert.equal((await world.start('1.21.6')).ok, true);
+    kit.emit('[12:00:00] [Server thread/INFO]: Done (1.0s)! For help, type "help"');
+    await wait(40);
+    online.push('KidB');
+    kit.emit('[12:00:01] [Server thread/INFO]: KidB joined the game');
+    await wait(40);
+    world.listPlayers();
+    await wait(40);
+    online.push('KidA');
+    kit.emit('[12:00:02] [Server thread/INFO]: KidA joined the game');
+    await wait(40);
+    online.push('Buddy_KidA');
+    kit.emit('[12:00:03] [Server thread/INFO]: Buddy_KidA joined the game');
+    await wait(900);
+    const missingA = posted.filter((names) => names.includes('KidB') && !names.includes('KidA'));
+    assert.equal(missingA.length, 0, 'late lists omitted KidA while KidA was online: ' + JSON.stringify(posted));
+    online.splice(online.indexOf('KidA'), 1);
+    online.splice(online.indexOf('Buddy_KidA'), 1);
+    kit.emit('[12:00:08] [Server thread/INFO]: KidA left the game');
+    await wait(400);
+    assert.ok(posted.some((names) => names.includes('KidB') && !names.includes('KidA')), 'KidA leave still updates the companion list');
+    await world.stop();
+  });
+
   test('approved licence headings keep the free homes line and rename only the larger-business spots', () => {
     const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
     const home = fs.readFileSync(path.join(ROOT, 'docs', 'index.html'), 'utf8');

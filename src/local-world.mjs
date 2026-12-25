@@ -968,14 +968,14 @@ export function createLocalWorld({
             state.lastPlayer = joined[1];
             if (!state.players.includes(joined[1])) state.players.push(joined[1]);
             Promise.resolve(ensureBuddy(joined[1])).catch(() => {});
+            Promise.resolve(listPlayers()).catch(() => {});
           }
-          Promise.resolve(listPlayers()).catch(() => {});
         }
         const left = /^\[[^\]]+\] \[Server thread\/INFO\]: ([A-Za-z0-9_]{1,16}) left the game$/.exec(line);
-        if (left) {
+        if (left && !isWorldBuddyName(left[1])) {
           state.players = state.players.filter((n) => n !== left[1]);
           if (state.lastPlayer === left[1]) state.lastPlayer = state.players[0] || '';
-          if (!isWorldBuddyName(left[1])) Promise.resolve(dismissBuddy(left[1])).catch(() => {});
+          Promise.resolve(dismissBuddy(left[1])).catch(() => {});
           Promise.resolve(listPlayers()).catch(() => {});
         }
         const chat = CHAT_LINE.exec(line);
@@ -1048,6 +1048,7 @@ export function createLocalWorld({
     state.feedbackOff = false;
     stopGameWatch();
     stopPlayerWatch();
+    playerSyncGen += 1;
     state.players = [];
     Promise.resolve(notifyPlayers()).catch(() => {});
     state.message = 'The private world is stopped.';
@@ -1161,27 +1162,47 @@ export function createLocalWorld({
     state.starterPlaced = true;
   }
 
-  async function listPlayers() {
-    const out = await rcon('list');
-    const m = String(out || '').match(/:\s*(.*)$/);
-    if (!m) {
-      Promise.resolve(notifyPlayers()).catch(() => {});
-      return state.players.slice();
+  let playerSyncGen = 0;
+  let listPlayersChain = Promise.resolve([]);
+
+  function listPlayers() {
+    const run = listPlayersChain.then(() => listPlayersNow(), () => listPlayersNow());
+    listPlayersChain = run.then((rows) => rows, () => state.players.slice());
+    return run;
+  }
+
+  async function listPlayersNow() {
+    const gen = playerSyncGen;
+    if (!state.running) {
+      state.players = [];
+      await notifyPlayers();
+      return [];
     }
-    state.players = m[1].split(',').map((s) => s.trim()).filter((n) => PLAYER_NAME.test(n) && !isWorldBuddyName(n));
-    Promise.resolve(notifyPlayers()).catch(() => {});
+    const out = await rcon('list');
+    if (gen !== playerSyncGen || !state.running) return state.players.slice();
+    const m = String(out || '').match(/:\s*(.*)$/);
+    if (m) state.players = m[1].split(',').map((s) => s.trim()).filter((n) => PLAYER_NAME.test(n) && !isWorldBuddyName(n));
+    await notifyPlayers();
     return state.players.slice();
   }
 
   async function notifyPlayers() {
     if (typeof onPlayers !== 'function') return;
+    const gen = playerSyncGen;
+    const names = state.running ? state.players.slice() : [];
     const rows = [];
-    for (const name of state.players) {
+    for (const name of names) {
       let pos;
       try { pos = parsePlayerPos(await rcon('data get entity ' + name + ' Pos')) || undefined; } catch { pos = undefined; }
       rows.push(pos ? { name, pos } : { name });
     }
-    await onPlayers(rows);
+    if (gen !== playerSyncGen) {
+      if (!state.running) await onPlayers([]);
+      return;
+    }
+    const latest = state.running ? state.players.slice() : [];
+    if (latest.length !== names.length || latest.some((name, i) => name !== names[i])) return;
+    await onPlayers(state.running ? rows : []);
   }
 
   function playersNow() {

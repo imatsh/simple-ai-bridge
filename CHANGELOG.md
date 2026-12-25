@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Clearer AI status words: No AI Mode, Paid AI off, and Free replies.
 
 ### Fixed
+- **Real buddy stays**: overlapping private-world player-list updates no longer post a late list that omits a player who is still online, so that player's real buddy is not quit and rejoined.
 - **Real buddy join**: the app posts the private-world player list to the companion, so one real buddy per player joins on its own and leaves when the player leaves.
 - **Buddy movement**: follow stays on the ground unless flying was asked for, and the buddy no longer reports flying while following.
 - **Starter friends**: first-start NPCs spawn in open space at the real surface, so they do not suffocate in a wall.
