@@ -2,7 +2,7 @@
 // 5-Minute Setup Wizard & Health Check.
 //   node setup.mjs           interactive wizard (writes config.json)
 //   node setup.mjs --check   non-interactive diagnostics (exit code 1 if anything FAILS)
-//   node setup.mjs --yes     accept all defaults (demo mode, Safe $0 Mode) and write config.json
+//   node setup.mjs --yes     accept all defaults (demo mode, No AI Mode) and write config.json
 import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
@@ -81,8 +81,8 @@ export async function healthCheck({ dir = ROOT } = {}) {
   else if (ai.openai?.baseUrl) log('pass', 'AI provider', 'OpenAI-compatible: ' + ai.openai.baseUrl);
   else if (ai.ollama?.enabled) log('pass', 'AI provider', 'Local Ollama ($0) at ' + (ai.ollama.baseUrl || 'http://localhost:11434'));
   else if (ai.allowEnvKeyFallback === true && spotted.length) log('pass', 'AI provider', 'using the key from your PC environment (' + spotted.join(', ') + ') because you opted in; cap $' + config.spendCapUsd);
-  else log('pass', 'AI provider', 'Safe $0 Mode (No API Key): nothing is sent to any AI service; triggers, starter worlds and the offline judge all work');
-  if (spotted.length && ai.allowEnvKeyFallback !== true) log('pass', 'Existing key on this PC ignored', spotted.join(', ') + ' found in your environment but NOT used (Safe $0 Mode). To use it, set "ai": { "allowEnvKeyFallback": true } in config.json');
+  else log('pass', 'AI provider', 'No AI Mode: nothing is sent to any AI service; triggers, starter worlds and the offline judge all work');
+  if (spotted.length && ai.allowEnvKeyFallback !== true) log('pass', 'Existing key on this PC ignored', spotted.join(', ') + ' found in your environment but NOT used (No AI Mode). To use it, set "ai": { "allowEnvKeyFallback": true } in config.json');
   log(typeof globalThis.WebSocket === 'function' ? 'pass' : 'warn', 'WebSocket (Twitch chat, OBS, Discord bot)', typeof globalThis.WebSocket === 'function' ? 'built in' : 'needs Node.js 22 or newer; everything else works');
   const dc = config.discord || {};
   if (dc.webhookUrl) { try { validateWebhookUrl(dc.webhookUrl); log('pass', 'Discord webhook', 'set (free auto-posts)'); } catch (e) { log('fail', 'Discord webhook', e.message); } }
@@ -128,7 +128,7 @@ async function runWizard() {
   const defaults = args.has('--yes');
   const { ask, close } = await makeAsker(defaults);
   console.log('\nWelcome to Simple AI Bridge! This takes about 5 minutes. Press Enter to accept [defaults].\n');
-  console.log('You start in Safe $0 Mode: no AI key needed, nothing is sent to any AI service, and nothing can cost money.\n');
+  console.log('You start in No AI Mode: no AI key needed, nothing is sent to any AI service, and nothing can cost money.\n');
   const existing = process.env.CONNECTOR_CONFIG || path.join(ROOT, 'config.json');
   let old = {};
   if (fs.existsSync(existing)) {
@@ -164,12 +164,12 @@ async function runWizard() {
   else { const keep = Math.min(Math.max(0, Number.isFinite(strictNumber(base.spendCapUsd)) ? strictNumber(base.spendCapUsd) : 0), MAX_CAP_USD); cfg.spendCapUsd = keep; console.log('     "' + String(capAns).slice(0, 20) + '" is not a plain number from 0 to ' + MAX_CAP_USD + ', so the cap stays $' + keep + '.'); }
   cfg.pgSafe = (await ask('6/7  Keep PG / Sponsor-Safe mode on? y/n', base.pgSafe ? 'y' : 'n')).toLowerCase().startsWith('y');
 
-  console.log('\n7/7  AI brain (optional). The default is Safe $0 Mode, which needs nothing.');
+  console.log('\n7/7  AI brain (optional). The default is No AI Mode, which needs nothing.');
   const spotted = envKeysSpotted();
   if (spotted.length) {
-    const a = (await ask('We spotted an existing key on your PC (' + spotted.join(', ') + ') — stay in Safe $0 Mode (default) or opt in to use it? [stay/use]', 'stay')).toLowerCase();
+    const a = (await ask('We spotted an existing key on your PC (' + spotted.join(', ') + ') — stay in No AI Mode (default) or opt in to use it? [stay/use]', 'stay')).toLowerCase();
     cfg.ai.allowEnvKeyFallback = /^(u|o|y)/.test(a);
-    console.log(cfg.ai.allowEnvKeyFallback ? '     OK: that key will be used, always within your $' + cfg.spendCapUsd + ' daily cap.' : '     OK: staying in Safe $0 Mode. That key will not be read.');
+    console.log(cfg.ai.allowEnvKeyFallback ? '     OK: that key will be used, always within your $' + cfg.spendCapUsd + ' daily cap.' : '     OK: staying in No AI Mode. That key will not be read.');
   }
   if ((await ask('     Look for a free local Ollama on this PC? y/n', 'n')).toLowerCase().startsWith('y')) {
     const d = await detectOllama({ baseUrl: process.env.OLLAMA_HOST });
@@ -178,7 +178,7 @@ async function runWizard() {
       if ((await ask('     Use it? Free, runs on your own PC. y/n', 'y')).toLowerCase().startsWith('y')) cfg.ai.ollama = { ...cfg.ai.ollama, enabled: true, baseUrl: d.baseUrl, model: d.models[0] || '' };
     } else console.log('     ' + (d.error || 'Ollama not found.') + ' You can try again later from the web page.');
   }
-  const key = (await ask('     Paste a Gemini API key (optional, Enter = ' + (base.ai?.gemini?.apiKey ? 'keep the saved one' : 'stay in Safe $0 Mode') + '). It stays in config.json on this computer only', '')).trim();
+  const key = (await ask('     Paste a Gemini API key (optional, Enter = ' + (base.ai?.gemini?.apiKey ? 'keep the saved one' : 'stay in No AI Mode') + '). It stays in config.json on this computer only', '')).trim();
   if (key) cfg.ai.gemini.apiKey = key;
   const hook = (await ask('     Discord webhook URL for free recap / scorecard posts (optional, Enter = skip)', '')).trim();
   if (hook) { try { cfg.discord.webhookUrl = validateWebhookUrl(hook).url; console.log('     OK: Discord posts are on.'); } catch (e) { console.log('     Skipped: ' + e.message); } }
@@ -187,7 +187,7 @@ async function runWizard() {
   catch (e) { console.error('\nCould not save ' + existing + ': ' + e.message); process.exit(1); }
   console.log('\nSaved ' + existing);
   await healthCheck();
-  console.log('Next: double-click Start-SimpleAIBridge (or run  node server.mjs ) then open http://localhost:' + cfg.port + '/\n');
+  console.log('Next: double-click 01 - DOUBLE CLICK TO START.bat on Windows (or run  node server.mjs ) then open http://localhost:' + cfg.port + '/\n');
 }
 
 const isMain = process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;

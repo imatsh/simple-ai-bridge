@@ -393,6 +393,44 @@ function megaCollab(o, { pg }) {
   };
 }
 
+/** A large flat grass pad. The helper only plans the fills; each fill stays under the block limit. */
+export function hugeFlatPlan({ x = 0, y = 64, z = 0, size = 256 } = {}) {
+  const raw = Math.round(Number(size) || 256);
+  if (!Number.isFinite(raw) || raw < 1) throw new Error('That flat world size must be a plain number.');
+  const n = Math.max(32, raw);
+  const half = Math.floor(n / 2);
+  return {
+    id: 'huge_flat',
+    size: n + ' x ' + n,
+    bounds: { x1: x - half, y1: y - 1, z1: z - half, x2: x + half, y2: y, z2: z + half },
+    block: 'grass_block',
+  };
+}
+
+export const PACK_READY = {
+  family_flat: 'a family area with plots, homes, paths, chests, and a campfire',
+  fort_battle: 'two team forts, a moat, and a bridge',
+  streamer_stage: 'a stage, screen, podium, and seats',
+  mega_collab: 'a plaza, hall, cabins, and banners',
+};
+
+/** Record the same fill/setblock commands the Pro pack builder would send, without talking to Minecraft yet. */
+export async function collectWorldPackCommands(pack, origin, { pg = true, extraBlocks = false } = {}) {
+  const def = own(WORLD_PACKS, pack);
+  if (!def) return null;
+  const cmds = [];
+  const conn = {
+    isPgSafe: () => !!pg,
+    extraBlocksOk: () => !!extraBlocks,
+    signFormat: 'snbt',
+    command: async (c) => { cmds.push(String(c)); return 'ok'; },
+  };
+  const plan = def.plan(origin, { pg: !!pg });
+  const b = new Builder(conn, { pg: !!pg });
+  await plan.build(b);
+  return { id: pack, name: def.name, description: def.description, size: def.size, height: def.height, bounds: plan.bounds, spawn: plan.spawn, cmds, stats: b.stats(), ready: PACK_READY[pack] || def.description };
+}
+
 export const WORLD_PACKS = {
   family_flat: { name: 'Family Flat Builder Pack', size: '113 x 113', height: 17, plan: familyFlat,
     description: 'A lantern-lit cobblestone and oak plaza with campfires and benches, flower-lined country roads, and four huge 40x40 grass plots with fences, corner lamp posts, welcome signs and stocked starter chests.' },

@@ -1,6 +1,6 @@
 # Simple AI Bridge
 
-> Connect any AI (or none) to a Minecraft Java server, with Bedrock players joining through Geyser. Pure Node.js ES modules, zero npm dependencies, no telemetry. The web UI only listens on 127.0.0.1 by default. It starts in Safe $0 Mode: no key, nothing sent to any AI service.
+> Connect any AI (or none) to a Minecraft Java server, with Bedrock players joining through Geyser. Pure Node.js ES modules, zero npm dependencies, no telemetry. The web UI only listens on 127.0.0.1 by default. It starts in free local mode: no key, nothing sent to any AI service.
 
 Version 1.0.0. Runtime: Node.js 20+ (22+ for the WebSocket features: Twitch chat, OBS, Discord bot). No install step, no build step.
 
@@ -16,7 +16,10 @@ Live Paper 1.21.6 playtest + GitHub release polish, each with tests in the "v0.9
 ## New in v0.9.2
 Public-release pack audit + $0 Local Learning, each with tests in the "v0.9.2" suite of test.mjs.
 - [src/referees.mjs](src/referees.mjs): backend referees (Referees class): Parkour Sprint Emerald Finish Pad winner + times + fireworks (onFinishPad), Floor Is Lava "touched the lava" checks after a 10 s grace (touchedLava, LAVA_GRACE_MS) with survivors, Team Build-Off vote count on the Red / Blue voting pads (own team's pad does not count), Zombie Wave Defense PG-Safe / Peaceful heads-up, keepInventory on (restored after), mobs cleared + time set day on Stop, victory fireworks. Timers are unref()'d.
-- [src/local-learning.mjs](src/local-learning.mjs): $0 Local Learning: ONE shared lesson notebook (data/lessons.json, max 50 x 160 chars, topics, worked / failed, learnedBy, de-duplicated, oldest pruned) for every connected AI companion; JSON / Markdown export and safe JSON import. Never calls any network or paid AI.
+- [src/local-learning.mjs](src/local-learning.mjs): Local Learning: ONE shared lesson notebook on this computer, with no count or length cap, free topics, packet import, and duplicate packets ignored. JSON / Markdown export and safe JSON import. Never calls any network or paid AI.
+- [src/companion-host.mjs](src/companion-host.mjs): starts the real buddy with the app and forwards local buddy calls.
+- [src/extra-blocks.mjs](src/extra-blocks.mjs): redstone and admin blocks a parent can allow per profile.
+- [src/learning-setup.mjs](src/learning-setup.mjs): learning folder choice and Open folder.
 - MCP tools: remember_lesson {text, topic, outcome, learnedBy} and get_lessons {topic, limit} (check before retrying a tricky game).
 - GET /api/lessons, POST /api/lessons {text, topic, outcome, learnedBy}, DELETE /api/lessons, GET /api/lessons/export?format=json|md (attachment download), POST /api/lessons/import {json}; GET /api/referee, POST /api/referee/votes.
 - src/arenas.mjs: Team Build-Off arena (buildOffArena, buildOffLayout, BUILD_THEMES, pickTheme), Zombie fort ring (zombieFort, fortLayout), Floor Is Lava islands 2 high, Treasure Hunt with rounds and per-player warmer / colder hints (endHunt). POST /api/arena also takes kind build_off | zombie_fort.
@@ -73,7 +76,7 @@ Runtime files are created on demand (not in the download): data/, highlights-cha
 - [mcp-stdio.mjs](mcp-stdio.mjs): Connect My AI for stdio MCP apps (Claude Desktop). Pipes JSON-RPC lines from stdin to http://127.0.0.1:<port>/mcp and prints the answers. Talks only to this computer; no dependencies.
 - [.gitattributes](.gitattributes): line-ending rules (the .bat launcher keeps Windows CRLF).
 - [wait-for-bridge.mjs](wait-for-bridge.mjs): launcher helper. Uses the port from its argument, PORT, or config.json (default 3850). Polls http://127.0.0.1:<port>/api/status every 0.5 s (max 60 s), then opens your browser. Talks only to this computer.
-- [Start-SimpleAIBridge.bat](Start-SimpleAIBridge.bat), [Start-SimpleAIBridge.command](Start-SimpleAIBridge.command), [start-simple-ai-bridge.sh](start-simple-ai-bridge.sh): launchers for Windows, macOS and Linux. They check Node.js 20+, print the install command if needed (winget / brew / package manager / nvm), and install nothing themselves.
+- [01 - DOUBLE CLICK TO START.bat](01%20-%20DOUBLE%20CLICK%20TO%20START.bat), [Start-SimpleAIBridge.command](Start-SimpleAIBridge.command), [start-simple-ai-bridge.sh](start-simple-ai-bridge.sh): launchers for Windows, macOS and Linux. They check Node.js 20+, print the install command if needed (winget / brew / package manager / nvm), and install nothing themselves.
 - [scripts/build-release.mjs](scripts/build-release.mjs): 1-command release builder (pure Node zip writer + SHA256SUMS.txt) into dist-release/. Zips only the files on its release allowlist (RELEASE_ROOT_FILES + RELEASE_DIRS); never includes config.json, data/, .env, *.bak, logs, node_modules or .git, and stops if a file looks like it holds a real key or a personal detail (generic patterns only, no name lists). No network.
 - [packs/](packs/): the 12 built-in Free Add-On Packs as plain JSON (7 co-op mini-games coop-*.json, 5 AI buddy personalities persona-*.json). Data only, checked by src/addon-packs.mjs before use.
 - [llms.txt](llms.txt): this file.
@@ -97,7 +100,7 @@ Runtime files are created on demand (not in the download): data/, highlights-cha
 - [src/budget.mjs](src/budget.mjs): spend cap, Eco-Mode and the daily limit.
 - [src/license.mjs](src/license.mjs): edition, trial and key-shape checks, all local (never phones home).
 - [src/features.mjs](src/features.mjs): players, guests, undo snapshots, pets, pranks, PG filter (Kids-Safe block allowlist), weather.
-- [src/ai-client.mjs](src/ai-client.mjs): Gemini, OpenAI-compatible and Ollama clients plus Safe $0 Mode. Environment keys are ignored unless you opt in.
+- [src/ai-client.mjs](src/ai-client.mjs): Gemini, OpenAI-compatible and Ollama clients plus free local mode. Environment keys are ignored unless you opt in.
 - [src/spend-sim.mjs](src/spend-sim.mjs): "What Would Tonight Cost?" dry-run simulator (no calls).
 - [src/stream-hooks.mjs](src/stream-hooks.mjs): stream events, cooldowns, the PAUSE / cancel control deck, and anonymous read-only Twitch chat.
 - [src/world-memory.mjs](src/world-memory.mjs): event feed, landmarks, reading signs and chests.
@@ -143,7 +146,7 @@ Runtime files are created on demand (not in the download): data/, highlights-cha
 - Webhooks: the secret is read from the X-Webhook-Secret (or X-Bridge-Secret) header or ?secret=, compared in constant time.
 - MCP: requests with a bad id, non-object params or non-object arguments get JSON-RPC -32602; argument problems come back as isError tool results. At most 32 live /api/events streams (503 beyond that).
 - MCP tools added: remember_note, list_notes, forget_note, world_brief (53 tools in total).
-- Defaults changed: stream.allowChatTriggers false (viewer chat commands are opt-in; the members-only Discord bot is its own opt-in), boredom off, a $0 cap blocks every paid model call (only the local Ollama counts as free), studio TTS is charged at tts.usdPer1kChars and blocked in Safe $0 Mode, collab.maxGiftsPerMinute (default 20) turns extra gifts into fireworks.
+- Defaults changed: stream.allowChatTriggers false (viewer chat commands are opt-in; the members-only Discord bot is its own opt-in), boredom off, a $0 cap blocks every paid model call (only the local Ollama counts as free), studio TTS is charged at tts.usdPer1kChars and blocked in free local mode, collab.maxGiftsPerMinute (default 20) turns extra gifts into fireworks.
 - A real server that can't be reached is reported as "disconnected" (retried every 10 s); there is no silent switch to the demo world.
 
 ## Local endpoints added in v0.8
@@ -165,7 +168,7 @@ All on this computer only, except /remote and /api/remote/*, which a phone on yo
 - GET/POST /api/dryrun: Dry-Run Preview (commands go to the demo world and are reported in the feed).
 - GET /api/presets, POST /api/presets/apply {id}: the four vibes.
 - GET /api/preflight, POST /api/preflight/fix {id}: the Go-Live Check.
-- GET/POST /api/secrets, POST /api/safe-zero: Secrets Hidden and Safe $0 switches.
+- GET/POST /api/secrets, POST /api/safe-zero: Secrets Hidden and No AI Mode switches.
 - GET /api/overlays, POST /api/overlay/test: overlay links and the Fire Test Alert broadcast over /api/events.
 - GET /api/ai-prompt: the Copy AI Setup Prompt text (no secrets).
 - POST /api/connection/save {host, port, password}: saves RCON details to config.json (blank password keeps the old one).
@@ -178,9 +181,11 @@ Nothing below happens unless you turn that feature on. There is no telemetry, no
 
 1. Your chosen AI provider, only when you add a key or opt in:
    - Gemini: https://generativelanguage.googleapis.com
-   - an OpenAI-compatible base URL you set (ai.openai.baseUrl)
+   - an OpenAI-compatible base URL you set (ai.openai.baseUrl), including https://api.openai.com and https://api.x.ai
+   - Anthropic: https://api.anthropic.com
+   - Key pages linked from setup: https://aistudio.google.com/apikey, https://platform.openai.com/api-keys, https://console.anthropic.com/settings/keys, https://console.x.ai/
    - a local Ollama (default http://localhost:11434), which may only be on this computer or your home network
-2. Optional persona voices: POST {baseUrl}/audio/speech to the OpenAI-compatible speech endpoint you configure. It counts towards the spend cap and is blocked in Safe $0 Mode.
+2. Optional persona voices: POST {baseUrl}/audio/speech to the OpenAI-compatible speech endpoint you configure. It counts towards the spend cap and is blocked in free local mode.
 3. Discord, only if configured:
    - your webhook URL (strictly https://discord.com or https://discordapp.com /api/webhooks/...)
    - https://discord.com/api/v10 for bot replies
@@ -189,9 +194,11 @@ Nothing below happens unless you turn that feature on. There is no telemetry, no
 5. Twitch chat, read-only and anonymous: wss://irc-ws.chat.twitch.tv:443, only when you connect your channel or link a collab guest's channel.
 6. Live weather: https://api.open-meteo.com, only if you set weather.latitude / longitude and use real-weather sync.
 7. Your Minecraft server: RCON over TCP to the host and port you configure (also used by Check My Server's optional connection test).
-8. OBS: the OBS WebSocket address you configure (default ws://127.0.0.1:4455). Only ws:// on this computer (127.0.0.1, ::1, localhost) is accepted; it reconnects every 10 s if OBS closes.
+8. OBS: the OBS WebSocket address you configure (default ws://127.0.0.1:4455).
+9. Minecraft private world setup, only after the EULA is accepted: https://piston-meta.mojang.com and https://piston-data.mojang.com. The page may link to https://adoptium.net for Java 21. Only ws:// on this computer (127.0.0.1, ::1, localhost) is accepted; it reconnects every 10 s if OBS closes.
+10. Controller setup, only after a parent PIN: https://maven.fabricmc.net for the Fabric installer, and https://api.modrinth.com plus https://cdn.modrinth.com for Controlify, Fabric API, and YACL.
 
-Every fetch and WebSocket above, and the RCON connection, goes through the OutboundLog in src/peace-of-mind.mjs, so the Safety Card shows each outside host contacted this session (0 in Safe $0 Mode). The Phone / Tablet Remote is inbound only (devices on your home network connect to you), and Free Add-On Packs never contact anything.
+Every fetch and WebSocket above, and the RCON connection, goes through the OutboundLog in src/peace-of-mind.mjs, so the Safety Card shows each outside host contacted this session (0 in free local mode). The Phone / Tablet Remote is inbound only (devices on your home network connect to you), and Free Add-On Packs never contact anything.
 
 The test suite replaces network access with mocks. A guard fails the run if any test tries to reach a non-local address.
 
@@ -211,11 +218,11 @@ The test suite replaces network access with mocks. A guard fails the run if any 
 - The Global Lag Shield caps mobs and explosions across all streamer chats and swaps the extra for fireworks (src/collab-smp.mjs, LagShield).
 - Check My Server is REST-only (the AI has no tool for it) and always writes server.properties.bak.<time> first.
 - Stream Deck links answer only requests from 127.0.0.1 / ::1 and need the token. Rotating it cancels every old link (src/streamdeck.mjs).
-- Vibes switch on Safe $0 Mode by setting a flag, not by deleting keys (src/ai-client.mjs, forceSafeZero).
+- Vibes switch on free local mode by setting a flag, not by deleting keys (src/ai-client.mjs, forceSafeZero).
 - Add-On Packs are data, never code: unknown fields are rejected and every command is built from allowlists (src/addon-packs.mjs, validateAddonPack, checkRawCommand).
 - Requests from any address other than this computer are refused before routing, whatever host or HOST the server binds to. The only exceptions are RFC 1918 private addresses reaching /remote and /api/remote/* when the remote is on, and /relay when sabotage.allowLocalRelay is true; the Host header must then be a plain IP (server.mjs, the guard at the top of the request handler).
 - Remote phones never see or fire the skin_reset trigger; trigger names and viewer names go through the PG text filter.
-- Licence: Simple AI Bridge is free in the Home lane; Streamer Pro is a 30-day free trial, then A$5/month or A$80 lifetime, with a licence key entered in the dashboard (POST /api/license/activate). No licence server is contacted.
+- Licence: Simple AI Bridge is free for homes and small businesses under the PolyForm Small Business License 1.0.0. There is no trial timer, no price, and no licence check. No licence server is contacted.
 - The Safe Debug Report removes keys, tokens, passwords, IP addresses and home-folder user names (src/peace-of-mind.mjs, redact).
 
 ## Run the tests
@@ -223,17 +230,26 @@ The test suite replaces network access with mocks. A guard fails the run if any 
     npm test          # same as: node test.mjs (all tests, no network, no real AI keys)
     node setup.mjs --check
 
-The suite covers Safe $0 Mode, budget caps, RCON chunking and undo, Discord (mocked), SSRF guards, Mega Collab targeting, the Lag Shield, whitelist injection attempts, fuzzing, the zero-personal-info scanner over the docs, public/ and src/, and a guard that fails if any test tries to reach the internet.
+The suite covers free local mode, budget caps, RCON chunking and undo, Discord (mocked), SSRF guards, Mega Collab targeting, the Lag Shield, whitelist injection attempts, fuzzing, the zero-personal-info scanner over the docs, public/ and src/, and a guard that fails if any test tries to reach the internet.
 
 ## Calm v1 shell
 
 - [public/calm.html](public/calm.html), [public/calm.css](public/calm.css) and [public/calm.js](public/calm.js): GET / and GET /calm. The older dashboard stays at /index.html and is linked from the parent screen.
 - [locales/en.json](locales/en.json), [locales/es.json](locales/es.json) and [locales/pt-BR.json](locales/pt-BR.json): GET /locales/<name>.json. Any other safe name.json dropped in locales/ is served too. [src/locales-pack.mjs](src/locales-pack.mjs) checks key parity.
 - [src/calm-api.mjs](src/calm-api.mjs), [src/calm-store.mjs](src/calm-store.mjs), [src/calm-safety.mjs](src/calm-safety.mjs): setup, salted parent PIN, input and output filters, bedtime, play timer, local safety log. No upload.
+- [src/fresh-start.mjs](src/fresh-start.mjs): on the first launch of this update, deletes this app's own saved files inside its data folder. It does not touch config.json, Minecraft worlds, or any file outside that folder. No network.
 - [src/minecraft-lan.mjs](src/minecraft-lan.mjs): Open to LAN notes on UDP 224.0.2.60 port 4445, with a short timeout.
 - [src/roblox-cloud.mjs](src/roblox-cloud.mjs): Open Cloud messages capped at 1 KiB, MemoryStore TTL, backoff after HTTP 429. [roblox/SimpleAIBridge.luau](roblox/SimpleAIBridge.luau) and [roblox/starter.rbxlx](roblox/starter.rbxlx) filter AI lines and keep NPC chat in RAM for the visit.
+- [src/roblox-handshake.mjs](src/roblox-handshake.mjs): Roblox connected stays off until the running starter completes the local handshake. GET /api/calm/roblox/hello gives a challenge, not a reusable copy id.
 - [src/local-ai.mjs](src/local-ai.mjs): Ollama native /api/chat, Qwen3 think handling, and a local look for LM Studio and Jan.
-- [src/motion.mjs](src/motion.mjs), [src/skills.mjs](src/skills.mjs), [src/builds.mjs](src/builds.mjs), [src/catalog.mjs](src/catalog.mjs), [src/arcade.mjs](src/arcade.mjs): movement, data-only skills, undo, the $0 menu, and mini-games.
+- [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt): Node.js v22.24.0 MIT notice for the portable runtime.
+- [src/local-world.mjs](src/local-world.mjs): private Java world on this PC. Downloads Mojang's official server jar from piston-meta.mojang.com and piston-data.mojang.com only after the EULA is accepted, checks SHA-1, binds 127.0.0.1, and keeps worlds outside the settings folder. Java 21 can come from the Minecraft Launcher runtime. If Java is missing, the page links to adoptium.net. A mate world needs a parent PIN.
+- POST /api/calm/roblox/ping and POST /api/calm/roblox/chat: localhost only. A recent ping marks the game connected. Chat goes through the safety and personal-details filter. Ping replies can carry pending Calm Home starter actions.
+- [src/mini-games.mjs](src/mini-games.mjs) and [src/roblox-starter.mjs](src/roblox-starter.mjs): playable starter mini-games, riddle checks, Roblox protected names, and the Calm Home starter queue. POST /api/calm/starter and GET /api/calm/starter-status run a pack in the connected game or ask to connect a game first.
+- [src/full-builds.mjs](src/full-builds.mjs), [src/flatten.mjs](src/flatten.mjs), [src/mc-games.mjs](src/mc-games.mjs), [src/starter-world.mjs](src/starter-world.mjs), [src/buddy-mc.mjs](src/buddy-mc.mjs): fuller builds, ground levelling, full-scale Minecraft mini-games, first-start starter areas, and the moving Minecraft buddy.
+- [src/block-pack.mjs](src/block-pack.mjs), [src/home-play.mjs](src/home-play.mjs), [src/controller.mjs](src/controller.mjs): the block pack, Simple home play choices, and opt-in controller setup. After a parent PIN, controller setup may download from maven.fabricmc.net, api.modrinth.com, and cdn.modrinth.com. github.com is named for Controllable and Controlify. No mod is downloaded unless a parent opts in.
+- [src/launch.mjs](src/launch.mjs): allowlisted launch of Ollama, Minecraft Launcher, and roblox/starter.rbxlx. Unknown targets are refused. A missing app does not stop the server. A saved OpenAI key uses api.openai.com only after the parent saves that key. If Ollama is missing, the page links to ollama.com/download. A missing Minecraft Launcher links to www.minecraft.net/download. A missing Roblox Studio links to create.roblox.com.
+- [src/motion.mjs](src/motion.mjs), [src/skills.mjs](src/skills.mjs), [src/builds.mjs](src/builds.mjs), [src/catalog.mjs](src/catalog.mjs), [src/roblox-blocks.mjs](src/roblox-blocks.mjs), [src/arcade.mjs](src/arcade.mjs): movement, data-only skills, undo, the $0 menu, Roblox parts and materials, and mini-games. Starter skills live in skills/*.json.
 - [src/carnival.mjs](src/carnival.mjs): Ferris wheel and minecart loop. Minecraft stays on a square grid. Roblox uses a HingeConstraint.
 - [src/voice-offline.mjs](src/voice-offline.mjs): optional voice, off unless a parent turns it on. No voice files are required.
 - [src/updates.mjs](src/updates.mjs): manual update check only, against api.github.com, and only after the parent button.

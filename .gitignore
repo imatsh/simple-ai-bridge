@@ -12,6 +12,9 @@ config.*.json
 # Runtime data: budget, licence, whitelist, collab passes, world memory, thumbnails, Discord settings
 data/
 
+# Private Minecraft worlds and the downloaded official server file. Never commit server.jar.
+worlds/
+
 # Check My Server backups and temp files
 *.bak
 *.bak.*

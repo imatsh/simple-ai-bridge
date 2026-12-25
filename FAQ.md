@@ -4,10 +4,10 @@
 The bridge is free. AI costs depend on the model you plug in. Chat goes to a free model, and lots of fun actions are **Zero-Credit Instant Triggers** that never call an AI. Chat and donation triggers, world packs, sabotage, the offline judge and browser voices are free too. Set `spendCapUsd` for a daily limit. At 80%, Eco-Mode shortens replies; at 100% the AI rests while triggers keep working. The meter shows rough estimates; the AI's real reported usage replaces each estimate once a call finishes.
 
 ## Can I use it for free?
-Yes. The default is **Safe $0 Mode**: no key, nothing sent to any AI service, nothing that can cost money. The demo world, triggers, starter worlds, chat triggers, sabotage and the offline judge all work, and the AI buddy answers with built-in witty lines. Add Gemini's free tier (limits change, so check https://ai.google.dev) or opt in to Ollama on your own PC whenever you like.
+Yes. The default is **free local mode**: no key, nothing sent to any AI service, nothing that can cost money. The demo world, triggers, starter worlds, chat triggers, sabotage and the offline judge all work, and the AI buddy answers with built-in witty lines. Add Gemini's free tier (limits change, so check https://ai.google.dev) or opt in to Ollama on your own PC whenever you like.
 
-## What is Safe $0 Mode?
-It is what you get with no key, and also what the bridge falls back to if a paid key hits its cap, errors or is rate-limited mid-stream. The game never crashes, every Zero-Credit trigger keeps working, and the top-bar pill says so (`Safe $0 Mode (No API Key)` or `Cap Hit → Safe $0 Mode Active`). It recovers by itself after a short cooldown.
+## What is free local mode?
+It is what you get with no key, and also what the bridge falls back to if a paid key hits its cap, errors or is rate-limited mid-stream. The game never crashes, every Zero-Credit trigger keeps working, and the top-bar pill says so (`free local mode (No API Key)` or `Cap Hit → free local mode Active`). It recovers by itself after a short cooldown.
 
 ## I already have GEMINI_API_KEY on my PC. Will it be used?
 No, not unless you opt in. Environment keys are ignored unless `"ai": { "allowEnvKeyFallback": true }` is set in `config.json` (the wizard asks you).
@@ -21,13 +21,12 @@ It plays a pretend stream highlight: a $5 tip fills the Hype bar, a Creeper and 
 ## Can console / Xbox players join?
 Not through RCON directly. Console players join a **Java** server through **Geyser + Floodgate**, and MCXboxBroadcast makes it show in their Friends list. Their names get a leading dot (`.Gamertag`), which the bridge understands.
 
-## Is it kid-safe?
-Turn on **PG / Sponsor-Safe** (on by default). It:
-- replaces bad words in names, labels, signs, voices and judge comments with ****;
-- refuses griefing blocks (TNT, lava, fire...);
-- swaps scary things: creeper becomes confetti, waves become bouncy slimes, thunder becomes rain, and a "traitor" buddy just acts silly;
-- applies to sabotage coming from another streamer too.
-No filter is perfect. Supervise young players, and use the big **PAUSE** button whenever you need it.
+## Does it try to keep chat suitable for kids?
+Filters and parent controls help. They are not a promise that every line is safe for every child.
+- Each child profile and each bot has its own sliders and play times. Controls are never one blanket setting for the whole family.
+- Hard content limits apply to kids' profiles. An adult profile behind the Parent PIN can unlock mature topics. Clearly illegal or harmful content stays off for everyone.
+- The filter tries to hide personal details and stop unsafe chat. No automated filter is perfect. A parent should still watch young players, and the **PAUSE** button is there when you need it.
+- Region rules can differ. Follow the rules that apply where you live.
 
 ## What happens when chat goes wild?
 Press **PAUSE EVERYTHING**. New chat, donation and sabotage actions wait in a queue, and nothing runs. **Resume** runs them, **Cancel queue** drops them, and **Emergency stop** does both and halts the AI.
@@ -36,13 +35,13 @@ Press **PAUSE EVERYTHING**. New chat, donation and sabotage actions wait in a qu
 Each pack snapshots the land first, so **Undo last build** puts it back exactly. It spawns beside you (not on top of you), and only changes the world spawn if you tick that box. That spawn change is the one thing undo doesn't reverse. On a real server, set `rcon.stagingOrigin` first (see SETUP.md).
 
 ## How does Streamer Pro work?
-- **Free Home & Mates**: free forever, bring your own key, up to 2 bots.
-- **Streamer Pro**: 30-day free trial, then A$5/month or A$80 lifetime; keys checked locally, never phones home. A$5/month is a manual top-up (never auto-charges your card if you have the spare change), and A$80 lifetime includes permanent private Discord room access and early access to new worlds/creations before other players.
+- **Free Home & Mates**: free forever, bring your own key, and no bot cap.
+- **Streamer Pro**: free for homes and small businesses. There is no trial timer, no price, and no licence check.
 
 ## Free vs Pro?
 | | Free (Home & Mates) | Streamer Pro |
 |---|---|---|
-| Price | Free forever | 30 days free, then A$5/mo (manual top-up — never auto-charges) or A$80 lifetime (permanent private Discord room + early access to new worlds/creations) |
+| Price | Free forever | Free forever |
 | Triggers, undo, PG, guests, pets, pranks, starter worlds | Yes | Yes |
 | AI chat and voices | Yes | Yes |
 | Challenge packs, Dungeon Master, Between-Episodes Mystery, personas, Chat-Builds-It | No | Yes |
@@ -77,7 +76,7 @@ Yes, with **Mega Collab SMP** (Streamer Live mode). The host presses **Make a fr
 - Only real Minecraft-style names are accepted, so nobody can slip a server command in.
 
 ## What are the Pick Your Vibe presets?
-Four one-click setups shown on first launch: Tactical Squad Chaos, Chat Runs My World, Mega Collab Night and Family / Chill Co-Op. Each sets the mode, PG filter, cooldowns, co-host voice and Lag Shield, and switches on Secrets Hidden and Safe $0. They never touch your API keys, Discord token or RCON details.
+Four one-click setups shown on first launch: Tactical Squad Chaos, Chat Runs My World, Mega Collab Night and Family / Chill Co-Op. Each sets the mode, PG filter, cooldowns, co-host voice and Lag Shield, and switches on Secrets Hidden and Paid AI off. They never touch your API keys, Discord token or RCON details.
 
 ## Can I test everything without a server?
 Yes. **Dry-Run Preview** (the 🧪 badge) runs triggers, Guest Passes, starter worlds and the OBS overlays in a pretend world, and the activity feed shows what would have been sent.
@@ -92,10 +91,10 @@ In `data/` next to the server: settings, budget, licence, world memory, `landmar
 Commands go through RCON, so any Java server that accepts vanilla commands works. Modded blocks aren't used by the packs or presets.
 
 ## Home & Mates or Streamer Pro: which lane should I pick?
-**Home & Mates (Free)** if you're playing at home with family or friends: all the streaming bits are hidden and the words are friendlier. **Streamer Pro** if you go live. You can switch any time in the top bar, and every safety feature (Secrets Hidden, Anti-Lag, PG-Safe, Spend Cap / Safe $0, Undo, Check My Server, the Safety Card) works in both.
+**Home & Mates (Free)** if you're playing at home with family or friends: all the streaming bits are hidden and the words are friendlier. **Streamer Pro** if you go live. You can switch any time in the top bar, and every safety feature (Secrets Hidden, Anti-Lag, PG-Safe, Spend Cap / Paid AI off, Undo, Check My Server, the Safety Card) works in both.
 
 ## What are the Free Add-On Packs?
-Twelve free extras on the Free Add-On Packs shelf: seven co-op mini-games for your home or LAN server (Team Build-Off, Floor Is Lava, Capture the Wool, Kid-Safe Treasure Hunt Race, Zombie Wave Defense, Parkour Sprint, Lucky Drop Chaos) and five AI buddy personalities (Tactical Squad Commander, Grumpy Dwarf Builder, Game-Show Host, Overly Dramatic Narrator, Friendly Kids Builder). They need no streaming account and no AI key.
+Twelve free extras on the Free Add-On Packs shelf: seven co-op mini-games for your home or LAN server (Team Build-Off, Floor Is Lava, Capture the Wool, kids-friendly Treasure Hunt Race, Zombie Wave Defense, Parkour Sprint, Lucky Drop Chaos) and five AI buddy personalities (Tactical Squad Commander, Grumpy Dwarf Builder, Game-Show Host, Overly Dramatic Narrator, Friendly Kids Builder). They need no streaming account and no AI key.
 
 ## Can a shared pack do anything nasty?
 No. A pack is a plain data file, never code. Every pack is checked against a strict list of safe actions (messages, timers, gentle effects, safe items and mobs, small undoable builds). Server-admin commands like `op`, `deop`, `stop`, `ban`, `kick`, `whitelist` and `execute` are always refused, and a pack that breaks the rules is skipped with a plain-English reason.
@@ -104,7 +103,7 @@ No. A pack is a plain data file, never code. Every pack is checked against a str
 Yes: switch on the **Phone / Tablet Remote** on your computer, restart once, then open the address it shows on your phone (same Wi-Fi) and type the 6-digit PIN. It works in Safari, Chrome and Samsung Internet on iPhone, iPad, Android and Chromebook. Nobody on the internet can reach it, and it never sees your keys or passwords.
 
 ## My partner is nervous about computers. Is this safe?
-Click the **🛡️ Local Only · Nothing Installed** badge for the plain-English version: no admin rights, nothing installed into startup or system folders, and a live count of every outside website contacted (0 in Safe $0 Mode). **Verify Files** checks nothing has been changed, and **Ask Your Own AI If This Is Safe** copies a ready-made question you can paste into any AI along with the project.
+Click the **🛡️ Local Only · Nothing Installed** badge for the plain-English version: no admin rights, nothing installed into startup or system folders, and a live count of every outside website contacted (0 in free local mode). **Verify Files** checks nothing has been changed, and **Ask Your Own AI If This Is Safe** copies a ready-made question you can paste into any AI along with the project.
 
 ## How do I turn it off or remove it?
 Press **Stop & Close Completely**: it turns off and the launcher window closes by itself, with nothing left running in the background. To remove it forever, delete the folder. Nothing else was added to your computer.

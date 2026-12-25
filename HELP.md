@@ -1,5 +1,19 @@
 # Simple AI Bridge: Troubleshooting
 
+## What you need first
+The Windows PC, Mac, or Linux computer you play on must already have **Minecraft (Java Edition)** and/or **Roblox Studio** downloaded. Simple AI Bridge connects to your games. It does not include or install them.
+
+On Windows, double-click `01 - DOUBLE CLICK TO START.bat`. For setup help, you can ask **free Gemini**, **free Grok**, or **Grok Bot** to walk through the steps.
+
+
+## In-game chat and Calm Home packs
+- Type `menu`, `help`, or `games` as the whole message, with or without `!`. A sentence such as `help me find diamonds` still goes to the buddy chat.
+- Starter builds: `!build house`, `cottage`, `cabin`, `tower`, `castle`, `bridge`, `arch`, or `ferris`. Type `!menu` or `!guide` to see the fuller list.
+- Mini-games: `!games`, then `!play obby`, `!play race`, `!play hide`, `!play riddle`, `!play carnival`, `!play tag`, or `!play treasure`. Type `!done` at the finish, `!tag` in tag, `!stop` to stop, or `!undo` to put the last spawn back.
+- Calm Home Starter Packs are clickable. Under the cards there is a dropdown and a typing box. They work after a game is connected, including in No AI Mode. Parent-only commands do not work from that box.
+- If the page does not open, go to `http://localhost:3850`. Leave the small black window open while you play.
+- **Check for Updates** lives under **App & Updates**. It runs only when a parent presses the button.
+
 Start with `node setup.mjs --check`. It tells you what's wrong in plain words.
 
 ## The badge says "Not connected to Minecraft (retrying every 10 s)"
@@ -17,10 +31,10 @@ Start with `node setup.mjs --check`. It tells you what's wrong in plain words.
 ## "Port 3850 is in use"
 It's probably already running. Otherwise set `"port"` or run `PORT=3900 node server.mjs`.
 
-## The pill says "Safe $0 Mode" / AI says "offline demo reply" / AI errors
-- `Safe $0 Mode (No API Key)` is normal: no key is set, so built-in replies are used and nothing can cost money. Add a Gemini key or opt in to Ollama (SETUP.md §3).
+## The pill says "free local mode" / AI says "offline demo reply" / AI errors
+- `free local mode (No API Key)` is normal: no key is set, so built-in replies are used and nothing can cost money. Add a free Gemini key, free Grok, or opt in to Ollama (SETUP.md §3).
 - You have `GEMINI_API_KEY` set but it isn't used? That's on purpose: set `"ai": { "allowEnvKeyFallback": true }` to opt in (or paste the key into `config.json`).
-- `Cap Hit → Safe $0 Mode Active`, `AI Error → ...` or `Rate-Limited → ...`: the bridge keeps running on free built-in lines and triggers, and retries the AI by itself after about a minute.
+- `Cap Hit → free local mode Active`, `AI Error → ...` or `Rate-Limited → ...`: the bridge keeps running on free built-in lines and triggers, and retries the AI by itself after about a minute.
 - "HTTP 400/403": the key is wrong or the API isn't enabled. "HTTP 429": you've hit the free daily limit, so wait or switch to Ollama.
 - Ollama: make sure `ollama serve` is running and the model is pulled. Vision needs a vision model such as `llava`.
 - "Daily spend cap reached": raise `spendCapUsd` (or pick one in **What Would Tonight Cost? → Use This Cap**) or wait until tomorrow. Triggers still work.
@@ -75,7 +89,7 @@ Since v0.8 it shows in every tab and both lanes (top bar). If the top bar is squ
 
 ## Starter worlds and big builds
 - Every `/fill` is split under 32,768 blocks automatically. If you still see errors, the area isn't loaded: stand closer or `/forceload` it.
-- Real-server undo needs `rcon.stagingOrigin` (SETUP.md §2). Each of the 5 snapshots can be up to 176 × 176 blocks wide (every starter world fits); the slots sit side by side along X.
+- Real-server undo needs `rcon.stagingOrigin` (SETUP.md §2). Each undo snapshot can cover a huge build. The slots sit side by side along X.
 - "Snapshot failed" or "not loaded": the parking area isn't force-loaded. Press **Fix** on the Go-Live Check (it runs the 5 `/forceload add` commands) or paste them from SETUP.md §2.
 - "No blocks were cloned" during a snapshot is fine: that spot already matched, so there was nothing to copy.
 - "Not connected": your real server can't be reached. Nothing runs until it connects again (it retries every 10 seconds). Check the server is on and RCON is enabled.
@@ -94,7 +108,7 @@ Re-run it and sign in to the spare Microsoft account again (sign-ins expire). Ma
 Commands use Java **1.21+** syntax (`count:` item components, `front_text` signs). For older versions edit `src/triggers.mjs`, `src/features.mjs` and `src/blocks.mjs`.
 
 ## Pick Your Vibe card / first launch
-The welcome card shows once. **Skip — take me straight in**, picking a vibe, or saving your connection hides it for good (`"onboardingComplete": true` in `config.json`). To see it again, set that to `false` and restart. Vibes never change your API keys, Discord token or RCON details. They do switch on **Safe $0 Mode**, so a saved key isn't used until you press **Fix** / turn Safe $0 off (`POST /api/safe-zero {"on": false}`).
+The welcome card shows once. **Skip — take me straight in**, picking a vibe, or saving your connection hides it for good (`"onboardingComplete": true` in `config.json`). To see it again, set that to `false` and restart. Vibes never change your API keys, Discord token or RCON details. They do switch on **free local mode**, so a saved key isn't used until you press **Fix** / turn Paid AI off off (`POST /api/safe-zero {"on": false}`).
 
 ## Dry-Run Preview
 The 🧪 badge in the top bar turns it on and off. While it's on, nothing reaches your Minecraft server: commands run in a pretend world and the feed says how many were simulated. Overlays, Guest Passes and starter worlds all still work, so you can rehearse a stream. Turn it off before you go live.
@@ -114,7 +128,7 @@ There are three Browser Sources: `/overlay` (1920 × 1080), `/overlay/subtitles`
 It copies a prompt you can paste into Grok, ChatGPT or Claude. It includes your trigger names and the local addresses, but never your keys, tokens, passwords or server address.
 
 ## Overlay is blank in OBS
-Open the URL in a normal browser first. The pill should say "Buddy ready" (or "Buddy ready · Safe $0"). In OBS right-click the source → **Refresh cache**.
+Open the URL in a normal browser first. The pill should say "Buddy ready" (or "Buddy ready · No AI Mode"). In OBS right-click the source → **Refresh cache**.
 
 ## The phone remote won't load
 - Is it switched on? The **📱 Phone / Tablet Remote** box on the computer must say it's on, and you need to **restart** Simple AI Bridge once after switching it on.
@@ -144,13 +158,13 @@ Some files are not in the download because they are created on demand, the first
 
 ## Things that changed in v0.8.3 (you might notice these)
 - **PG-Safe only allows ordinary building blocks now.** If a build is refused with "PG-Safe mode blocks ...", pick a normal building block (planks, stone, glass, wool, concrete...) or turn PG-Safe off for grown-up worlds.
-- **"Demo spend buttons are off"**: the simulate-spending buttons only work in Safe $0 Mode with no real AI spend today. To clear a real meter use `POST /api/budget/reset` with `confirm: true`.
+- **"Demo spend buttons are off"**: the simulate-spending buttons only work in free local mode with no real AI spend today. To clear a real meter use `POST /api/budget/reset` with `confirm: true`.
 - **A `config.json.bak` appeared:** your `config.json` held something that wasn't settings (like `[]` or `null`), so it was kept as a backup before the app saved its own settings.
 - **"set up, but no API key is set"** in the top bar: you saved an online AI address without its key. Add the key, or nothing will be sent.
 - **The cap won't go above $100**, and a broken cap in `config.json` (blank, negative, text) locks paid AI until you fix it and restart.
 
 ## Tests
-`npm test` runs all 373 tests (they ship in the release zip too, so it works straight after unzipping) on random ports in temp folders. They never touch your data, a real server, or any outside service (AI keys in the environment are ignored during tests, and a guard fails the run if anything tries to reach a non-local address).
+`npm test` runs all 424 tests (they ship in the release zip too, so it works straight after unzipping) on random ports in temp folders. They never touch your data, a real server, or any outside service (AI keys in the environment are ignored during tests, and a guard fails the run if anything tries to reach a non-local address).
 
 ## Chat commands do nothing
 Since v0.8.1 viewer chat commands (`!fireworks` and friends) are **off until you switch them on**: set `"stream": { "allowChatTriggers": true }` in `config.json` or pick the **Chat Runs My World** vibe. Donations, subs and the members-only Discord bot are not affected.

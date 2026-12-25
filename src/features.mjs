@@ -7,12 +7,14 @@
 // What it never does: no telemetry, no npm packages. The only outside call is the optional weather lookup.
 import { clean, snbtStr, JsonStore, ToolError, stripMcCodes, strictNumber } from './config.mjs';
 import { signCommand } from './signs.mjs';
+import { extraBlockAllowed } from './extra-blocks.mjs';
+import { splitFillCommand, FILL_LIMIT } from './blocks.mjs';
 /** v0.9.0: a player who vanishes for less than this (an RCON blip, a quick relog) is not welcomed again. */
 export const WELCOME_GRACE_MS = 5 * 60 * 1000;
 
 const say = (text, color = 'gold') => 'tellraw @a ' + JSON.stringify({ text: stripMcCodes(text), color });
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const MAX_HISTORY = 5;
+const MAX_HISTORY = 40;
 export const MAX_NOTES = 50;
 export const MIN_Y = -64, MAX_Y = 319;
 // A Minecraft reply that means a world edit did NOT happen (fill / clone / setblock).
@@ -83,6 +85,18 @@ export const KIDS_SAFE_BLOCKS = buildKidsSafe();
 for (const b of PG_BLOCKED_BLOCKS) KIDS_SAFE_BLOCKS.delete(b); // the always-refused list wins
 /** v0.8.3: true when a block id (no "minecraft:" prefix, lower case) may be placed with PG-Safe on. */
 export const isKidsSafeBlock = (block) => typeof block === 'string' && KIDS_SAFE_BLOCKS.has(block) && !PG_BLOCKED_BLOCKS.has(block);
+/** Always refused, even for an adult profile with PG-Safe off. These can break or take over a server. */
+export const ADMIN_BLOCKS = new Set(['command_block', 'repeating_command_block', 'chain_command_block', 'structure_block', 'structure_void', 'jigsaw', 'barrier', 'bedrock', 'light', 'test_block', 'test_instance_block', 'spawner', 'trial_spawner']);
+export const isAdminBlock = (block) => ADMIN_BLOCKS.has(String(block || '').toLowerCase().replace(/^minecraft:/, '').replace(/[\[{].*$/, ''));
+/** Kids stay on the allowlist. A parent can allow redstone and admin blocks per profile. */
+export function blockAllowed(block, { pg = true, extraBlocks = false } = {}) {
+  const id = String(block || '').toLowerCase().replace(/^minecraft:/, '').replace(/[\[{].*$/, '');
+  if (!/^[a-z0-9_]{1,48}$/.test(id)) return false;
+  if (id === 'air') return true;
+  if (extraBlocks && extraBlockAllowed(id)) return true;
+  if (isAdminBlock(id)) return false;
+  return !pg || isKidsSafeBlock(id);
+}
 const PET_MOBS = { cat: 'Meow!', wolf: 'Woof!', parrot: 'Squawk!', axolotl: 'Blub blub!', fox: 'Yip yip!', rabbit: '*twitches nose*', pig: 'Oink!', chicken: 'Bawk bawk!', llama: 'Hmmmph.', bee: 'Bzzzz!', panda: '*munches bamboo*', horse: 'Neigh!' };
 const PET_LINES = [
   '{n} the {m} sits proudly next to {o}. "{s}"', '{n} the {m} spotted something shiny and wants {o} to follow. "{s}"',
@@ -99,11 +113,15 @@ const WEATHER_MAP = [[/thunder|storm|lightning/i, 'thunder'], [/rain|drizzle|sho
 const WMO = (c) => (c >= 95 ? 'thunder' : (c >= 51 && c <= 82) || (c >= 71 && c <= 77) ? 'rain' : 'clear');
 
 export class Features {
-  constructor({ conn, config, settings, memoryFile = null, emit = () => {}, now = () => Date.now(), fetchImpl = null }) {
+  constructor({ conn, config, settings, memoryFile = null, emit = () => {}, now = () => Date.now(), fetchImpl = null, extraBlocks = null }) {
     this.fetchImpl = fetchImpl; // v0.8: the server passes a counting fetch so the Safety Card can list every outside website
     Object.assign(this, { conn, config, settings, emit, now });
+    this.extraBlocksFn = typeof extraBlocks === 'function' ? extraBlocks : null;
     // L8 (Round 5): every Builder on this connection asks here whether PG-Safe is on (one central check).
-    if (conn && typeof conn === 'object') conn.isPgSafe = () => this.pg;
+    if (conn && typeof conn === 'object') {
+      conn.isPgSafe = () => this.pg;
+      conn.extraBlocksOk = () => this.extraBlocks;
+    }
     this.memory = new JsonStore(memoryFile, { host: null, worldName: 'this world', events: [], grudges: [], jokes: [], pets: [], notes: [], noteSeq: 0, sessions: 0 });
     if (!Array.isArray(this.memory.data.notes)) this.memory.data.notes = [];
     this.history = []; this.slot = 0; this.seen = new Set(); this.goneAt = new Map(); this.lastBuild = null; this.lastPlayers = { all: [], real: [], bots: [], guests: [], host: null };
@@ -117,6 +135,7 @@ export class Features {
 
   // ===== PG / Sponsor-Safe =====
   get pg() { return !!this.settings.data.pgSafe; }
+  get extraBlocks() { return this.extraBlocksFn ? !!this.extraBlocksFn() : !!this._extraBlocks; }
   async setPg(on) {
     this.settings.data.pgSafe = on === undefined ? !this.pg : !!on; this.settings.save(); this.emit('pg', { msg: 'PG / Sponsor-Safe mode is now ' + (this.pg ? 'ON' : 'OFF') });
     try { await this.onPgChange?.(this.pg); } catch { /* v0.9.0: e.g. clearing chaos NPCs is best effort */ }
@@ -128,7 +147,7 @@ export class Features {
   // ===== Real players, bots, Collab Guest Pass =====
   isBot(name) {
     const n = String(name).replace(/^\./, '').toLowerCase();
-    return (this.config.botNames || []).some((b) => String(b).toLowerCase() === n) || /(^bot_|_bot$|bot$|^ai_)/i.test(n);
+    return (this.config.botNames || []).some((b) => String(b).toLowerCase() === n) || /(^bot_|_bot$|bot$|^ai_|^buddy_)/i.test(n);
   }
   display(name) { return (this.config.aliases || {})[name] || String(name).replace(/^\./, ''); }
 
@@ -184,13 +203,12 @@ export class Features {
 
   // ===== Builds with undo (keeps last 5 snapshots) =====
   #region(a) {
-    // v0.8.2 strict numbers: true, [5], "0x10", NaN and Infinity are refused (no loose Number() coercion), and a size
-    // outside 1-64 is refused with a clear message instead of being quietly changed.
+    // Strict numbers: true, [5], "0x10", NaN and Infinity are refused. There is no small size cap. World height
+    // stays in place, and large fills are placed in pieces so a big request does not freeze the game.
     const n = (v, k) => { const x = Math.floor(strictNumber(v)); if (!Number.isFinite(x) || Math.abs(x) > 29999000) throw new ToolError('Invalid ' + k + ' (it must be a plain number).'); return x; };
-    const size = (v, dflt, k) => { const x = n(v ?? dflt, k); if (x < 1 || x > 64) throw new ToolError(k + ' must be from 1 to 64 blocks.'); return x; };
+    const size = (v, dflt, k) => { const x = n(v ?? dflt, k); if (x < 1) throw new ToolError(k + ' must be at least 1 block.'); return x; };
     const x = n(a.x, 'x'), y = n(a.y, 'y'), z = n(a.z, 'z');
     const w = size(a.width, 5, 'width'), h = size(a.height, 4, 'height'), d = size(a.depth, 5, 'depth');
-    if (w * h * d > 32768) throw new ToolError('Build too big (max 32,768 blocks per build).');
     return { x1: x, y1: y, z1: z, x2: x + w - 1, y2: y + h - 1, z2: z + d - 1 };
   }
   /** A parking slot no active undo entry uses. If all 5 are busy, the oldest undo is dropped first (its slot is reused). */
@@ -218,17 +236,25 @@ export class Features {
     }
     const block = String(a.block || 'oak_planks').toLowerCase().replace(/^minecraft:/, '');
     if (!/^[a-z0-9_]{1,40}$/.test(block)) throw new ToolError('Invalid block name.');
-    if (this.pg && !isKidsSafeBlock(block)) throw new ToolError('PG-Safe mode blocks "' + block + '" (only ordinary building blocks are allowed). Turn PG off or pick another block.');
+    if (!blockAllowed(block, { pg: this.pg, extraBlocks: !!this.extraBlocks })) throw new ToolError(this.pg ? 'PG-Safe mode blocks "' + block + '" (only ordinary building blocks are allowed). Turn PG off or pick another block.' : 'That block is not allowed.');
     const shape = ['box', 'hollow', 'floor'].includes(a.shape) ? a.shape : 'hollow';
     const region = this.#region({ ...a, x, y, z, ...(shape === 'floor' ? { height: 1 } : {}) });
     const label = this.text(a.label || 'a build', 40);
     const entry = await this.snapshotInto(label, 'build', region);
     const { x1, y1, z1, x2, y2, z2 } = region;
-    const out = String(await this.conn.command('fill ' + [x1, y1, z1, x2, y2, z2].join(' ') + ' minecraft:' + block + (shape === 'hollow' ? ' hollow' : '')));
-    if (FAILED_EDIT.test(out)) {
-      // Nothing was built: drop the snapshot we just took so Undo doesn't "undo" a build that never happened.
-      const i = this.history.indexOf(entry); if (i >= 0) this.history.splice(i, 1);
-      return { ok: false, error: 'Minecraft refused the build: ' + out.slice(0, 120), region, block, undoAvailable: this.history.length };
+    const fillLimit = this.conn?.lowSpec ? 4096 : FILL_LIMIT;
+    const fills = splitFillCommand('fill ' + [x1, y1, z1, x2, y2, z2].join(' ') + ' minecraft:' + block + (shape === 'hollow' ? ' hollow' : ''), fillLimit);
+    let out = '';
+    let placed = 0;
+    for (const cmd of fills) {
+      out = String(await this.conn.command(cmd));
+      if (FAILED_EDIT.test(out)) {
+        // Nothing was built: drop the snapshot we just took so Undo doesn't "undo" a build that never happened.
+        // If some chunks already landed, keep the snapshot so Undo can put the world back.
+        if (placed === 0) { const i = this.history.indexOf(entry); if (i >= 0) this.history.splice(i, 1); }
+        return { ok: false, error: 'Minecraft refused the build: ' + out.slice(0, 120), region, block, undoAvailable: this.history.length };
+      }
+      placed++;
     }
     await this.conn.command(say('Built: ' + label, 'aqua'));
     this.#event('build', 'Built ' + label);
@@ -274,6 +300,7 @@ export class Features {
     const types = ['cryptic_sign', 'door_swap', 'chest_nudge'];
     if (!types.includes(type)) throw new ToolError('Prank types: ' + types.join(', '));
     const p = clean(target, 16) || this.lastPlayers.real[0];
+    if (p && !/^\.?[A-Za-z0-9_]{1,16}$/.test(p)) throw new ToolError('That player name is not allowed.');
     const pos = p ? await this.conn.getPlayerPos(p) : null;
     if (!pos) throw new ToolError('Need a player to prank (none found).');
     const bx = pos.x + 2, by = pos.y, bz = pos.z + 2;

@@ -55,9 +55,9 @@
     <div class="row" style="margin-top:10px"><button class="warn" id="undo">↩ Undo Last Change</button><button id="resume">▶ Resume</button></div>
   </div>
   <div class="card"><h2>Free Co-Op Mini-Games</h2><div class="grid" id="games"></div><div class="row" style="margin-top:10px"><button id="gameStop">⏹ Stop the mini-game (tidies up)</button></div></div>
-  <div class="card"><h2>Zero-Credit Triggers (always free)</h2><div class="grid" id="triggers"></div></div>
-  <div class="card"><h2>Starter Worlds</h2><div class="grid" id="worlds"></div></div>
-  <div class="card" id="obsCard" hidden><h2>Streamer Pro</h2><button class="go" id="obsTest" style="width:100%">🎉 OBS Test Alert</button></div>
+  <div class="card"><h2>Free instant buttons</h2><div class="grid" id="triggers"></div><p class="muted" id="triggersEmpty" hidden>No instant buttons are ready yet.</p></div>
+  <div class="card"><h2>Starter Worlds</h2><div class="grid" id="worlds"></div><p class="muted" id="worldsEmpty" hidden>No starter worlds are ready yet.</p></div>
+  <div class="card" id="obsCard" hidden><h2>Streamer Studio</h2><button class="go" id="obsTest" style="width:100%">🎉 OBS Test Alert</button></div>
   <button id="signOut" style="width:100%;min-height:48px">Sign this device out</button>
 </section>
 <div id="msg" role="status" aria-live="polite"></div>
@@ -75,13 +75,15 @@ async function call(path, body) {
 }
 function show(which) { $('#login').hidden = which !== 'login'; $('#remote').hidden = which !== 'remote'; if (which === 'login') setTimeout(() => $('#pin').focus(), 50); }
 function render(s) {
-  $('#lanePill').textContent = s.lane === 'streamer' ? '🎥 Streamer Pro' : '🏡 Home & Mates';
+  $('#lanePill').textContent = s.lane === 'streamer' ? '🎥 Streamer Studio' : '🏡 Home & Mates';
   $('#panic').textContent = s.lane === 'streamer' ? '🛑 Panic Pause' : '⏸ Pause everything'; // plain words at home
-  $('#statePill').textContent = s.paused ? '🛑 Paused' : s.activeGame ? '🎮 ' + s.activeGame.name : (s.dryRun ? '🧪 Dry-Run' : '✅ Ready');
+  $('#statePill').textContent = s.paused ? '🛑 Paused' : s.activeGame ? '🎮 ' + s.activeGame.name : (s.dryRun ? 'Practice mode' : '✅ Ready');
   $('#undo').disabled = !s.undoAvailable;
-  $('#games').innerHTML = s.minigames.map((g) => '<button data-game="' + esc(g.id) + '">' + esc(g.name) + '<br><span class="muted">' + Math.round(g.durationSec / 60) + ' min' + (g.teams ? ' · ' + g.teams + ' teams' : '') + '</span></button>').join('');
-  $('#triggers').innerHTML = s.triggers.map((t) => '<button data-trigger="' + esc(t.id) + '">' + esc((t.emoji || '') + ' ' + t.label) + '</button>').join('');
-  $('#worlds').innerHTML = s.worlds.map((w) => '<button data-world="' + esc(w.id) + '">🧱 ' + esc(w.name) + '</button>').join('');
+  $('#games').innerHTML = (s.minigames || []).map((g) => '<button data-game="' + esc(g.id) + '">' + esc(g.name) + '<br><span class="muted">' + Math.round(g.durationSec / 60) + ' min' + (g.teams ? ' · ' + g.teams + ' teams' : '') + '</span></button>').join('') || '';
+  $('#triggers').innerHTML = (s.triggers || []).map((t) => '<button data-trigger="' + esc(t.id) + '">' + esc((t.emoji || '') + ' ' + t.label) + '</button>').join('');
+  $('#worlds').innerHTML = (s.worlds || []).map((w) => '<button data-world="' + esc(w.id) + '">🧱 ' + esc(w.name) + '</button>').join('');
+  const te = document.getElementById('triggersEmpty'); if (te) te.hidden = !!((s.triggers || []).length);
+  const we = document.getElementById('worldsEmpty'); if (we) we.hidden = !!((s.worlds || []).length);
   $('#obsCard').hidden = !s.obsTestAlert;
 }
 async function refresh() { try { render(await call('/api/remote/state')); show('remote'); } catch (e) { if ($('#login').hidden) say(e.message, true); } }

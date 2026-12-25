@@ -12,7 +12,7 @@
 // What it never does: no network calls, no telemetry, no npm packages, no lava, fire, TNT or lit campfires.
 import { ToolError, clean, own } from './config.mjs';
 import { Builder, box } from './blocks.mjs';
-import { isKidsSafeBlock, PG_BLOCKED_BLOCKS, MIN_Y, MAX_Y } from './features.mjs';
+import { blockAllowed, MIN_Y, MAX_Y } from './features.mjs';
 import { originFor } from './pro-modes.mjs';
 const asciiJson = (o) => JSON.stringify(o).replace(/[^\x00-\x7F]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 
@@ -103,15 +103,27 @@ export const BLUEPRINTS = {
     } },
   castle: { name: 'Mini Castle', desc: 'Four corner towers, battlements, a gate and lanterns along the walls.', dims: [17, 10, 17],
     draw(p, o, P, f) {
-      const s = odd(sc(17, f, 13, 29)), h = sc(6, f, 5, 9), { x, y, z } = o, x2 = x + s - 1, z2 = z + s - 1, cx = x + (s >> 1);
+      const s = odd(sc(17, f, 13, 29)), h = sc(6, f, 5, 9), { x, y, z } = o, x2 = x + s - 1, z2 = z + s - 1, cx = x + (s >> 1), cz = z + (s >> 1);
       p.fill(x, y - 1, z, x2, y - 1, z2, P.trim);
       p.hollow(x, y, z, x2, y + h - 1, z2, P.wall); p.fill(x + 1, y, z + 1, x2 - 1, y + h - 1, z2 - 1, 'air');
       for (let i = x; i <= x2; i += 2) { p.set(i, y + h, z, P.wall); p.set(i, y + h, z2, P.wall); }
       for (let i = z; i <= z2; i += 2) { p.set(x, y + h, i, P.wall); p.set(x2, y + h, i, P.wall); }
-      for (const [tx, tz] of [[x, z], [x2 - 2, z], [x, z2 - 2], [x2 - 2, z2 - 2]]) { p.fill(tx, y, tz, tx + 2, y + h + 3, tz + 2, P.accent); p.fill(tx, y + h + 4, tz, tx + 2, y + h + 4, tz + 2, P.slab); p.set(tx + 1, y + h + 5, tz + 1, 'lantern'); }
+      for (const [tx, tz] of [[x, z], [x2 - 2, z], [x, z2 - 2], [x2 - 2, z2 - 2]]) {
+        p.hollow(tx, y, tz, tx + 2, y + h + 3, tz + 2, P.accent);
+        p.fill(tx + 1, y, tz + 1, tx + 1, y + h + 2, tz + 1, 'air');
+        p.fill(tx, y + h + 4, tz, tx + 2, y + h + 4, tz + 2, P.slab);
+        p.set(tx + 1, y + h + 5, tz + 1, 'lantern');
+        p.set(tx + 1, y, tz, 'air');
+      }
+      p.fill(cx - 2, y, cz - 2, cx + 2, y + h + 2, cz + 2, P.wall);
+      p.fill(cx - 1, y, cz - 1, cx + 1, y + h + 1, cz + 1, 'air');
+      p.fill(cx - 1, y + 3, cz - 1, cx + 1, y + 3, cz + 1, P.floor);
+      p.door(cx, y, cz - 2, P.door, 'north');
       p.fill(cx - 1, y, z, cx + 1, y + 2, z, 'air');
       p.set(cx - 2, y + 3, z - 1, 'lantern'); p.set(cx + 2, y + 3, z - 1, 'lantern');
       for (let i = x + 4; i <= x2 - 4; i += 4) { p.set(i, y + 2, z + 1, 'lantern'); p.set(i, y + 2, z2 - 1, 'lantern'); }
+      p.set(x + 2, y, z + 2, 'red_bed[facing=east,part=foot]'); p.set(x + 3, y, z + 2, 'red_bed[facing=east,part=head]');
+      p.set(x2 - 2, y, z2 - 2, 'chest[facing=west]');
       p.set(cx, y, cx - x + z, 'glowstone');
       return box(x - 1, y - 1, z - 2, x2 + 1, y + h + 6, z2 + 1);
     } },
@@ -233,19 +245,21 @@ export const BLUEPRINTS = {
 export const BLUEPRINT_IDS = Object.keys(BLUEPRINTS);
 
 /** Is this block OK in a blueprint? PG-Safe ON = the Kids-Safe allowlist; OFF = anything except the never list. */
-export function blueprintBlockOk(b, { pg = true } = {}) {
+export function blueprintBlockOk(b, { pg = true, extraBlocks = false } = {}) {
   const id = base(b);
   if (!/^[a-z0-9_]{1,48}$/.test(id)) return false;
   if (id === 'air') return true;
-  if (NEVER_IN_BLUEPRINTS.has(id) || /campfire/.test(id)) return false;
-  return pg ? isKidsSafeBlock(id) || isKidsSafeBlock(id.replace(/_wall_sign$/, '_sign')) : !PG_BLOCKED_BLOCKS.has(id);
+  if (extraBlocks && blockAllowed(id, { pg, extraBlocks: true })) return true;
+  if (pg && (NEVER_IN_BLUEPRINTS.has(id) || /campfire/.test(id))) return false;
+  if (!pg && ['command_block', 'repeating_command_block', 'chain_command_block', 'structure_block', 'structure_void', 'jigsaw', 'barrier', 'bedrock'].includes(id)) return false;
+  return blockAllowed(id, { pg, extraBlocks }) || (pg && blockAllowed(id.replace(/_wall_sign$/, '_sign'), { pg, extraBlocks }));
 }
 
 /**
  * Plan a blueprint. Returns { id, name, style, size, bounds, ops, rejected, lights }. Nothing is built here.
  * Every block is checked; a disallowed one (from a style or a "material" override) is swapped for a safe block.
  */
-export function planBlueprint({ blueprint = 'cottage', style = 'oak', size = 'medium', material } = {}, origin, { pg = true } = {}) {
+export function planBlueprint({ blueprint = 'cottage', style = 'oak', size = 'medium', material } = {}, origin, { pg = true, extraBlocks = false } = {}) {
   const id = own(BLUEPRINTS, String(blueprint).toLowerCase()) ? String(blueprint).toLowerCase() : null;
   if (!id) throw new ToolError('Blueprints: ' + BLUEPRINT_IDS.join(', '));
   const sId = styleId(style) || 'oak';
@@ -253,12 +267,12 @@ export function planBlueprint({ blueprint = 'cottage', style = 'oak', size = 'me
   const P = { ...STYLES[sId] }, rejected = [];
   if (material !== undefined && material !== null && material !== '') {
     const m = base(String(material).toLowerCase());
-    if (blueprintBlockOk(m, { pg }) && m !== 'air') P.wall = m; else rejected.push(m);
+    if (blueprintBlockOk(m, { pg, extraBlocks }) && m !== 'air') P.wall = m; else rejected.push(m);
   }
   const p = new Plan();
   const bounds = BLUEPRINTS[id].draw(p, origin, P, SIZES[zId], pg);
   // Safety pass: swap anything not allowed for the style's plain wall block (and report it).
-  for (const op of p.ops) if (op.b && !blueprintBlockOk(op.b, { pg })) { rejected.push(base(op.b)); op.b = STYLES.oak.wall; }
+  for (const op of p.ops) if (op.b && !blueprintBlockOk(op.b, { pg, extraBlocks })) { rejected.push(base(op.b)); op.b = STYLES.oak.wall; }
   // Auto-lighting: every blueprint ends up with lights inside AND out, so dark corners don't spawn surprise mobs.
   let lights = p.ops.filter((op) => op.b && LIGHT_BLOCKS.has(base(op.b))).length;
   if (lights < 2) { for (const [lx, lz] of [[bounds.x1, bounds.z1], [bounds.x2, bounds.z2]]) p.set(lx, origin.y, lz, 'lantern'); lights += 2; }
@@ -286,7 +300,7 @@ export function sitePrep(id, bounds, origin, P = STYLES.oak) {
  * chatter, trailing commas). Broken JSON, an unknown blueprint or a banned block never crashes: we fall back to a safe
  * cottage / the style's own materials and report fallback: true with the reason.
  */
-export function parseBlueprintRequest(raw, { pg = true } = {}) {
+export function parseBlueprintRequest(raw, { pg = true, extraBlocks = false } = {}) {
   let obj = null, reason = null;
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) obj = raw;
   else if (typeof raw === 'string') {
@@ -302,7 +316,7 @@ export function parseBlueprintRequest(raw, { pg = true } = {}) {
   if (want && !own(BLUEPRINTS, want)) { out.fallback = true; reason = reason || ('"' + clean(want, 24) + '" is not in the blueprint library'); }
   if (!want && reason) out.fallback = true;
   const mats = [obj.material, ...(Array.isArray(obj.blocks) ? obj.blocks : []), ...(Array.isArray(obj.materials) ? obj.materials : [])].filter((m) => typeof m === 'string').slice(0, 12);
-  for (const m of mats) { const id = base(m.toLowerCase()); if (blueprintBlockOk(id, { pg }) && id !== 'air') { if (!out.material) out.material = id; } else out.rejected.push(clean(id, 30)); }
+  for (const m of mats) { const id = base(m.toLowerCase()); if (blueprintBlockOk(id, { pg, extraBlocks }) && id !== 'air') { if (!out.material) out.material = id; } else out.rejected.push(clean(id, 30)); }
   if (out.rejected.length) out.fallback = true, reason = reason || ('Refused unsafe blocks: ' + out.rejected.join(', '));
   out.reason = reason;
   if (reason) out.fallback = true;
@@ -317,9 +331,10 @@ export class BlueprintLibrary {
       sizes: Object.keys(SIZES), combinations: BLUEPRINT_IDS.length * Object.keys(STYLES).length * Object.keys(SIZES).length };
   }
   async build(a = {}) {
-    const req = a.request !== undefined ? parseBlueprintRequest(a.request, { pg: this.features.pg }) : { blueprint: a.blueprint || 'cottage', style: a.style, size: a.size, material: a.material, fallback: false, rejected: [] };
+    const extraBlocks = !!this.features.extraBlocks;
+    const req = a.request !== undefined ? parseBlueprintRequest(a.request, { pg: this.features.pg, extraBlocks }) : { blueprint: a.blueprint || 'cottage', style: a.style, size: a.size, material: a.material, fallback: false, rejected: [] };
     const o = await originFor(this.features, this.conn, { x: a.x, y: a.y, z: a.z, near: a.near }, 4);
-    const plan = planBlueprint(req, o, { pg: this.features.pg });
+    const plan = planBlueprint(req, o, { pg: this.features.pg, extraBlocks });
     const label = plan.styleName === 'Oak' ? plan.name : plan.styleName + ' ' + plan.name;
     // v0.9.1: the snapshot covers the cleared site and the foundation skirt, so Undo puts trees and ground back too.
     const prep = plan.sitePrep, clearSite = a.clearSite !== false, foundation = a.foundation !== false && !!prep.skirt;

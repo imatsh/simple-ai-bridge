@@ -1,4 +1,4 @@
-# PolyForm Small Business License 1.0.0
+PolyForm Small Business License 1.0.0
 
 https://polyformproject.org/licenses/small-business/1.0.0
 
@@ -16,7 +16,7 @@ The licensor grants you an additional copyright license to distribute copies of 
 
 ## Notices
 
-You must ensure that anyone who gets a copy of any part of the software from you also gets a copy of these terms, or the URL for them above, as well as copies of any plain-text lines beginning with `Required Notice:` that the licensor provided with the software.
+You must ensure that anyone who gets a copy of any part of the software from you also gets a copy of these terms or the URL for them above, as well as copies of any plain-text lines beginning with `Required Notice:` that the licensor provided with the software.
 
 Required Notice: Copyright (c) 2026 imatsh.
 
@@ -30,7 +30,11 @@ The licensor grants you a patent license for the software that covers patent cla
 
 ## Fair Use
 
-You may have fair use or fair dealing rights for the software under the law. These terms do not limit them.
+You may have "fair use" rights for the software under the law. These terms do not limit them.
+
+## Small Business
+
+Use of the software for the benefit of your company is use for a permitted purpose if your company has fewer than 100 total individuals working as employees and independent contractors, and less than 1,000,000 USD (2019) total revenue in the prior tax year. Adjust this revenue threshold for inflation according to the United States Bureau of Labor Statistics' consumer price index for all urban consumers, U.S. city average, for all items, not seasonally adjusted, with 1982–1984=100 reference base.
 
 ## No Other Rights
 
@@ -59,11 +63,3 @@ Your company is any legal entity, sole proprietorship, or other kind of organiza
 Your licenses are all the licenses granted to you for the software under these terms.
 
 Use means anything you do with the software requiring one of your licenses.
-
-## Permitted Purpose
-
-A permitted purpose is any purpose except one that is a business purpose.
-
-A business purpose is any purpose that is commercial or is intended to produce a profit, but only if you or your company has one hundred or more employees or one million US dollars or more in total revenue in the prior tax year.
-
-Homes, families, and small businesses under that size may use this software forever under these terms. There is no nag screen and no licence check inside the app. A larger company that needs a licence arranges it on trust with the licensor. Nothing in the app phones home to ask.

@@ -3,7 +3,7 @@
 // import from the dashboard, checks every pack against a strict schema, and runs it. Mini-games auto-sort the real
 // players on your home / LAN server into teams, announce timers and fun events, and tidy up afterwards (teams
 // removed, effects cleared, summoned mobs removed, builds undoable). Personality packs give the AI buddy a new voice
-// that works in Safe $0 Mode (canned lines), with a free local Ollama, or with any AI key.
+// that works in No AI Mode (canned lines), with a free local Ollama, or with any AI key.
 // Why it is safe: a pack is DATA, never code. It is read with JSON.parse only: no eval, no import(), no Function(),
 // nothing runnable. Only known fields are kept. Every command a pack can cause is built by this file from an
 // allowlist of effects, items, mobs, blocks, sounds and team colours; raw commands are limited to say, effect,
@@ -177,8 +177,8 @@ const say = (t) => 'say ' + clean(t, 150).replace(/[{}]/g, '');
 const titleJson = (t) => JSON.stringify({ text: clean(t, 80) });
 
 export class AddonPacks {
-  constructor({ conn, features, triggers, personas = null, emit = () => {}, now = () => Date.now(), packsDir, userDir = null, build = null, isSafeZero = () => true, aiBuddiesPlay = true, isFortLive = () => false }) {
-    Object.assign(this, { conn, features, triggers, personas, emit, now, packsDir, userDir, build, isSafeZero, aiBuddiesPlay, isFortLive });
+  constructor({ conn, features, triggers, personas = null, emit = () => {}, now = () => Date.now(), packsDir, userDir = null, build = null, isSafeZero = () => true, aiBuddiesPlay = true, isFortLive = () => false, liveCommand = null, livePlayers = null }) {
+    Object.assign(this, { conn, features, triggers, personas, emit, now, packsDir, userDir, build, isSafeZero, aiBuddiesPlay, isFortLive, liveCommand, livePlayers });
     this.onStop = null; // v0.9.1: (packId, reason) => cleanup result, e.g. the Capture the Wool loop
     this.summonSpot = null; // v0.9.2: (i) => { x, y, z } or null: where mob number i appears
     this.packs = new Map(); this.problems = []; this.active = null; this.activePersona = null; this.runs = 0; this.commandsSent = 0;
@@ -215,12 +215,25 @@ export class AddonPacks {
       active: this.active ? { id: this.active.pack.id, name: this.active.pack.name, teams: this.active.teams, startedAt: this.active.startedAt, endsAt: this.active.startedAt + this.active.pack.game.durationSec * 1000, pending: this.active.pending.length } : null,
       activePersona: this.activePersona };
   }
-  async cmd(c) { this.commandsSent++; return this.conn.command(c); }
+  async cmd(c) {
+    this.commandsSent++;
+    if (typeof this.liveCommand === 'function') {
+      try {
+        const live = await this.liveCommand(c);
+        if (live !== undefined && live !== null) return live;
+      } catch { /* fall through to the dashboard connection */ }
+    }
+    return this.conn.command(c);
+  }
   /**
    * v0.9.1: everyone who can play: people first, then AI buddy avatars (names ending in "Bot" and friends), so
    * 1 person + 1 AI buddy is enough for a 2-player game. Set aiBuddiesPlay: false to count people only.
    */
   realPlayers() {
+    if (typeof this.livePlayers === 'function') {
+      const live = this.livePlayers();
+      if (Array.isArray(live)) return live.filter((n) => NAME_RE.test(n));
+    }
     const lp = this.features.lastPlayers || {};
     const people = (lp.real || []).filter((n) => NAME_RE.test(n));
     const buddies = this.aiBuddiesPlay ? (lp.bots || []).filter((n) => NAME_RE.test(n) && !people.includes(n)) : [];
@@ -256,8 +269,8 @@ export class AddonPacks {
     this.activePersona = p.id; this.runs++;
     const greet = p.persona.lines.greet[crypto.randomInt(p.persona.lines.greet.length)];
     const spoken = this.personas ? this.personas.speak(greet, { persona: p.id }) : { text: greet };
-    this.emit('addon', { msg: '🎭 ' + p.name + ' is your AI buddy now' + (this.isSafeZero() ? ' (Safe $0: canned lines, costs nothing)' : '') });
-    return { ok: true, persona: p.id, name: p.name, line: spoken.text, safeZero: this.isSafeZero(), how: this.isSafeZero() ? 'Safe $0 Mode: ready-made lines, no AI calls.' : 'Uses this personality\'s style with your local Ollama or AI key, within your spend cap.' };
+    this.emit('addon', { msg: '🎭 ' + p.name + ' is your AI buddy now' + (this.isSafeZero() ? ' (No AI Mode: canned lines, costs nothing)' : '') });
+    return { ok: true, persona: p.id, name: p.name, line: spoken.text, safeZero: this.isSafeZero(), how: this.isSafeZero() ? 'No AI Mode: ready-made lines, no AI calls.' : 'Uses this personality\'s style with your local Ollama or AI key, within your spend cap.' };
   }
   banter(p) {
     const line = p.persona.banter[crypto.randomInt(p.persona.banter.length)];
@@ -358,6 +371,11 @@ export class AddonPacks {
     return { ok: true, stopped: p.id, name: p.name, reason, pgSwapped: !!run.pgSwapped, ...(game && game.stopped ? { result: game } : {}), cleaned: { teams: Object.keys(run.teams).length, mobs: run.summoned, effects: [...(run.effects || [])], scoreboards } };
   }
 
+  preview(input) {
+    const p = validateAddonPack(typeof input === 'string' ? input : input);
+    const steps = (p.game && Array.isArray(p.game.steps) ? p.game.steps : []).slice(0, 12).map((s) => s.say || s.title || s.actionbar || s.cmd || Object.keys(s).filter((k) => k !== 'at').join(', '));
+    return { ok: true, preview: true, id: p.id, title: p.name, name: p.name, description: p.description, target: p.kind === 'persona' ? 'AI buddy' : 'Minecraft', game: p.kind, actions: steps, blocks: steps };
+  }
   import(input) {
     const p = validateAddonPack(typeof input === 'string' ? input : input);
     if (BUILTIN_PACK_IDS.includes(p.id)) throw new ToolError('"' + p.id + '" is a built-in pack name. Give your pack a different id.', 409);

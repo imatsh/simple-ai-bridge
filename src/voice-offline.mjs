@@ -1,7 +1,22 @@
 // Optional voice that stays off until a parent turns it on. No voice program is required.
 // What this file does: resamples 48 kHz audio to 16 kHz, trims silence, and keeps the mic closed while speech plays.
 // What it never does: no install, no network, no telemetry, no npm packages. Missing voice files do not stop the app.
-export const VOICE_DEFAULT = { enabled: false, pauseMs: 1100, padMs: 200, cooldownMs: 400 };
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const VOICE_DEFAULT = { enabled: false, patient: true, pauseMs: 1100, padMs: 200, cooldownMs: 400 };
+
+/** Look for a local voice program. A missing program is normal and does not stop the app. */
+export function voiceBinaryPresent(env = process.env) {
+  const names = ['whisper', 'piper', 'espeak', 'espeak-ng'];
+  const dirs = String(env.PATH || '').split(path.delimiter).filter(Boolean);
+  for (const dir of dirs) {
+    for (const name of names) {
+      try { if (fs.existsSync(path.join(dir, name))) return true; } catch { /* a bad PATH entry is ignored */ }
+    }
+  }
+  return false;
+}
 
 export function resample48to16(samples) {
   const src = Array.from(samples || []);
@@ -34,8 +49,9 @@ export function micAllows(gate, now) {
   return true;
 }
 
-export function voiceStatus({ enabled = false, binaryPresent = false } = {}) {
-  if (!enabled) return { on: false, message: 'Voice is off. A parent can turn it on later. The rest of the app still works.' };
-  if (!binaryPresent) return { on: false, message: 'Voice files are not installed yet. Simple AI Bridge still works without them.' };
-  return { on: true, message: 'Voice is on and stays on this PC.' };
+export function voiceStatus({ enabled = false, binaryPresent = false, micPresent = false, patient = true } = {}) {
+  if (!enabled) return { on: false, mic: false, patient: !!patient, message: 'Voice is off. A parent can turn it on later. The rest of the app still works.' };
+  if (!binaryPresent) return { on: false, mic: false, patient: !!patient, message: 'Voice files are not installed yet. Simple AI Bridge still works without them.' };
+  if (!micPresent) return { on: false, mic: false, patient: !!patient, message: 'No microphone was found. Simple AI Bridge still works without one.' };
+  return { on: true, mic: true, patient: !!patient, message: patient ? 'Voice is on. Patient mode waits a little longer before it listens.' : 'Voice is on and stays on this PC.' };
 }

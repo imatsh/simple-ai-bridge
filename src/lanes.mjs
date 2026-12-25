@@ -2,7 +2,7 @@
 // What this file does: describes the two lanes (which dashboard tabs, starter worlds and Discord features each one
 // shows), the safety features that are ALWAYS on in both lanes, and the "Normal-Person Words" the Home lane uses
 // instead of IT jargon (RCON, JSON, localhost). It is plain data plus three tiny helpers.
-// Safety is never gated: Secrets Hidden, the basic Anti-Lag Shield, PG-Safe, the Spend Cap / Safe $0 Mode, Undo,
+// Safety is never gated: Secrets Hidden, the basic Anti-Lag Shield, PG-Safe, the Spend Cap / Paid AI off, Undo,
 // Check My Server and the Peace-of-Mind Safety Card work in both lanes.
 // What it never does: no network calls, no telemetry, no npm packages, no file access.
 
@@ -29,7 +29,7 @@ export const SAFETY_ALWAYS_ON = [
   { id: 'secrets', name: 'Secrets Hidden' },
   { id: 'lag', name: 'Anti-Lag Shield (basic)' },
   { id: 'pg', name: 'PG-Safe filter' },
-  { id: 'spend', name: 'Spend Cap and Safe $0 Mode' },
+  { id: 'spend', name: 'Spend Cap and Paid AI off' },
   { id: 'undo', name: 'Undo snapshots' },
   { id: 'doctor', name: 'Check My Server' },
   { id: 'safety-card', name: 'Peace-of-Mind Safety Card' },

@@ -1,0 +1,12 @@
+{
+  "format": "simple-ai-bridge-skill",
+  "id": "wave-hello",
+  "title": "Wave hello",
+  "kind": "move",
+  "games": ["minecraft", "roblox"],
+  "steps": [
+    { "action": "face", "yaw": 0 },
+    { "action": "wave" },
+    { "action": "idle" }
+  ]
+}

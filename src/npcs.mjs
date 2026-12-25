@@ -73,6 +73,28 @@ export const CHAOS_SQUADS = {
 };
 
 const hasPeaceful = (s) => /peaceful/i.test(String(s));
+const CREW_PLAYER = /^\.?[A-Za-z0-9_]{1,16}$/;
+function pathLike(value) {
+  const s = String(value ?? '');
+  return s.includes('..') || s.includes('/') || s.includes('\\') || s.includes('\0');
+}
+/** Junk or path-like town crew fields are refused, the same way a junk buddy action is refused. */
+export function assertTownCrewInput(a = {}) {
+  if (!a || typeof a !== 'object' || Array.isArray(a)) throw new ToolError('Town crew needs a plain request.');
+  for (const [key, value] of Object.entries(a)) {
+    if (typeof value === 'string' && pathLike(value)) throw new ToolError('Town crew input is not allowed.');
+    if (typeof value === 'number' && !Number.isFinite(value)) throw new ToolError('Town crew input is not allowed.');
+  }
+  if (a.near !== undefined && a.near !== null && a.near !== '') {
+    if (typeof a.near !== 'string' || !CREW_PLAYER.test(a.near)) throw new ToolError('Town crew needs a real player name.');
+  }
+  if (a.at !== undefined && a.at !== null) {
+    if (typeof a.at !== 'object' || Array.isArray(a.at)) throw new ToolError('Town crew needs real coordinates.');
+    for (const k of ['x', 'y', 'z']) {
+      if (a.at[k] !== undefined && !Number.isFinite(Number(a.at[k]))) throw new ToolError('Town crew needs real coordinates.');
+    }
+  }
+}
 /** v0.9.1: heights to test (relative to the planned spot), nearest first. */
 export const SURFACE_TRIES = [0, 1, -1, 2, -2, 3, -3, 4, 5, 6];
 /** Free space for a body: air, grass, flowers, snow layers... (vanilla #minecraft:replaceable), but never lava. */
@@ -89,7 +111,8 @@ export const probeResult = (out) => (/test passed/i.test(String(out)) ? true : /
 const off = (i, n, r = 3) => { const a = (i / Math.max(1, n)) * Math.PI * 2; return [Math.round(Math.cos(a) * r), Math.round(Math.sin(a) * r)]; };
 
 export class NpcDirector {
-  constructor({ conn, features, settings, emit = () => {}, now = () => Date.now() }) {
+  constructor({ conn, features, settings, emit = () => {}, now = () => Date.now(), calmPin = null }) {
+    this.calmPin = calmPin;
     Object.assign(this, { conn, features, settings, emit, now });
     this.count = 0; this.chaos = 0; this.pending = 0; this.pinFails = 0; this.pinLockedUntil = 0; this.living = { enabled: settings?.data?.livingWorld === true, everyMs: 180000, fired: 0, last: null };
     this.timer = null; if (this.living.enabled) this.#startLiving();
@@ -175,6 +198,11 @@ export class NpcDirector {
   }
   /** The friendly Town Crew. a.count (default 8), a.at {x,y,z} for builds, or a.near player. */
   async townCrew(a = {}) {
+    assertTownCrewInput(a);
+    if (a.count !== undefined && a.count !== null && a.count !== '') {
+      const n = Number(a.count);
+      if (!Number.isInteger(n) || n < 1) throw new ToolError('Town crew count must be 1 or more.');
+    }
     const want = Math.max(1, Math.min(NPC_CAP_PER_GROUP, Math.floor(Number(a.count) || 8)));
     const crew = TOWN_CREW.filter((m) => !m.goblin).slice(0, want - 1).concat(TOWN_CREW.filter((m) => m.goblin));
     const r = await this.#spawn(crew.slice(0, want), a, ['sab_town']);
@@ -182,12 +210,24 @@ export class NpcDirector {
     return { ...r, message: r.ok ? r.spawned + ' townsfolk moved in' + (r.capped ? ' (capped so nothing lags)' : '') + '.' : r.error };
   }
   bringToLife(a = {}) { return this.townCrew({ count: 8, ...a }); }
-  get hasPin() { return !!this.settings?.data?.parentPinHash; }
+  get hasPin() { return !!(this.calmPin && this.calmPin.pinSet && this.calmPin.pinSet()) || !!this.settings?.data?.parentPinHash; }
   /**
    * H3 (Round 5): the ONE Parent PIN check for every guarded action (Chaos NPCs, battle mobs, PG-Safe OFF, budget
    * reset, raising the spend cap). No PIN set = allowed. Wrong PIN = 403. 5 wrong tries = locked for 60 s (429).
    */
   verifyPin(pin, what = 'That') {
+    if (this.calmPin && this.calmPin.pinSet && this.calmPin.pinSet()) {
+      if (this.calmPin.tokenOk && this.calmPin.tokenOk()) return true;
+      const t = this.now();
+      if (t < this.pinLockedUntil) throw new ToolError('Too many wrong Parent PIN tries. Please wait ' + Math.ceil((this.pinLockedUntil - t) / 1000) + ' seconds and try again.', 429);
+      if (pin !== undefined && pin !== null && pin !== '' && this.calmPin.checkPin && this.calmPin.checkPin(String(pin))) {
+        this.pinFails = 0;
+        return true;
+      }
+      if (pin === undefined || pin === null || pin === '') throw new ToolError(what + ' needs the Parent PIN.', 403);
+      if (++this.pinFails >= PIN_MAX_TRIES) { this.pinFails = 0; this.pinLockedUntil = t + PIN_LOCK_MS; throw new ToolError('Too many wrong Parent PIN tries. Please wait ' + Math.ceil(PIN_LOCK_MS / 1000) + ' seconds and try again.', 429); }
+      throw new ToolError('Wrong Parent PIN for ' + what.toLowerCase() + '.', 403);
+    }
     if (!this.hasPin) return true;
     const t = this.now();
     if (t < this.pinLockedUntil) throw new ToolError('Too many wrong Parent PIN tries. Please wait ' + Math.ceil((this.pinLockedUntil - t) / 1000) + ' seconds and try again.', 429);
@@ -206,9 +246,10 @@ export class NpcDirector {
   setPin({ pin, oldPin } = {}) {
     if (this.hasPin) this.verifyPin(oldPin, 'Changing the Parent PIN');
     const p = String(pin ?? '');
-    if (p === '') { delete this.settings.data.parentPinHash; this.settings.save(); return { ok: true, parentPin: false }; }
+    if (p === '') { delete this.settings.data.parentPinHash; this.settings.save(); if (this.calmPin && this.calmPin.clearPin) this.calmPin.clearPin(); return { ok: true, parentPin: false }; }
     if (!/^\d{4,8}$/.test(p)) throw new ToolError('A Parent PIN is 4 to 8 digits.');
     this.settings.data.parentPinHash = hashPin(p); this.settings.save();
+    if (/^\d{4}$/.test(p) && this.calmPin && this.calmPin.setPin) this.calmPin.setPin(p);
     return { ok: true, parentPin: true };
   }
   /** Chaos & Rival squads: PG-Safe must be OFF, and the Parent PIN must match when one is set. */
@@ -240,17 +281,20 @@ export class NpcDirector {
     const m = pg ? { name: 'Chest Guardian Gloop', entity: 'slime', extra: 'Size:0' } : { name: 'Chest Guardian Bonesy', entity: 'skeleton', weapon: 'bow' };
     return this.#spawn([m], { at, radius: 2 }, pg ? ['sab_guardian'] : ['sab_guardian', CHAOS_TAG]);
   }
-  async clear({ chaosOnly = false, reason = '' } = {}) {
+  async clear({ chaosOnly = false, reason = '', pin } = {}) {
+    if (!chaosOnly) this.verifyPin(pin, 'Clearing NPCs');
     const out = String(await this.conn.command(chaosOnly ? CLEAR_CHAOS_CMD : CLEAR_ALL_CMD));
     if (chaosOnly) { this.count = Math.max(0, this.count - this.chaos); this.chaos = 0; } else { this.count = 0; this.chaos = 0; }
     this.emit('npc', { msg: chaosOnly ? '🧹 Chaos NPCs cleared' + (reason ? ' (' + reason + ')' : '') : '🧹 All SAB NPCs cleared (your own pets and villagers are untouched)' });
     return { ok: true, cleared: chaosOnly ? 'chaos' : 'all', command: chaosOnly ? CLEAR_CHAOS_CMD : CLEAR_ALL_CMD, result: out.slice(0, 100) };
   }
-  async setDifficulty(level = 'easy') {
+  async setDifficulty(level = 'easy', pin) {
+    this.verifyPin(pin, 'Changing difficulty');
     if (!['easy', 'normal', 'peaceful', 'hard'].includes(level)) throw new ToolError('Difficulty: easy, normal, hard or peaceful.');
     await this.conn.command('difficulty ' + level); return { ok: true, difficulty: level, message: 'World difficulty is now ' + level + '.' };
   }
-  setLiving(on) {
+  setLiving(on, pin) {
+    this.verifyPin(pin, 'Living World');
     this.living.enabled = !!on; if (this.settings?.data) { this.settings.data.livingWorld = !!on; this.settings.save(); }
     if (on) this.#startLiving(); else { clearInterval(this.timer); this.timer = null; }
     return { ok: true, livingWorld: this.living.enabled };
@@ -270,6 +314,6 @@ export class NpcDirector {
     this.living.last = this.now();
     return { ok: true, fired: true, moment: ['chat', 'bell', 'loot_goblin', 'firework'][k] };
   }
-  view() { return { count: this.count, chaos: this.chaos, capPerGroup: NPC_CAP_PER_GROUP, capTotal: NPC_CAP_TOTAL, livingWorld: this.living.enabled, parentPin: !!this.settings?.data?.parentPinHash }; }
+  view() { return { count: this.count, chaos: this.chaos, capPerGroup: NPC_CAP_PER_GROUP, capTotal: NPC_CAP_TOTAL, livingWorld: this.living.enabled, parentPin: this.hasPin }; }
   stop() { clearInterval(this.timer); this.timer = null; }
 }

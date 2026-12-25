@@ -22,7 +22,7 @@ import crypto from 'node:crypto';
 
 const v4 = (ip) => { const m = /^(?:::ffff:)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/i.exec(String(ip || '').trim()); if (!m) return null; const p = m.slice(1).map(Number); return p.some((x) => x > 255) ? null : p; };
 /** 127.0.0.0/8, ::1 and their IPv4-mapped forms. */
-export function isLoopbackIp(ip) { const s = String(ip || '').trim().toLowerCase(); if (s === '::1' || s === '0:0:0:0:0:0:0:1') return true; const p = v4(s); return !!p && p[0] === 127; }
+export function isLoopbackIp(ip) { const s = String(ip || '').trim().toLowerCase(); if (s === 'localhost' || s === '::1' || s === '[::1]' || s === '0:0:0:0:0:0:0:1') return true; const p = v4(s); return !!p && p[0] === 127; }
 /** First 16-bit group of a plain IPv6 address (zone like %eth0 removed), or null if it is not IPv6. */
 const v6first = (ip) => { const s = String(ip || '').trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/%.*$/, ''); if (!s.includes(':') || !/^[0-9a-f:.]+$/.test(s) || s.startsWith('::')) return null; const g = s.split(':')[0]; return /^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : null; };
 /** Private home-network addresses only: IPv4 10/8, 172.16/12, 192.168/16 (plus IPv4-mapped forms), and IPv6

@@ -61,7 +61,7 @@ function render(s) {
   const st = s.ai.paused ? 'paused' : s.ai.eco && s.ai.state === 'idle' ? 'eco' : s.ai.state;
   $('dot').className = 'dot ' + st;
   const pst = s.status && s.status.pill ? s.status.pill.state : '';
-  $('aiTxt').textContent = pst === 'fallback' ? 'Safe $0 Mode: triggers still on!' : s.ai.paused ? 'Buddy is resting (daily limit)' : s.ai.eco && s.ai.state === 'idle' ? 'Saving credits' : s.ai.state === 'idle' ? (pst === 'safe-zero' ? 'Buddy ready · Safe $0' : 'Buddy ready') : s.ai.label;
+  $('aiTxt').textContent = pst === 'fallback' ? 'Paid AI off: triggers still on!' : s.ai.paused ? 'Buddy is resting (daily limit)' : s.ai.eco && s.ai.state === 'idle' ? 'Saving credits' : s.ai.state === 'idle' ? (pst === 'safe-zero' ? 'Buddy ready · No AI Mode' : 'Buddy ready') : s.ai.label;
   $('modeTxt').textContent = (MODE[s.uiMode] || s.uiMode) + (s.pgSafe ? ' · PG' : '');
   const h = s.hype; $('hLabel').textContent = '🚂 ' + h.label; $('hTxt').textContent = h.current + ' / ' + h.target + ' ' + h.unit; $('hFill').style.width = h.pct + '%';
   if (lastGoals !== null && h.completedGoals > lastGoals) { $('hype').classList.remove('flash'); void $('hype').offsetWidth; $('hype').classList.add('flash'); }

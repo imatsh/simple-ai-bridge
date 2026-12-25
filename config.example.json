@@ -51,9 +51,9 @@
   },
   "license": {
     "key": "",
-    "trialDays": 30,
-    "priceMonthlyAud": 5,
-    "priceLifetimeAud": 80,
+    "trialDays": 0,
+    "priceMonthlyAud": 0,
+    "priceLifetimeAud": 0,
     "chipInUrl": ""
   },
   "feedWindowSec": 30,

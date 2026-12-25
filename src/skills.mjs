@@ -1,6 +1,9 @@
 // Data-only movement and build patterns for Minecraft and Roblox.
 // What this file does: checks a skill file is plain data, shows a preview, and loads it only after OK.
 // What it never does: no code, no free-text prompts, no player names, no network, no npm packages.
+import fs from 'node:fs';
+import path from 'node:path';
+
 const ACTIONS = new Set(['walk', 'jump', 'face', 'wave', 'idle', 'fly', 'place', 'goto', 'wait']);
 const BANNED_KEYS = /^(prompt|system|instruction|code|script|player|username|mcname|owner)$/i;
 const CODE = /function\s*\(|=>|\brequire\s*\(|\beval\s*\(|\bimport\s+|<\s*script|\bloadstring\b|\bos\.execute\b/i;
@@ -38,7 +41,7 @@ export function validateSkill(input) {
       step[k] = s[k];
     }
     if (s.block !== undefined) {
-      if (typeof s.block !== 'string' || !/^[a-z0-9_]{1,40}$/.test(s.block)) bad('A block name is not valid.');
+      if (typeof s.block !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(s.block)) bad('A block name is not valid.');
       step.block = s.block;
     }
     if (s.ms !== undefined) {
@@ -52,6 +55,17 @@ export function validateSkill(input) {
   return out;
 }
 
+export function loadStarterSkills(dir) {
+  const out = [];
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch { return out; }
+  for (const name of names) {
+    if (!name.endsWith('.json')) continue;
+    out.push(validateSkill(JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'))));
+  }
+  return out;
+}
+
 export function createSkillGate() {
   const pending = new Map();
   const loaded = [];
@@ -59,7 +73,7 @@ export function createSkillGate() {
     preview(input) {
       const skill = validateSkill(input);
       pending.set(skill.id, skill);
-      return { ok: true, id: skill.id, title: skill.title, kind: skill.kind, games: skill.games, steps: skill.steps.length, loaded: false };
+      return { ok: true, id: skill.id, title: skill.title, description: skill.note || skill.title, kind: skill.kind, games: skill.games, target: skill.games.join(' and '), actions: skill.steps.map((s) => s.action), blocks: skill.steps.map((s) => s.block).filter(Boolean), steps: skill.steps.length, preview: skill.steps.slice(0, 8), loaded: false };
     },
     approve(id) {
       const skill = pending.get(id);

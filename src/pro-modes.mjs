@@ -96,7 +96,7 @@ export class ChatBuildsIt {
     const who = clean(by, 24) || 'viewer';
     if (this.proposals.some((x) => x.by.toLowerCase() === who.toLowerCase())) throw new ToolError(who + ' already has an idea in the vote.');
     if (this.proposals.length >= 9) throw new ToolError('The ballot is full (9 ideas). Vote or build first!');
-    const opts = p === 'custom' ? { width: Math.min(64, Math.max(1, Math.floor(width) || 8)), height: Math.min(64, Math.max(1, Math.floor(height) || 5)), depth: Math.min(64, Math.max(1, Math.floor(depth) || 8)), block: this.features.text(block || 'oak_planks', 30) } : { length };
+    const opts = p === 'custom' ? { width: Math.max(1, Math.floor(width) || 8), height: Math.max(1, Math.floor(height) || 5), depth: Math.max(1, Math.floor(depth) || 8), block: this.features.text(block || 'oak_planks', 30) } : { length };
     const pr = { id: ++this.n, preset: p, label: p === 'custom' ? 'Custom ' + opts.width + 'x' + opts.height + 'x' + opts.depth : PRESETS[p].label, by: who, votes: new Set([who.toLowerCase()]), opts };
     this.proposals.push(pr);
     this.emit('vote', { msg: who + ' suggested: ' + pr.label + ' (#' + pr.id + ')', proposal: pr.id });
@@ -134,6 +134,13 @@ export const RIDDLES = [
   { q: 'I am green, I hiss, and I hate hugs.', a: ['creeper'], reward: 'golden_apple' },
   { q: 'What has a face and two hands but no arms?', a: ['clock'], reward: 'gold_ingot' },
   { q: 'I go up but never come down.', a: ['age', 'your age'], reward: 'experience_bottle' },
+  { q: 'What has to be broken before you can use it?', a: ['egg', 'an egg'], reward: 'cookie' },
+  { q: 'I am tall when I am young, and short when I am old. What am I?', a: ['candle', 'a candle'], reward: 'torch' },
+  { q: 'What gets wetter the more it dries?', a: ['towel', 'a towel'], reward: 'bread' },
+  { q: 'What has a neck but no head?', a: ['bottle', 'a bottle'], reward: 'apple' },
+  { q: 'The more you take away, the bigger I become. What am I?', a: ['hole', 'a hole'], reward: 'emerald' },
+  { q: 'What can you catch but not throw?', a: ['cold', 'a cold'], reward: 'cookie' },
+  { q: 'I have cities but no houses, forests but no trees, and water but no fish. What am I?', a: ['map', 'a map'], reward: 'compass' },
 ];
 export class DungeonMaster {
   constructor({ features, conn, emit = () => {}, now = () => Date.now() }) { Object.assign(this, { features, conn, emit, now }); this.level = 0; this.riddle = null; this.lastBeat = now(); this.lastWave = 0; this.solved = 0; }
@@ -236,8 +243,8 @@ export class Squads {
     const names = (bots && bots.length ? bots : (this.config.botNames || [])).map(String).filter((n) => NAME_RE.test(n)).slice(0, 12);
     if (!names.length) throw new ToolError('Give bot names (letters, numbers, _).');
     const st = this.license.status();
-    const isFree = !st.hasKey && !st.trialActive;
-    const softNotice = isFree && names.length > 2 ? 'Heads up: the free Home & Mates edition is meant for up to 2 bots. If you stream with it, Streamer Pro covers bigger squads, or grab a free Starting Out key.' : null;
+    const isFree = false;
+    const softNotice = null;
     const teams = {}; def.teams.forEach((t) => (teams[t] = { members: [], score: 0, size: def.sizes[def.teams.indexOf(t)] }));
     names.forEach((n, i) => { const order = def.teams.filter((t) => teams[t].members.length < teams[t].size); const t = order.length ? order[i % order.length] : def.teams[i % def.teams.length]; teams[t].members.push(n); });
     if (this.squad) await this.#cleanup();

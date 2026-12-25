@@ -1,5 +1,5 @@
 // Talking AI personas (browser Web Speech API for free + optional studio TTS via BYO key) and Shareable Challenge Packs.
-// Studio TTS (paid, optional) obeys Safe $0 Mode and your daily spend cap like every AI call, and goes through the
+// Studio TTS (paid, optional) obeys No AI Mode and your daily spend cap like every AI call, and goes through the
 // app's counted fetch, so it shows on the Safety Card. The browser voice is always free.
 // v0.9.2 (no confusing duplicates): the built-in streamer challenge that used to be called "Floor Is Lava" is now
 // "Lava Bridge Dash" (id lava_bridge_dash; the old id floor_is_lava still finds it), so it never looks like the
@@ -72,7 +72,7 @@ export class Personas {
     const c = this.config.tts || {};
     if (!c.apiKey || !c.baseUrl) return { ok: false, error: 'Studio TTS not configured (tts.baseUrl + tts.apiKey). The browser voice is free and always works.' };
     let local = false; try { local = isLocalHost(new URL(c.baseUrl).hostname); } catch { return { ok: false, error: 'tts.baseUrl is not a valid web address.' }; }
-    if (!local && this.isSafeZero()) return { ok: false, safeZero: true, error: 'Safe $0 Mode is on, so the paid studio voice is off. The browser voice is free and always works.' };
+    if (!local && this.isSafeZero()) return { ok: false, safeZero: true, error: 'No AI Mode is on, so the paid studio voice is off. The browser voice is free and always works.' };
     const input = this.filter(clean(text, 400));
     if (!input) throw new ToolError('Nothing to say.');
     // Rough price of a cloud TTS voice (about US$15 per million characters); edit tts.usdPer1kChars to match yours.

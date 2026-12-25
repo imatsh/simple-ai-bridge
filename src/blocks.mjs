@@ -3,7 +3,7 @@
 // unchanged instead of being reported as an error (builds and world packs stay ok: true).
 import { clean } from './config.mjs';
 import { formatSignMessages } from './signs.mjs';
-import { isKidsSafeBlock } from './features.mjs';
+import { blockAllowed } from './features.mjs';
 
 export const FILL_LIMIT = 32768;
 export const box = (x1, y1, z1, x2, y2, z2) => ({ x1: Math.min(x1, x2), y1: Math.min(y1, y2), z1: Math.min(z1, z2), x2: Math.max(x1, x2), y2: Math.max(y1, y2), z2: Math.max(z1, z2) });
@@ -21,6 +21,47 @@ export function splitRegion(r, limit = FILL_LIMIT) {
   for (let x = r.x1; x <= r.x2; x += tx) for (let z = r.z1; z <= r.z2; z += tz) for (let y = r.y1; y <= r.y2; y += ty)
     out.push({ x1: x, y1: y, z1: z, x2: Math.min(r.x2, x + tx - 1), y2: Math.min(r.y2, y + ty - 1), z2: Math.min(r.z2, z + tz - 1) });
   return out;
+}
+
+const FILL_MODES = new Set(['replace', 'destroy', 'keep', 'hollow', 'outline']);
+const fillCmd = (c, block, mode = '', filter = '') =>
+  'fill ' + [c.x1, c.y1, c.z1, c.x2, c.y2, c.z2].join(' ') + ' ' + block + (mode ? ' ' + mode : '') + (filter ? ' ' + filter : '');
+
+/**
+ * Turn one /fill into commands that each stay under Minecraft's 32,768-block limit.
+ * A fill that already fits is returned unchanged. Hollow fills are split into the six faces plus an air interior,
+ * because splitting a hollow fill into smaller hollow boxes would leave inner walls.
+ */
+export function splitFillCommand(command, limit = FILL_LIMIT) {
+  const raw = String(command ?? '');
+  const text = raw.trim().replace(/^\//, '');
+  if (!/^fill\b/i.test(text)) return [raw];
+  const parts = text.split(/\s+/);
+  if (parts.length < 8) return [raw];
+  const nums = parts.slice(1, 7).map(Number);
+  if (nums.some((n) => !Number.isFinite(n))) return [raw];
+  const r = box(nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]);
+  if (volume(r) <= limit) return [raw];
+  const block = parts[7];
+  const mode = FILL_MODES.has(String(parts[8] || '').toLowerCase()) ? String(parts[8]).toLowerCase() : '';
+  const filter = mode ? parts.slice(9).join(' ') : parts.slice(8).join(' ');
+  const splitSolid = (region, fillBlock, fillMode = '', fillFilter = '') =>
+    splitRegion(region, limit).map((c) => fillCmd(c, fillBlock, fillMode, fillFilter));
+  if (mode !== 'hollow') return splitSolid(r, block, mode, filter);
+  const w = r.x2 - r.x1 + 1, h = r.y2 - r.y1 + 1, d = r.z2 - r.z1 + 1;
+  if (w <= 2 || h <= 2 || d <= 2) return splitSolid(r, block, '', filter);
+  const cmds = [];
+  const faces = [
+    box(r.x1, r.y1, r.z1, r.x2, r.y1, r.z2),
+    box(r.x1, r.y2, r.z1, r.x2, r.y2, r.z2),
+    box(r.x1, r.y1 + 1, r.z1, r.x2, r.y2 - 1, r.z1),
+    box(r.x1, r.y1 + 1, r.z2, r.x2, r.y2 - 1, r.z2),
+    box(r.x1, r.y1 + 1, r.z1 + 1, r.x1, r.y2 - 1, r.z2 - 1),
+    box(r.x2, r.y1 + 1, r.z1 + 1, r.x2, r.y2 - 1, r.z2 - 1),
+  ];
+  for (const face of faces) cmds.push(...splitSolid(face, block, '', filter));
+  cmds.push(...splitSolid(box(r.x1 + 1, r.y1 + 1, r.z1 + 1, r.x2 - 1, r.y2 - 1, r.z2 - 1), 'air'));
+  return cmds;
 }
 
 const ERR_RE = /Too many blocks|Unknown|Incorrect|Could not|outside|not loaded|Invalid|Expected|Not connected|That position/i;
@@ -49,11 +90,14 @@ export class Builder {
     let fromConn = false; try { fromConn = !!this.conn?.isPgSafe?.(); } catch { fromConn = true; } // can't tell = stay safe
     return opt || fromConn;
   }
+  get extraBlocks() {
+    try { return !!this.conn?.extraBlocksOk?.(); } catch { return false; }
+  }
   /** Is this block allowed right now? (Always a plain block id; with PG-Safe ON it must be on the Kids-Safe list.) */
   blockOk(block) {
     const id = blockId(block);
     if (!/^[a-z0-9_]{1,48}$/.test(id)) return false;
-    return id === 'air' || !this.pg || isKidsSafeBlock(id);
+    return blockAllowed(id, { pg: this.pg, extraBlocks: this.extraBlocks });
   }
   #refuse(block) { this.pgSkipped++; this.errors.push('PG-Safe skipped "' + blockId(block).slice(0, 48) + '" (not a Kids-Safe building block)'); }
   async cmd(c) {
@@ -65,7 +109,7 @@ export class Builder {
   async fill(r, block, mode = '', filter = '') {
     if (!this.blockOk(block) || (filter && !this.blockOk(filter))) { this.#refuse(block); return; }
     if (r.y1 < MIN_BUILD_Y || r.y2 > MAX_BUILD_Y) { this.errors.push('Skipped a fill outside the world height (y ' + r.y1 + '..' + r.y2 + ')'); return; }
-    for (const c of splitRegion(r)) {
+    for (const c of splitRegion(r, this.conn?.lowSpec ? 4096 : FILL_LIMIT)) {
       const v = volume(c); this.maxVolume = Math.max(this.maxVolume, v); this.blocks += v;
       await this.cmd('fill ' + [c.x1, c.y1, c.z1, c.x2, c.y2, c.z2].join(' ') + ' minecraft:' + block + (mode ? ' ' + mode : '') + (filter ? ' ' + filter : ''));
     }

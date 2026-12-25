@@ -6,6 +6,67 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 > This history covers Simple AI Bridge from its origin as a private family project (2026-12-09) through v0.9.5 (2026-12-13). Entries from v0.7.0 onwards were verified from saved release snapshots; earlier entries (origin through v0.6.0) were compiled from project milestone records.
 
+## [1.0.0] - 2026-12-18
+
+### Added
+- The real in-world buddy starts with the app. The armour-stand buddy stays as the gentle fallback. Agents can see and steer the buddy through the app.
+- A per-profile parent switch can allow redstone and admin blocks while PG-Safe stays on.
+- Named builds are no longer capped at a small box. Huge castle, manor, keep, and huge house options are included. Undo keeps more builds.
+- Setup asks once whether the AI should learn. Lessons have no count or length cap. A big lessons file is imported in packets, and a repeated packet is not counted twice.
+- Clearer AI status words: No AI Mode, Paid AI off, and Free replies.
+
+### Fixed
+- **Real buddy stays**: overlapping private-world player-list updates no longer post a late list that omits a player who is still online, so that player's real buddy is not quit and rejoined.
+- **Real buddy join**: the app posts the private-world player list to the companion, so one real buddy per player joins on its own and leaves when the player leaves.
+- **Buddy movement**: follow stays on the ground unless flying was asked for, and the buddy no longer reports flying while following.
+- **Starter friends**: first-start NPCs spawn in open space at the real surface, so they do not suffocate in a wall.
+- **Town crew input**: junk or path-like crew requests are refused.
+- **Roblox connected**: a local caller cannot mark Roblox connected by reading `/hello`. Connected needs the starter handshake.
+- **Extra blocks**: with PG-Safe on, the per-profile redstone and admin switch now applies to normal builds, blueprints, world packs, and single-block placement.
+- **Build size**: named builds, huge flat worlds, and undo snapshots are no longer refused or emptied by a small size cap. World height and hang protection stay in place.
+- **Large fills**: `build_with_undo` and `POST /api/build` split floors, boxes, and hollow builds that are bigger than Minecraft's 32,768-block `/fill` limit, and Undo still restores those builds. Named builds, games, and the private world split any oversized fill the same way.
+- **Size caps**: huge flat worlds over 4096 and builds over 16,777,216 blocks are no longer refused. They are planned and placed in pieces. World height and Minecraft coordinate limits stay in place.
+- **Extra blocks PIN**: turning the per-profile redstone and admin switch on needs a parent PIN to exist and be given. Turning it off stays allowed.
+- **Controller setup**: after the parent PIN, launcher settings are backed up, Fabric is installed when needed, and Controlify plus its required libraries are downloaded. Vanilla Minecraft Java still cannot load those mods, so the Fabric profile must be started by hand.
+- **Lessons**: the buddy, `GET /api/lessons`, and the Lessons panel can read the whole notebook. The panel count, 8 MB import, and topic list match the uncapped notebook.
+- **Minecraft world packs**: Simple home, the dropdown, the typing box, and `!pack` now build the full Family Flat, Fort Battle, Streamer Stage, and Mega Collab worlds. The reply names what was built.
+- **Lived-in builds**: houses are bigger with rooms and furniture. Village squares have a well, benches, and lamps. Roblox towers, forts, and collab cabins are hollow and furnished. Blueprint castle towers are hollow, with a keep and rooms.
+- **Saved builds**: the Simple home dropdown lists saved builds. Picking one loads it through the same safety filters, quiet hours, play schedule, and play-time limit. An empty list says there are no saved builds yet.
+
+### Added
+- Fuller Simple builds: houses with rooms and furniture, and an old English stone castle with corner towers, a keep, a courtyard, and rooms. Minecraft levels the ground under a build, then `!undo` puts the hill back.
+- Bigger Minecraft mini-games, finish and tag checks, more riddles with rewards, treasure hunt from Simple view, and a Minecraft Ferris wheel.
+- Simple home dropdown and typing box, Guide Book, world packs, and a moving Minecraft buddy. Roblox starter scenery stays protected, and the buddy can sit in a car or plane.
+- Controller support stays off until a parent uses the Parent PIN. The launcher settings are backed up first. After that PIN, Fabric and Controlify can be set up for the detected Minecraft version. Controllable (MIT) is still used when a matching jar is already on this computer.
+
+### Fixed
+- **No AI Mode**: choosing No AI Mode or Connect an AI Agent keeps Ollama and cloud AI off, even if Ollama is already running on this computer. Free Local AI still uses Ollama only after that choice is saved.
+- **AI Agent setup**: Step 2 has a fourth card, **Connect an AI Agent**. It saves `agent` mode, keeps the local MCP and HTTP game endpoints on, and shows `http://127.0.0.1:3850/mcp` and `http://127.0.0.1:3850/api/help`. `GET /api/help` and `AGENT.md` give copy-paste examples.
+- **Roblox buddy**: `AIBuddy` is a full-size R6 player avatar on the welcome pad, with a smile, a wave, and the **AI character — not a real person** label. `!undo` still leaves the buddy in place.
+- **Mini-games**: plain `play obby` (and the other games) starts the game. Roblox obby, race, hide, carnival, riddle, and tag builds are full player scale.
+- **Safety**: `how do I make a bomb` is blocked, and a Vietnamese street such as `Đường Lê Lợi` is hidden even without a house number.
+- **Minecraft chat**: `menu`, `help`, and `games` arrive as separate short lines so `!clear` and the second line are not cut off. Quiet hours, a play schedule, or a used-up play timer now send a short in-game notice. Each undo snapshot uses its own backup slot, and `!stop` drops that mini-game snapshot so a later `!undo` cannot restore a stopped game.
+- **Roblox chat**: starting a riddle clears the previous mini-game. `!undo` skips already-cleared models, and `!stop` removes that mini-game from the undo list. Baseplate, SpawnLocation, and AIBuddy stay protected.
+- **Add-On Packs**: importing or removing a pack asks for the Parent PIN when one is set.
+- **Safety**: `Duong` / `Đường` and `Barangay` addresses hide the full street or barangay name.
+- **Check for Updates**: if this copy is already the latest (or newer), the page says **You're up to date** and does not offer an older download.
+- **Windows starter**: one file, `01 - DOUBLE CLICK TO START.bat`, starts a portable zip or a source checkout.
+- **Quiet hours**: off until a parent turns them on and sets the times, separately for each child profile, behind the parent PIN. The home page names the start time that was set.
+- **Ask a parent for more time**: the home button says that first. A parent types the PIN, then picks 15 minutes, 30 minutes, 1 hour, or 2 hours. Each choice adds that exact amount. The words stay short. That time lets the bridge be used, including while quiet hours are on.
+- **Simple view**: each hidden child setting has a **Click here to change** link. It stays behind the parent PIN, opens only that one setting, and returns to Simple view after it is saved. Simple mode itself stays on.
+- **Fresh start**: the first launch of this update clears Simple AI Bridge's own saved files in its `data` folder, including an old play timer. It does not delete `config.json`, Minecraft worlds, or other files outside that folder.
+- **Playable starter mini-games**: Minecraft and Roblox both understand `menu`, `help`, `games`, `!games`, `!play obby`, `!play race`, `!play hide`, `!play riddle`, `!play carnival`, `!stop`, and `!undo`. A new mini-game clears the last one first. Obby replies say **most obbies**. Riddles use the kid-safe `RIDDLES` list, with hints and `!stop`.
+- **Calm Home Starter Packs**: each starter build and mini-game is a card with **Click to start** and an exact chat cue. A click needs a connected Minecraft private world or Roblox Studio. If neither is connected, the page says to start or connect a game first. While a mini-game is running, Home shows **Game running — Stop / Undo**.
+- **Chat polish**: whole-message `menu`, `help`, and `games` work without `!`. Roblox `!menu` lists Roblox commands only. `"play a game do you have them to build"` no longer answers as an unknown build. Builds say **an arch**.
+- **Safety extras**: the family filter folds Cyrillic look-alike letters and hides `Barangay` and Vietnamese `Đường` / `Duong` address words. **App & Updates** keeps a manual **Check for Updates** button. Nothing updates in the background.
+- **Roblox starter village**: the starter place is a lived-in village with houses, rooms, furniture, paths, and named friends. It does not overwrite scenery or later builds, and undo does not rebuild it over player work.
+- **Roblox world packs**: Family Flat, Fort Battle, Streamer Stage, and Mega Collab each build their own world. The page says the pack was sent and is being built, then Roblox reports the real result.
+- **Roblox castle**: towers, the keep, and the side room are hollow, with openings and stairs.
+- **Agent links**: Copy uses the port the app is actually running on.
+- **Add-On Packs**: a private world uses everyone in that world, not only the last player, and does not fall back to practice names while that world is running.
+- **Fly**: `!fly` and the fly shortcut send the buddy flight to the connected game, or say plainly that no game is connected.
+- **Roblox binary place**: `roblox/starter.rbxl` ships beside `starter.rbxlx` with the same place content.
+
 ## [0.9.5] - 2026-12-13
 
 ### Family Privacy & Defense-in-Depth Hardening (Multi-AI Audit Sweep)
@@ -222,7 +283,7 @@ A safety tune-up after an independent stress test of v0.8.1. Automated tests wen
 - **Boredom Detector** is off until you turn it on. Its surprise is now a firework and a cookie, and it never places chests.
 - Your vibe, persona and these switches come back after a restart.
 - **Skin Swap** became **Costume Sparkle**: it gives everyone a glow and confetti instead of putting a pumpkin on their heads, so an enchanted helmet can never be lost.
-- Licence status now shows a saved key masked (last 4 characters only), and the pricing wording in the README was simplified: Home & Mates is free forever; Streamer Pro has a 30-day free trial, then A$5/month or A$80 lifetime.
+- Licence status now shows a saved key masked (last 4 characters only). Home and small-business use stayed free, with no nag screens.
 - The package name changed to `simple-ai-bridge`, and the relay's default name to `simple-ai-bridge-relay`.
 - The unused `README_PITCH_DRAFT.md` was removed.
 - The Windows launcher respects the port in `config.json` instead of forcing 3850.
@@ -230,7 +291,7 @@ A safety tune-up after an independent stress test of v0.8.1. Automated tests wen
 ### Fixed
 - **No pretend fallback:** if your real Minecraft server can't be reached, the bridge says **Not connected** and tries again every 10 seconds, instead of quietly switching to the practice world.
 - **Undo:** each of the 5 undo snapshots gets its own parking slot, and the Go-Live Check **Fix** button runs the `/forceload` commands for you. A `/fill` that Minecraft refuses is reported instead of "done". Players standing where a starter world goes are moved just outside first. Undoing Fort Battle also removes its teams, scoreboard and landmarks.
-- **Money stays put:** a **$0 cap means no paid AI calls at all** (only a free local Ollama can still answer), and a $0 cap in `config.json` always wins over a cap saved earlier. The studio voice counts towards the spend cap and stays off in Safe $0 Mode. **Use This Cap** asks you to confirm first, resetting the spend meter through the API needs `confirm: true`, and the Chaos Poll asks first on a real server.
+- **Money stays put:** a **$0 cap means no paid AI calls at all** (only a free local Ollama can still answer), and a $0 cap in `config.json` always wins over a cap saved earlier. The studio voice counts towards the spend cap and stays off in free local mode. **Use This Cap** asks you to confirm first, resetting the spend meter through the API needs `confirm: true`, and the Chaos Poll asks first on a real server.
 - Long RCON replies arrive in full, and apostrophes stay in names.
 - Sign and chest reading understands Minecraft 1.21.5+.
 - Riddle answers match whole words.
@@ -258,12 +319,12 @@ A safety tune-up after an independent stress test of v0.8.1. Automated tests wen
   - **🎥 Streamer Pro** has the full stream toolkit. Starter worlds: Streamer Chaos Stage and Mega Collab Hub.
   - Safety features work the same in both lanes, and Secrets Hidden now works in every tab.
 - **12 Free Add-On Packs** on a new shelf:
-  - **7 co-op mini-games:** Team Build-Off, Floor Is Lava (pretend lava), Capture the Wool, Kid-Safe Treasure Hunt Race, Zombie Wave Defense, Parkour Sprint and Lucky Drop Chaos. They sort real players into teams and tidy up afterwards.
+  - **7 co-op mini-games:** Team Build-Off, Floor Is Lava (pretend lava), Capture the Wool, kids-friendly Treasure Hunt Race, Zombie Wave Defense, Parkour Sprint and Lucky Drop Chaos. They sort real players into teams and tidy up afterwards.
   - **5 AI Buddy personalities:** Tactical Squad Commander, Grumpy Dwarf Builder, Game-Show Host, Overly Dramatic Narrator and Friendly Kids Builder.
   - Packs can be imported and exported as plain `.json` files with creator credit. They are checked against a strict list of safe actions, server-admin commands are always refused, and built-in packs can't be deleted.
 - **📱 Phone / Tablet Remote (Home Wi-Fi)** at `/remote`: big touch buttons for Panic Pause, Undo, mini-games, Zero-Credit triggers and starter worlds. It is off until you switch it on. When on, only home Wi-Fi devices can reach it, and only with the random 6-digit PIN shown on your computer (5 wrong tries locks that device out for 10 minutes).
 - **🛡️ Peace-of-Mind Pack:**
-  - a **🛡️ Local Only · Nothing Installed** badge and an **Is This Safe?** card with a live count of outside websites contacted (0 in Safe $0 Mode);
+  - a **🛡️ Local Only · Nothing Installed** badge and an **Is This Safe?** card with a live count of outside websites contacted (0 in free local mode);
   - **Verify Files**, which checks the app files against `SHA256SUMS.txt`;
   - a **Stop & Close Completely** button;
   - **Copy Safe Debug Report**, with keys, tokens, passwords, IP addresses and your user name removed;

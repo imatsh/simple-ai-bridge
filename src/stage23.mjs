@@ -247,11 +247,11 @@ export function buildStage23({ config, conn, budget, license, features, triggers
     const moments = Math.max(0, b.zeroCreditCalls - session.zero) + Math.max(0, hooks.counts.actions - session.actions - Math.max(0, b.zeroCreditCalls - session.zero));
     const spendUsd = Math.max(0, Math.round((b.spendUsd - session.spend) * 100) / 100), aiCalls = Math.max(0, b.calls - session.calls);
     const used = moments > 0 || aiCalls > 0 || features.history.length !== session.builds;
-    const lo = { priceMonthlyAud: 5, priceLifetimeAud: 80, ...(config.license || {}) };
+    const lo = { priceMonthlyAud: 0, priceLifetimeAud: 0, ...(config.license || {}) };
     let chipInUrl = null; try { const u = new URL(String(lo.chipInUrl || '')); if (u.protocol === 'https:') chipInUrl = u.href; } catch { /* none set */ }
     const minutes = Math.round((now() - session.at) / 60000);
     const message = used
-      ? 'Cracking session! ' + moments + ' viewer ' + (moments === 1 ? 'moment' : 'moments') + ' fired and your AI spend stayed at $' + spendUsd.toFixed(2) + '. Simple AI Bridge is built by a dad for his kids and stays free for families — if it\'s helping your stream, you can back it for A$' + lo.priceMonthlyAud + '/mo or A$' + lo.priceLifetimeAud + ' once. Zero pressure.'
+      ? 'Cracking session! ' + moments + ' viewer ' + (moments === 1 ? 'moment' : 'moments') + ' fired and your AI spend stayed at $' + spendUsd.toFixed(2) + '. Simple AI Bridge stays free for homes and small businesses.'
       : 'Session ended. See you next time!';
     const recap = { text: 'Session wrapped after ' + minutes + ' min: ' + moments + ' viewer moments, $' + spendUsd.toFixed(2) + ' AI spend.', moments, spendUsd };
     if (used) emit('session', { msg: 'Session ended: ' + moments + ' viewer moments, $' + spendUsd.toFixed(2) + ' AI spend', recap });
@@ -349,7 +349,7 @@ export function buildStage23({ config, conn, budget, license, features, triggers
     build_judge: { description: 'AI Build-Battle Judge: score (builder + optional base64 image; Vision when configured, witty offline judge otherwise), crown (fireworks for the winner), start_round, leaderboard.',
       inputSchema: obj({ action: str('', ['score', 'crown', 'start_round', 'leaderboard']), builder: str(), theme: str(), image_base64: str(), mime_type: str(), description: str() }),
       handler: async (a) => act({ action: a.action || 'leaderboard' }, { score: () => judge.score({ ...a, imageBase64: a.image_base64, mimeType: a.mime_type }), crown: () => judge.crown(), start_round: () => judge.startRound(a.theme), leaderboard: () => ({ ok: true, theme: judge.round.theme, leaderboard: judge.leaderboard() }) }) },
-    ai_status: { description: 'Plain-English AI status: Safe $0 Mode (no key), Local Ollama ($0), a connected provider with its cap, or the mid-stream Safe $0 fallback.', inputSchema: obj(), handler: async () => statusView() },
+    ai_status: { description: 'Plain-English AI status: No AI Mode (no key), Local Ollama ($0), a connected provider with its cap, or the mid-stream No AI Mode fallback.', inputSchema: obj(), handler: async () => statusView() },
     viral_moment: { description: 'Run the choreographed 30-Second Viral Stream Moment (pretend $5 tip -> hype bar -> creeper + fireworks -> persona line -> OBS highlight marker -> $0.00 spend meter). All Zero-Credit.',
       inputSchema: obj({ viewer: str(), paceMs: { type: 'integer' }, confirmLive: { type: 'boolean' } }), handler: async (a) => viralMoment(a) },
     chaos_poll: { description: 'Run a Chaos Poll: 3 random chaos options, pretend viewers vote, the winner fires as a free Zero-Credit trigger. On a real Minecraft server it only runs when confirmLive is true (the winning event really happens there).',
